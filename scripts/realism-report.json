@@ -3084,5 +3084,65 @@
   "note": "Реалистичная икра из кабачков, хлеб и укроп на месте",
   "mtime": 1794073313000,
   "at": "2026-11-09T20:19:41.333Z"
+ },
+ "chicken-tenders-ranch": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичные хрустящие стрипсы, естественный свет, но слегка ИИ-текстура",
+  "mtime": 1795850615859.5088,
+  "at": "2026-11-29T00:13:41.426Z"
+ },
+ "hush-puppies": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": true,
+  "glamor": false,
+  "note": "Плоские котлеты-лепёшки, не шарики хаш-паппи",
+  "mtime": 1795850431032.296,
+  "at": "2026-11-29T00:13:43.552Z"
+ },
+ "katsu-curry": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичный кадр кацу карри, миска вместо чёрной — ок",
+  "mtime": 1795851207233.1497,
+  "at": "2026-11-29T00:13:45.651Z"
+ },
+ "smores-bars": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Смур-печенье с зефиром и шоколадом, реалистично",
+  "mtime": 1795850524788.4048,
+  "at": "2026-11-29T00:13:48.148Z"
+ },
+ "tonkatsu": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичный тонкацу с капустой, посуда и палочки на месте",
+  "mtime": 1795851158776.0945,
+  "at": "2026-11-29T00:13:52.295Z"
  }
 }

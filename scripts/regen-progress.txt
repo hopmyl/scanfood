@@ -256,3 +256,12 @@ chicken-tenders-ranch
 oyakodon
 gyudon
 tonkatsu
+katsu-curry
+yakitori
+teriyaki-salmon
+miso-soup
+gyoza-pork
+omurice
+yakisoba
+onigiri
+karaage
