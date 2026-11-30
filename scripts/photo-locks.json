@@ -1229,5 +1229,11 @@
   "at": "2026-11-26T11:06:58+00:00",
   "score": 9,
   "src": "human-pass-gemini-user"
+ },
+ "beef-goulash": {
+  "sha256": "08dc30222edb63bbadf18d6ac3ec51dfbf640719353f6c8b219f1ab086bddef1",
+  "at": "2026-11-29T00:45:20.502Z",
+  "score": 8,
+  "src": "natural-v7"
  }
 }

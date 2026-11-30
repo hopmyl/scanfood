@@ -12,3 +12,4 @@ crispy-tofu
 fresh-spring-rolls
 oyakodon
 gyudon
+chicken-thighs-potato
