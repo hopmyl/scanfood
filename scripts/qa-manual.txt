@@ -12,4 +12,6 @@ crispy-tofu
 fresh-spring-rolls
 oyakodon
 gyudon
-chicken-thighs-potato
+shogayaki
+nabeyaki-udon
+shoyu-ramen

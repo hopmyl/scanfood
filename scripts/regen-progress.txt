@@ -265,3 +265,9 @@ omurice
 yakisoba
 onigiri
 karaage
+shogayaki
+okonomiyaki
+tempura-shrimp
+nabeyaki-udon
+shoyu-ramen
+hiyayakko

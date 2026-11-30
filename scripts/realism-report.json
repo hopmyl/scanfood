@@ -3144,5 +3144,101 @@
   "note": "Реалистичный тонкацу с капустой, посуда и палочки на месте",
   "mtime": 1795851158776.0945,
   "at": "2026-11-29T00:13:52.295Z"
+ },
+ "gyoza-pork": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичные жареные гёдза, домашняя сцена, всё соответствует",
+  "mtime": 1795912509000,
+  "at": "2026-11-30T00:19:12.788Z"
+ },
+ "karaage": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": true,
+  "note": "Похоже на karaage, но текстура чуть однородная, постановочный кадр",
+  "mtime": 1795912894000,
+  "at": "2026-11-30T00:19:15.349Z"
+ },
+ "miso-soup": {
+  "score": 6,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Мисо-суп с тофу и вакаме соответствует, но текстура слегка ИИ",
+  "mtime": 1795911812000,
+  "at": "2026-11-30T00:19:17.786Z"
+ },
+ "omurice": {
+  "score": 4,
+  "steam": false,
+  "plastic": true,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Омурис есть, но текстура восковая, рис неестественный",
+  "mtime": 1795912564000,
+  "at": "2026-11-30T00:19:20.822Z"
+ },
+ "onigiri": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичные онигири, тёплый домашний свет, честная подача",
+  "mtime": 1795912800000,
+  "at": "2026-11-30T00:19:23.059Z"
+ },
+ "teriyaki-salmon": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичный терияки-лосось, но миска не чёрная",
+  "mtime": 1795911661000,
+  "at": "2026-11-30T00:19:25.708Z"
+ },
+ "yakisoba": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Реалистичное фото якисобы, легкая ИИ-гладкость текстур",
+  "mtime": 1795912748000,
+  "at": "2026-11-30T00:19:28.499Z"
+ },
+ "yakitori": {
+  "score": 8,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": true,
+  "note": "Реалистичные якитори в тарелке, слегка гламурный свет",
+  "mtime": 1795911617000,
+  "at": "2026-11-30T00:19:31.181Z"
  }
 }

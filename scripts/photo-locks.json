@@ -1235,5 +1235,17 @@
   "at": "2026-11-29T00:45:20.502Z",
   "score": 8,
   "src": "natural-v7"
+ },
+ "vegetable-stew": {
+  "sha256": "cdf3d4050ddfd67471959781a7cfb5664ed8cac01eb6b03c23040f78dd2c96da",
+  "at": "2026-11-30T00:52:59.288Z",
+  "score": 7,
+  "src": "natural-v7"
+ },
+ "chicken-thighs-potato": {
+  "sha256": "4b0254b2d483ca839aab887c2ab126f65e8655ff2943de4e56b8949637106f6e",
+  "at": "2026-11-30T00:55:02.602Z",
+  "score": 8,
+  "src": "natural-v7"
  }
 }

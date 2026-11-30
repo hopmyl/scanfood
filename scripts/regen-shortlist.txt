@@ -109,6 +109,7 @@ imam-bayildi
 jambalaya
 jiaozi-pork
 kai-jeow
+karaage
 kefir-pancakes
 khao-man-gai
 khao-soi
@@ -144,6 +145,7 @@ oat-cookies
 oatmeal-bowl
 okroshka
 olivier
+omurice
 pad-gratiem-garlic-veg
 pad-kee-mao
 pad-krapow-chicken
@@ -220,6 +222,7 @@ walnut-shrimp
 wedge-salad
 white-bean-tuna-salad
 wonton-soup
+yakitori
 yam-nuea
 yangzhou-fried-rice
 yemista
