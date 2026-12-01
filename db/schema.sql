@@ -12,8 +12,13 @@ CREATE TABLE IF NOT EXISTS users (
   quota_override integer,
   is_blocked    boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),
-  plan_updated_at timestamptz NOT NULL DEFAULT now()
+  plan_updated_at timestamptz NOT NULL DEFAULT now(),
+  trial_ends_at timestamptz
 );
+
+-- Миграции существующих баз (идемпотентно): пробный ПРО (этап 1.1) —
+-- при регистрации now+7 дней; пока активен, аккаунт получает лимиты PRO.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
 
 -- Одна строка на (пользователь, неделя): новая неделя = новая строка,
 -- счётчик обнуляется сам без кронов. week_start = понедельник 00:00 МСК.

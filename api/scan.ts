@@ -18,8 +18,9 @@
  * передав адрес деплоя в VITE_SCAN_API_URL при сборке зеркала.
  *
  * Этап 1 (квоты): если запрос несёт Bearer-токен аккаунта — сервер проверяет
- * недельный лимит сканов по тарифу (Лайт 1 / PRO 5 / Семья 25 на аккаунт,
- * окно Пн 00:00 МСК) и при исчерпании отвечает 429 {error:'quota', …}.
+ * недельный лимит сканов по ЭФФЕКТИВНОМУ тарифу (пробный ПРО при регистрации
+ * даёт лимиты PRO на 7 дней; Лайт 1 / PRO 5 / Семья 25 на аккаунт, окно
+ * Пн 00:00 МСК) и при исчерпании отвечает 429 {error:'quota', …}.
  * Анонимные запросы пока не лимитируются (лимит по IP — этап 4). Скан без
  * настроенного DATABASE_URL не блокируется (мягкая деградация).
  */
@@ -29,41 +30,42 @@ import postgres from 'postgres';
 
 //<SYNC:auth-core>
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-
-type Plan = 'lite' | 'pro' | 'family';
+export type Plan = 'lite' | 'pro' | 'family';
 
 /** Недельные лимиты сканов НА АККАУНТ (финальные тарифы, согласованы 2026-12-01) */
-const PLAN_SCANS_PER_WEEK: Record<Plan, number> = {
+export const PLAN_SCANS_PER_WEEK: Record<Plan, number> = {
   lite: 1, // Лайт 0₽
   pro: 5, // PRO 199₽/мес или 1490₽/год
   family: 25, // Семья 890₽/мес или 8900₽/год
 };
 
-const PLAN_LABELS_RU: Record<Plan, string> = {
+export const PLAN_LABELS_RU: Record<Plan, string> = {
   lite: 'Лайт',
   pro: 'PRO',
   family: 'Семья',
 };
 
 /** Приводим что угодно к валидному тарифу (дефолт — Лайт) */
-function normalizePlan(v: unknown): Plan {
+export function normalizePlan(v: unknown): Plan {
   return v === 'pro' || v === 'family' ? v : 'lite';
 }
 
 /** Эффективный лимит: персональный оверрайд админа побеждает тариф */
-function effectiveQuota(plan: Plan, quotaOverride: number | null): number {
+export function effectiveQuota(plan: Plan, quotaOverride: number | null): number {
   if (typeof quotaOverride === 'number' && Number.isFinite(quotaOverride) && quotaOverride >= 0) {
     return Math.floor(quotaOverride);
   }
   return PLAN_SCANS_PER_WEEK[plan];
 }
 
+/* ==================== Недельное окно (Пн 00:00 МСК) ==================== */
+
 /**
  * Метка начала текущей недели: понедельник 00:00 Europe/Moscow (UTC+3, без DST).
  * Возвращаем 'YYYY-MM-DD' — так строка в scan_usage сама «пересоздаётся» каждую
  * неделю: новая неделя = новая строка, счётчик обнуляется без крон-джобов.
  */
-function mskWeekStart(now: Date = new Date()): string {
+export function mskWeekStart(now: Date = new Date()): string {
   const msk = new Date(now.getTime() + 3 * 3600_000); // UTC-поля = стена МСК
   const daysSinceMonday = (msk.getUTCDay() + 6) % 7; // 0 для понедельника
   const mondayWall = Date.UTC(
@@ -75,7 +77,7 @@ function mskWeekStart(now: Date = new Date()): string {
 }
 
 /** Мгновение следующего понедельника МСК в ISO — для текста «обновится …» */
-function nextWeekResetIso(now: Date = new Date()): string {
+export function nextWeekResetIso(now: Date = new Date()): string {
   const msk = new Date(now.getTime() + 3 * 3600_000);
   const daysSinceMonday = (msk.getUTCDay() + 6) % 7;
   const nextMondayWall = Date.UTC(
@@ -86,16 +88,18 @@ function nextWeekResetIso(now: Date = new Date()): string {
   return new Date(nextMondayWall - 3 * 3600_000).toISOString();
 }
 
+/* ==================== Пароли (scrypt из node:crypto) ==================== */
+
 const SCRYPT_KEYLEN = 64;
 const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
 
-function hashPassword(password: string, saltHex?: string): { salt: string; hash: string } {
+export function hashPassword(password: string, saltHex?: string): { salt: string; hash: string } {
   const salt = saltHex ?? randomBytes(16).toString('hex');
   const hash = scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTS).toString('hex');
   return { salt, hash };
 }
 
-function verifyPassword(password: string, saltHex: string, hashHex: string): boolean {
+export function verifyPassword(password: string, saltHex: string, hashHex: string): boolean {
   try {
     const expected = Buffer.from(hashHex, 'hex');
     const actual = scryptSync(password, saltHex, SCRYPT_KEYLEN, SCRYPT_OPTS);
@@ -105,6 +109,8 @@ function verifyPassword(password: string, saltHex: string, hashHex: string): boo
   }
 }
 
+/* ==================== Bearer-токены (HMAC-SHA256, без состояния) ==================== */
+
 const TOKEN_TTL_DAYS = 30;
 
 /**
@@ -112,7 +118,7 @@ const TOKEN_TTL_DAYS = 30;
  * Без состояния: серверу не нужна таблица сессий, выход — просто удалить токен
  * на клиенте (отзыв не нужен для этапа 1; компрометация лечится сменой SESSION_SECRET).
  */
-function signToken(uid: string, secret: string, now: Date = new Date()): string {
+export function signToken(uid: string, secret: string, now: Date = new Date()): string {
   const payload = Buffer.from(
     JSON.stringify({ uid, exp: Math.floor(now.getTime() / 1000) + TOKEN_TTL_DAYS * 86400 }),
     'utf8',
@@ -122,7 +128,7 @@ function signToken(uid: string, secret: string, now: Date = new Date()): string 
 }
 
 /** Возвращает uid или null (истёк, подделан, битый формат) */
-function verifyToken(token: string, secret: string, now: Date = new Date()): string | null {
+export function verifyToken(token: string, secret: string, now: Date = new Date()): string | null {
   const dot = token.indexOf('.');
   if (dot <= 0 || dot === token.length - 1) return null;
   const payload = token.slice(0, dot);
@@ -148,16 +154,18 @@ function verifyToken(token: string, secret: string, now: Date = new Date()): str
 }
 
 /** Извлекает Bearer-токен из заголовка Authorization */
-function bearerFromHeader(header: string | undefined | null): string | null {
+export function bearerFromHeader(header: string | undefined | null): string | null {
   if (!header) return null;
   const m = /^Bearer\s+(.+)$/i.exec(header.trim());
   return m ? m[1].trim() : null;
 }
 
+/* ==================== Валидация входа ==================== */
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Нормализованный email или null (приводим к нижнему регистру) */
-function normalizeEmail(raw: unknown): string | null {
+export function normalizeEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const email = raw.trim().toLowerCase();
   if (email.length < 6 || email.length > 254 || !EMAIL_RE.test(email)) return null;
@@ -165,41 +173,117 @@ function normalizeEmail(raw: unknown): string | null {
 }
 
 /** Пароль: 8–100 символов, минимум одна буква и одна цифра */
-function validatePassword(raw: unknown): string | null {
+export function validatePassword(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   if (raw.length < 8 || raw.length > 100) return null;
   if (!/[a-zA-Zа-яА-ЯёЁ]/.test(raw) || !/[0-9]/.test(raw)) return null;
   return raw;
 }
 
-interface QuotaInfo {
+/* ==================== Пробный ПРО (7 дней при регистрации) ==================== */
+
+/**
+ * Решение владельца 2026-12-02: при регистрации аккаунт на 7 дней получает
+ * лимиты PRO — чтобы пользователь увидел все возможности до оформления
+ * подписки (этап 2). После истечения аккаунт автоматически возвращается к
+ * сохранённому тарифу (по умолчанию Лайт) — без кронов: факт пробного
+ * вычисляется на лету из trial_ends_at при каждом запросе.
+ * Ограничение этапа 1: email не верифицируется, поэтому «новый email = новый
+ * пробный»; жёсткая привязка к устройству/IP — этап 4.
+ */
+export const TRIAL_PLAN: Plan = 'pro';
+export const TRIAL_DAYS = 7;
+
+/** Момент окончания пробного периода для нового аккаунта (ISO) */
+export function trialEndsIso(now: Date = new Date()): string {
+  return new Date(now.getTime() + TRIAL_DAYS * 86400_000).toISOString();
+}
+
+/** Значение trial_ends_at из БД → Date или null (битая/чужая строка — null) */
+export function trialDate(trialEndsAt: Date | string | null | undefined): Date | null {
+  if (!trialEndsAt) return null;
+  const t = trialEndsAt instanceof Date ? trialEndsAt : new Date(trialEndsAt);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+/** Активен ли пробный период в момент now */
+export function trialActive(
+  trialEndsAt: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const t = trialDate(trialEndsAt);
+  return t !== null && t.getTime() > now.getTime();
+}
+
+/**
+ * Эффективный тариф: активный пробный поднимает Лайт до PRO.
+ * Платные PRO/Семья пробный не «трогает»: не понижает и не продлевает.
+ */
+export function effectivePlan(
+  basePlan: Plan,
+  trialEndsAt: Date | string | null | undefined,
+  now: Date = new Date(),
+): Plan {
+  if (basePlan !== 'lite') return basePlan;
+  return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
+}
+
+/* ==================== Ответ квоты для клиента ==================== */
+
+/** Состояние пробного периода для UI (trial_ends_at задан в БД) */
+export interface TrialInfo {
+  active: boolean;
+  /** ISO-мгновение окончания */
+  endsAt: string;
+  /** Целых дней до конца (округление вверх), 0 в последний день */
+  daysLeft: number;
+}
+
+export interface QuotaInfo {
+  /** ЭФФЕКТИВНЫЙ тариф (в пробный период PRO вместо Лайт) */
   plan: Plan;
   planLabel: string;
+  /** Тариф, записанный в БД (то, что подключит админ/оплата) */
+  basePlan: Plan;
   limit: number;
   used: number;
   left: number;
   resetsAt: string;
+  /** null — пробных не было (trial_ends_at пуст); после окончания active=false */
+  trial: TrialInfo | null;
 }
 
-function quotaInfo(
-  plan: Plan,
+export function quotaInfo(
+  basePlan: Plan,
   quotaOverride: number | null,
   used: number,
+  trialEndsAt: Date | string | null | undefined,
   now: Date = new Date(),
 ): QuotaInfo {
+  const plan = effectivePlan(basePlan, trialEndsAt, now);
   const limit = effectiveQuota(plan, quotaOverride);
+  const t = trialDate(trialEndsAt);
   return {
     plan,
     planLabel: PLAN_LABELS_RU[plan],
+    basePlan,
     limit,
     used,
     left: Math.max(0, limit - used),
     resetsAt: nextWeekResetIso(now),
+    trial:
+      t === null
+        ? null
+        : {
+            active: t.getTime() > now.getTime(),
+            endsAt: t.toISOString(),
+            daysLeft: Math.max(0, Math.ceil((t.getTime() - now.getTime()) / 86400_000)),
+          },
   };
 }
 
 /** SQL создания таблиц (идемпотентно; используется db/schema.sql и db-setup) */
-const SCHEMA_SQL = `
+export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email         text NOT NULL UNIQUE,
@@ -210,8 +294,12 @@ CREATE TABLE IF NOT EXISTS users (
   quota_override integer,
   is_blocked    boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),
-  plan_updated_at timestamptz NOT NULL DEFAULT now()
+  plan_updated_at timestamptz NOT NULL DEFAULT now(),
+  trial_ends_at timestamptz
 );
+
+-- Миграции существующих баз (идемпотентно): пробный ПРО (этап 1.1)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS scan_usage (
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -558,7 +646,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       try {
         const week = mskWeekStart();
         const rows = await sql`
-          SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, s.count AS used
+          SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.trial_ends_at, s.count AS used
           FROM users u
           LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
           WHERE u.id = ${uid}
@@ -570,6 +658,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
               plan: string;
               quota_override: number | null;
               is_blocked: boolean;
+              trial_ends_at: string | Date | null;
               used: number | null;
             }
           | undefined;
@@ -581,7 +670,9 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           sendJson(403, { error: 'blocked' });
           return;
         }
-        const info = quotaInfo(normalizePlan(u.plan), u.quota_override, u.used ?? 0);
+        // Квота — по ЭФФЕКТИВНОМУ тарифу: активный пробный поднимает Лайт до PRO
+        const basePlan = normalizePlan(u.plan);
+        const info = quotaInfo(basePlan, u.quota_override, u.used ?? 0, u.trial_ends_at);
         if (info.left <= 0) {
           sendJson(429, { error: 'quota', ...info });
           return;

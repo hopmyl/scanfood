@@ -12,6 +12,9 @@ import assert from 'node:assert/strict';
 import {
   PLAN_SCANS_PER_WEEK,
   SCHEMA_SQL,
+  TRIAL_DAYS,
+  TRIAL_PLAN,
+  effectivePlan,
   effectiveQuota,
   hashPassword,
   mskWeekStart,
@@ -20,6 +23,8 @@ import {
   normalizePlan,
   quotaInfo,
   signToken,
+  trialActive,
+  trialEndsIso,
   validatePassword,
   verifyPassword,
   verifyToken,
@@ -147,24 +152,94 @@ ok('effectiveQuota: оверрайд админа побеждает тариф'
   assert.equal(effectiveQuota('pro', 2.9), 2); // округляем вниз
 });
 
-ok('quotaInfo: остаток и дата сброса', () => {
-  const q = quotaInfo('pro', null, 3, new Date('2026-12-02T12:40:00Z'));
+ok('quotaInfo: остаток и дата сброса (без пробного)', () => {
+  const q = quotaInfo('pro', null, 3, null, new Date('2026-12-02T12:40:00Z'));
   assert.equal(q.limit, 5);
   assert.equal(q.used, 3);
   assert.equal(q.left, 2);
   assert.equal(q.planLabel, 'PRO');
   assert.equal(new Date(q.resetsAt).toISOString(), '2026-12-06T21:00:00.000Z');
-  const zero = quotaInfo('lite', null, 5, new Date('2026-12-02T12:40:00Z'));
+  assert.equal(q.trial, null, 'без trial_ends_at поле trial — null');
+  assert.equal(q.basePlan, 'pro');
+  const zero = quotaInfo('lite', null, 5, null, new Date('2026-12-02T12:40:00Z'));
   assert.equal(zero.left, 0);
+});
+
+/* ---------- Пробный ПРО (7 дней при регистрации) ---------- */
+
+ok('константы пробного: PRO на 7 дней', () => {
+  assert.equal(TRIAL_PLAN, 'pro');
+  assert.equal(TRIAL_DAYS, 7);
+});
+
+ok('trialEndsIso: ровно +7 дней', () => {
+  const now = new Date('2026-12-02T12:40:00Z');
+  assert.equal(trialEndsIso(now), '2026-12-09T12:40:00.000Z');
+});
+
+ok('trialActive: активен до конца, в мгновение окончания — уже нет', () => {
+  const end = trialEndsIso(new Date('2026-12-02T00:00:00Z'));
+  assert.equal(trialActive(end, new Date('2026-12-05T00:00:00Z')), true);
+  assert.equal(trialActive(end, new Date('2026-12-09T00:00:00Z')), false, 'ровно в момент окончания — не активен');
+  assert.equal(trialActive(end, new Date('2026-12-20T00:00:00Z')), false);
+});
+
+ok('trialActive: пустые и битые значения — не активен', () => {
+  const now = new Date('2026-12-05T00:00:00Z');
+  for (const bad of [null, undefined, '', 'мусор', '2026-13-45']) {
+    assert.equal(trialActive(bad, now), false, String(bad));
+  }
+});
+
+ok('effectivePlan: пробный поднимает Лайт до PRO, платные не трогает', () => {
+  const end = trialEndsIso(new Date('2026-12-02T00:00:00Z'));
+  const now = new Date('2026-12-03T00:00:00Z');
+  assert.equal(effectivePlan('lite', end, now), 'pro');
+  assert.equal(effectivePlan('lite', null, now), 'lite');
+  assert.equal(effectivePlan('lite', end, new Date('2026-12-20T00:00:00Z')), 'lite', 'пробный истёк → Лайт');
+  assert.equal(effectivePlan('pro', end, now), 'pro');
+  assert.equal(effectivePlan('family', end, now), 'family');
+});
+
+ok('quotaInfo: в пробный период лимиты PRO и поле trial заполнено', () => {
+  const now = new Date('2026-12-03T10:00:00Z');
+  const end = trialEndsIso(new Date('2026-12-02T10:00:00Z'));
+  const q = quotaInfo('lite', null, 2, end, now);
+  assert.equal(q.plan, 'pro');
+  assert.equal(q.basePlan, 'lite');
+  assert.equal(q.planLabel, 'PRO');
+  assert.equal(q.limit, 5, 'в пробный период лимит как у PRO');
+  assert.equal(q.left, 3);
+  assert.equal(q.trial?.active, true);
+  assert.equal(q.trial?.endsAt, end);
+  assert.equal(q.trial?.daysLeft, 6);
+});
+
+ok('quotaInfo: после окончания пробного — Лайт, trial остаётся для показа', () => {
+  const end = trialEndsIso(new Date('2026-12-02T10:00:00Z'));
+  const q = quotaInfo('lite', null, 0, end, new Date('2026-12-15T10:00:00Z'));
+  assert.equal(q.plan, 'lite');
+  assert.equal(q.limit, 1);
+  assert.ok(q.trial !== null, 'поле trial остаётся — UI показывает «пробный закончился»');
+  assert.equal(q.trial?.active, false);
+});
+
+ok('quotaInfo: оверрайд админа сильнее пробного тарифа', () => {
+  const end = trialEndsIso(new Date('2026-12-02T10:00:00Z'));
+  const q = quotaInfo('lite', 10, 0, end, new Date('2026-12-03T10:00:00Z'));
+  assert.equal(q.plan, 'pro');
+  assert.equal(q.limit, 10, 'персональный оверрайд побеждает');
 });
 
 /* ---------- Схема ---------- */
 
-ok('SCHEMA_SQL содержит все три таблицы', () => {
+ok('SCHEMA_SQL содержит все три таблицы и колонку пробного', () => {
   for (const t of ['users', 'scan_usage', 'admin_log']) {
     assert.ok(SCHEMA_SQL.includes(`CREATE TABLE IF NOT EXISTS ${t}`), t);
   }
   assert.ok(SCHEMA_SQL.includes("CHECK (plan IN ('lite', 'pro', 'family'))"));
+  assert.ok(SCHEMA_SQL.includes('trial_ends_at timestamptz'), 'колонка trial_ends_at');
+  assert.ok(SCHEMA_SQL.includes('ADD COLUMN IF NOT EXISTS trial_ends_at'), 'идемпотентная миграция');
 });
 
 console.log(`\nПрошло тестов: ${passed}`);

@@ -6,6 +6,7 @@
  * FUNCTION_INVOCATION_FAILED. Поэтому каноник ДУБЛИРУЕТСЯ в api/auth.ts,
  * api/scan.ts и api/admin.ts между маркерами //<SYNC:auth-core> …
  * //</SYNC:auth-core>. После правки этого файла запусти:
+ *   node scripts/apply-sync.mjs       — разнести каноник по api-файлам;
  *   node scripts/check-api-sync.mjs   — сверка дубликатов с каноником;
  *   node scripts/test-stage1.mjs      — тесты логики.
  * С sync-блока НЕЛЬЗЯ импортировать ничего (чистый node:crypto + типы).
@@ -164,31 +165,105 @@ export function validatePassword(raw: unknown): string | null {
   return raw;
 }
 
+/* ==================== Пробный ПРО (7 дней при регистрации) ==================== */
+
+/**
+ * Решение владельца 2026-12-02: при регистрации аккаунт на 7 дней получает
+ * лимиты PRO — чтобы пользователь увидел все возможности до оформления
+ * подписки (этап 2). После истечения аккаунт автоматически возвращается к
+ * сохранённому тарифу (по умолчанию Лайт) — без кронов: факт пробного
+ * вычисляется на лету из trial_ends_at при каждом запросе.
+ * Ограничение этапа 1: email не верифицируется, поэтому «новый email = новый
+ * пробный»; жёсткая привязка к устройству/IP — этап 4.
+ */
+export const TRIAL_PLAN: Plan = 'pro';
+export const TRIAL_DAYS = 7;
+
+/** Момент окончания пробного периода для нового аккаунта (ISO) */
+export function trialEndsIso(now: Date = new Date()): string {
+  return new Date(now.getTime() + TRIAL_DAYS * 86400_000).toISOString();
+}
+
+/** Значение trial_ends_at из БД → Date или null (битая/чужая строка — null) */
+export function trialDate(trialEndsAt: Date | string | null | undefined): Date | null {
+  if (!trialEndsAt) return null;
+  const t = trialEndsAt instanceof Date ? trialEndsAt : new Date(trialEndsAt);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+/** Активен ли пробный период в момент now */
+export function trialActive(
+  trialEndsAt: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const t = trialDate(trialEndsAt);
+  return t !== null && t.getTime() > now.getTime();
+}
+
+/**
+ * Эффективный тариф: активный пробный поднимает Лайт до PRO.
+ * Платные PRO/Семья пробный не «трогает»: не понижает и не продлевает.
+ */
+export function effectivePlan(
+  basePlan: Plan,
+  trialEndsAt: Date | string | null | undefined,
+  now: Date = new Date(),
+): Plan {
+  if (basePlan !== 'lite') return basePlan;
+  return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
+}
+
 /* ==================== Ответ квоты для клиента ==================== */
 
+/** Состояние пробного периода для UI (trial_ends_at задан в БД) */
+export interface TrialInfo {
+  active: boolean;
+  /** ISO-мгновение окончания */
+  endsAt: string;
+  /** Целых дней до конца (округление вверх), 0 в последний день */
+  daysLeft: number;
+}
+
 export interface QuotaInfo {
+  /** ЭФФЕКТИВНЫЙ тариф (в пробный период PRO вместо Лайт) */
   plan: Plan;
   planLabel: string;
+  /** Тариф, записанный в БД (то, что подключит админ/оплата) */
+  basePlan: Plan;
   limit: number;
   used: number;
   left: number;
   resetsAt: string;
+  /** null — пробных не было (trial_ends_at пуст); после окончания active=false */
+  trial: TrialInfo | null;
 }
 
 export function quotaInfo(
-  plan: Plan,
+  basePlan: Plan,
   quotaOverride: number | null,
   used: number,
+  trialEndsAt: Date | string | null | undefined,
   now: Date = new Date(),
 ): QuotaInfo {
+  const plan = effectivePlan(basePlan, trialEndsAt, now);
   const limit = effectiveQuota(plan, quotaOverride);
+  const t = trialDate(trialEndsAt);
   return {
     plan,
     planLabel: PLAN_LABELS_RU[plan],
+    basePlan,
     limit,
     used,
     left: Math.max(0, limit - used),
     resetsAt: nextWeekResetIso(now),
+    trial:
+      t === null
+        ? null
+        : {
+            active: t.getTime() > now.getTime(),
+            endsAt: t.toISOString(),
+            daysLeft: Math.max(0, Math.ceil((t.getTime() - now.getTime()) / 86400_000)),
+          },
   };
 }
 
@@ -204,8 +279,12 @@ CREATE TABLE IF NOT EXISTS users (
   quota_override integer,
   is_blocked    boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),
-  plan_updated_at timestamptz NOT NULL DEFAULT now()
+  plan_updated_at timestamptz NOT NULL DEFAULT now(),
+  trial_ends_at timestamptz
 );
+
+-- Миграции существующих баз (идемпотентно): пробный ПРО (этап 1.1)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS scan_usage (
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

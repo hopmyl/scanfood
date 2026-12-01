@@ -7,7 +7,9 @@ import { cn } from '../lib/utils';
  * Блок «Аккаунт» в Профиле (этап 1): вход/регистрация по email+пароль,
  * тариф и остаток недельных сканов. Тарифы (сервер считает сам, окно Пн 00:00 МСК):
  *   Лайт — 1 скан/нед, PRO — 5/нед, Семья — 25/нед.
- * Оплата подключается на этапе 2 (ЮKassa); пока тарифы переключает админ.
+ * Пробный ПРО (этап 1.1): при регистрации аккаунт неделю работает с лимитами
+ * PRO — чтобы пользователь увидел все возможности до оформления подписки
+ * (оплата подключается на этапе 2, ЮKassa; пока тарифы переключает админ).
  */
 export default function AccountSection() {
   const status = useAuthStore((s) => s.status);
@@ -43,6 +45,11 @@ export default function AccountSection() {
     ? new Date(quota.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
     : null;
 
+  const trial = quota?.trial ?? null;
+  const trialEnd = trial
+    ? new Date(trial.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+    : null;
+
   return (
     <section aria-label="Аккаунт" className="mb-4 rounded-2xl border border-line bg-card p-4 shadow-sm">
       <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
@@ -62,8 +69,24 @@ export default function AccountSection() {
             >
               <Crown size={10} className={cn(quota?.plan !== 'lite' && 'fill-current')} />
               {quota?.planLabel ?? 'Лайт'}
+              {trial?.active && ' · пробный'}
             </span>
           </p>
+
+          {/* Баннер пробного ПРО: активен / только что закончился */}
+          {trial?.active ? (
+            <p className="mt-2 rounded-xl bg-pro/10 px-3 py-2 text-[11px] leading-snug text-pro-ink">
+              ПРО открыт на неделю бесплатно — попробуйте всё. Активен до{' '}
+              <b>{trialEnd}</b>
+              {trial.daysLeft > 0 ? ` · осталось ${trial.daysLeft} дн.` : ' · последний день'}, дальше — тариф Лайт
+              (1 скан/нед), PRO можно оформить отдельно.
+            </p>
+          ) : trial && !trial.active ? (
+            <p className="mt-2 rounded-xl bg-soft px-3 py-2 text-[11px] leading-snug text-ink-2">
+              Пробный ПРО закончился {trialEnd ? `(${trialEnd})` : ''} — сейчас тариф Лайт. PRO с 5 сканами в неделю
+              можно оформить отдельно.
+            </p>
+          ) : null}
 
           <div className="mt-3">
             <div className="flex items-center justify-between text-[11px] text-ink-2">
@@ -83,6 +106,7 @@ export default function AccountSection() {
             </div>
             <p className="mt-1 text-[10px] leading-snug text-ink-3">
               Лимит действует на аккаунт во всех устройствах: Лайт — 1/нед, PRO — 5/нед, «Семья» — 25/нед.
+              При регистрации — PRO на 7 дней бесплатно.
             </p>
           </div>
 
@@ -108,8 +132,16 @@ export default function AccountSection() {
       ) : (
         <>
           <p className="mt-1 text-xs text-ink-2">
-            Войдите, чтобы недельные лимиты сканов работали на всех устройствах. Лайт — 1 скан/нед
-            бесплатно; PRO и «Семья» — больше (подключает админ до запуска оплаты).
+            Войдите, чтобы недельные лимиты сканов работали на всех устройствах.
+            {tab === 'register' ? (
+              <>
+                {' '}
+                <b className="text-pro-ink">Регистрация сразу даёт ПРО на 7 дней бесплатно</b> — 5 сканов в неделю,
+                чтобы попробовать всё до оформления подписки.
+              </>
+            ) : (
+              <> Лайт — 1 скан/нед бесплатно; PRO и «Семья» — больше (подключает админ до запуска оплаты).</>
+            )}
           </p>
 
           {/* Табы Вход/Регистрация */}
@@ -165,7 +197,11 @@ export default function AccountSection() {
             className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-sm font-semibold text-on-accent transition-opacity hover:bg-accent-strong disabled:opacity-50"
           >
             <UserPlus size={14} />
-            {busy || status === 'loading' ? 'Секунду…' : tab === 'login' ? 'Войти' : 'Создать аккаунт'}
+            {busy || status === 'loading'
+              ? 'Секунду…'
+              : tab === 'login'
+                ? 'Войти'
+                : 'Создать аккаунт — ПРО на 7 дней бесплатно'}
           </button>
         </>
       )}

@@ -14,17 +14,32 @@ export type Plan = 'lite' | 'pro' | 'family';
 export interface AuthUser {
   id: string;
   email: string;
+  /** Тариф, записанный в БД (без учёта пробного) */
   plan: Plan;
 }
 
+/** Состояние пробного ПРО (7 дней при регистрации) */
+export interface TrialInfo {
+  active: boolean;
+  /** ISO-мгновение окончания */
+  endsAt: string;
+  /** Целых дней до конца (округление вверх), 0 в последний день */
+  daysLeft: number;
+}
+
 export interface QuotaInfo {
+  /** ЭФФЕКТИВНЫЙ тариф (в пробный период PRO вместо Лайт) */
   plan: Plan;
   planLabel: string;
+  /** Тариф из БД */
+  basePlan: Plan;
   limit: number;
   used: number;
   left: number;
   /** ISO-мгновение следующего окна (Пн 00:00 МСК) — «обновится …» */
   resetsAt: string;
+  /** null — пробных не было; после окончания active=false (показываем «истёк») */
+  trial: TrialInfo | null;
 }
 
 export type AuthResult =
@@ -107,6 +122,26 @@ async function postJson(path: string, body: unknown): Promise<{ status: number; 
   }
 }
 
+function normalizePlan(v: unknown): Plan {
+  return v === 'pro' || v === 'family' ? v : 'lite';
+}
+
+function planLabel(p: Plan): string {
+  return p === 'pro' ? 'PRO' : p === 'family' ? 'Семья' : 'Лайт';
+}
+
+/** Осторожно достаём trial из ответа сервера (чужой/битый — null) */
+function parseTrial(v: unknown): TrialInfo | null {
+  if (!v || typeof v !== 'object') return null;
+  const t = v as { active?: unknown; endsAt?: unknown; daysLeft?: unknown };
+  if (typeof t.endsAt !== 'string' || Number.isNaN(new Date(t.endsAt).getTime())) return null;
+  return {
+    active: t.active === true,
+    endsAt: t.endsAt,
+    daysLeft: typeof t.daysLeft === 'number' && Number.isFinite(t.daysLeft) ? Math.max(0, Math.floor(t.daysLeft)) : 0,
+  };
+}
+
 function parseMe(status: number, json: Record<string, unknown>): AuthResult {
   if (status !== 200) {
     const code = typeof json.error === 'string' ? json.error : null;
@@ -114,22 +149,32 @@ function parseMe(status: number, json: Record<string, unknown>): AuthResult {
     return { ok: false, error: errorText(status, code, detail) };
   }
   const user = json.user as AuthUser | undefined;
-  const quota = json.quota as QuotaInfo | undefined;
+  const quotaRaw = json.quota as Record<string, unknown> | undefined;
   if (!user?.id || !user.email) return { ok: false, error: 'сервер вернул неожиданный ответ' };
-  return {
-    ok: true,
-    user: { id: user.id, email: user.email, plan: user.plan === 'pro' || user.plan === 'family' ? user.plan : 'lite' },
-    quota:
-      quota ??
-      ({
-        plan: user.plan as Plan,
-        planLabel: user.plan === 'pro' ? 'PRO' : user.plan === 'family' ? 'Семья' : 'Лайт',
-        limit: user.plan === 'pro' ? 5 : user.plan === 'family' ? 25 : 1,
+  const basePlan = normalizePlan(user.plan);
+  const quota: QuotaInfo = quotaRaw
+    ? {
+        plan: normalizePlan(quotaRaw.plan),
+        planLabel: typeof quotaRaw.planLabel === 'string' ? quotaRaw.planLabel : planLabel(normalizePlan(quotaRaw.plan)),
+        basePlan: normalizePlan(quotaRaw.basePlan ?? basePlan),
+        limit: typeof quotaRaw.limit === 'number' ? quotaRaw.limit : 0,
+        used: typeof quotaRaw.used === 'number' ? quotaRaw.used : 0,
+        left: typeof quotaRaw.left === 'number' ? quotaRaw.left : 0,
+        resetsAt: typeof quotaRaw.resetsAt === 'string' ? quotaRaw.resetsAt : '',
+        trial: parseTrial(quotaRaw.trial),
+      }
+    : // Сервер не прислал квоту (старый деплой): локальная оценка по тарифу
+      {
+        plan: basePlan,
+        planLabel: planLabel(basePlan),
+        basePlan,
+        limit: basePlan === 'pro' ? 5 : basePlan === 'family' ? 25 : 1,
         used: 0,
         left: 0,
         resetsAt: '',
-      } satisfies QuotaInfo),
-  };
+        trial: null,
+      };
+  return { ok: true, user: { id: user.id, email: user.email, plan: basePlan }, quota };
 }
 
 /** Регистрация: успех → токен сохранён */

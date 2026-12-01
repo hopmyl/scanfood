@@ -317,7 +317,12 @@ export default function ScanScreen() {
   /** Детали ошибки от сервера (например, «на фото не найдено продуктов») */
   const [scanDetail, setScanDetail] = useState<string | null>(null);
   /** Квитанция исчерпания недельной квоты тарифа (серверный ответ 429 quota) */
-  const [quotaFail, setQuotaFail] = useState<{ planLabel: string; limit: number; resetsAt: string } | null>(null);
+  const [quotaFail, setQuotaFail] = useState<{
+    planLabel: string;
+    limit: number;
+    resetsAt: string;
+    trialActive: boolean;
+  } | null>(null);
   /** Реальный аспект потока камеры — видоискатель подстраивается, ничего не обрезая */
   const [streamAR, setStreamAR] = useState<number | null>(null);
   /**
@@ -673,7 +678,12 @@ export default function ScanScreen() {
           setScanFailed('noprovider');
         } else if (outcome.reason === 'quota') {
           // Серверная квота тарифа исчерпана: объясняем и ведём в PRO
-          setQuotaFail({ planLabel: outcome.planLabel, limit: outcome.limit, resetsAt: outcome.resetsAt });
+          setQuotaFail({
+            planLabel: outcome.planLabel,
+            limit: outcome.limit,
+            resetsAt: outcome.resetsAt,
+            trialActive: outcome.trialActive,
+          });
           setScanFailed('quota');
           setPhase('idle');
           return;
@@ -1325,12 +1335,15 @@ export default function ScanScreen() {
               {scanFailed === 'quota' && quotaFail ? (
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-semibold text-accent-ink">
-                    Недельный лимит сканов по тарифу «{quotaFail.planLabel}» исчерпан
+                    Недельный лимит сканов по тарифу «{quotaFail.planLabel}»{quotaFail.trialActive ? ' (пробный)' : ''} исчерпан
                     {' '}({quotaFail.limit} из {quotaFail.limit} в неделю)
                   </p>
                   <p className="mt-1 text-[11px] text-accent-ink/80">
-                    Обновится {quotaFail.resetsAt ? new Date(quotaFail.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'в понедельник'} в 00:00 по Москве.
-                    {' '}PRO — 5 сканов в неделю, «Семья» — 25.
+                    {quotaFail.trialActive
+                      ? 'Это бесплатный пробный ПРО — лимит обновится в понедельник. Дальше можно оформить PRO или «Семью».'
+                      : 'Обновится'}
+                    {!quotaFail.trialActive &&
+                      ` ${quotaFail.resetsAt ? new Date(quotaFail.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'в понедельник'} в 00:00 по Москве. PRO — 5 сканов в неделю, «Семья» — 25.`}
                   </p>
                   <Link
                     to="/profile"

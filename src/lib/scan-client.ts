@@ -41,6 +41,7 @@ interface ScanErrBody {
   planLabel?: unknown;
   limit?: unknown;
   resetsAt?: unknown;
+  trial?: { active?: unknown } | null;
 }
 
 /** Итог цепочки: ok — список продуктов; иначе причина («демо», «ошибка» или квота) */
@@ -53,6 +54,8 @@ export type ScanOutcome =
       planLabel: string;
       limit: number;
       resetsAt: string;
+      /** Лимит исчерпан в пробный ПРО (не платном тарифе) — для текста в UI */
+      trialActive: boolean;
       detail: string | null;
     };
 
@@ -209,6 +212,7 @@ async function tryScanEndpoint(
           planLabel: typeof parsed?.planLabel === 'string' ? parsed.planLabel : 'Лайт',
           limit: typeof parsed?.limit === 'number' ? parsed.limit : 1,
           resetsAt: typeof parsed?.resetsAt === 'string' ? parsed.resetsAt : '',
+          trialActive: parsed?.trial?.active === true,
           detail: null,
         };
       }
