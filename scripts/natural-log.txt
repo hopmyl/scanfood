@@ -2189,3 +2189,13 @@ SKIP american-pancakes: критик недоступен — слепая за�
 2026-11-30T00:54:23.119Z --- chicken-thighs-potato: «Sheet pan roasted chicken thighs crispy skin with golden potato wedges…»
 2026-11-30T00:55:02.605Z OK+ЗАМОК chicken-thighs-potato score=8 (чисто) каналов=1
 2026-11-30T00:55:02.605Z === НАТУРАЛ v7 итог: заморожено 2, на просмотр 1, критик OR used=0 ===
+2026-12-01T00:23:01.534Z === НАТУРАЛ v7 старт: 3 блюд (кандидатов на блюдо: 2) ===
+2026-12-01T00:23:03.830Z Критик z-ai: жив
+2026-12-01T00:23:38.324Z Генератор z-ai: жив
+2026-12-01T00:23:38.324Z --- karaage: «Karaage japanese fried chicken. Japanese dish, minimal plating, black …»
+2026-12-01T00:24:57.781Z OK+ЗАМОК karaage score=7 (чисто) каналов=2
+2026-12-01T00:24:57.781Z --- ajvar: «Balkan roasted pepper ajvar spread. Mediterranean dish, olive oil, fre…»
+2026-12-01T00:25:37.755Z OK+ЗАМОК ajvar score=8 (чисто) каналов=1
+2026-12-01T00:25:37.755Z --- hush-puppies: «Hush puppies cornmeal balls…»
+2026-12-01T00:26:18.352Z OK+ЗАМОК hush-puppies score=8 (чисто) каналов=1
+2026-12-01T00:26:18.352Z === НАТУРАЛ v7 итог: заморожено 3, на просмотр 0, критик OR used=0 ===

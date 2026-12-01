@@ -2,7 +2,7 @@
  "tuna-steak-sesame": 9,
  "tofu-larb": 9,
  "corn-chicken-soup": 8,
- "ajvar": 7,
+ "ajvar": 8,
  "khao-man-gai": 7,
  "lazy-vareniki": 8,
  "crispy-tofu": 9,
@@ -170,5 +170,7 @@
  "son-in-law-eggs": 9,
  "beef-goulash": 8,
  "vegetable-stew": 7,
- "chicken-thighs-potato": 8
+ "chicken-thighs-potato": 8,
+ "karaage": 7,
+ "hush-puppies": 8
 }

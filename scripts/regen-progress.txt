@@ -271,3 +271,6 @@ tempura-shrimp
 nabeyaki-udon
 shoyu-ramen
 hiyayakko
+sunomono
+nasu-dengaku
+japanese-potato-salad

@@ -99,6 +99,7 @@ hand-torn-cabbage
 harira
 hash-browns
 herring-shuba
+hiyayakko
 homestyle-tofu
 hong-shao-rou
 hot-sour-soup
@@ -143,6 +144,7 @@ napa-tofu-soup
 ny-cheesecake
 oat-cookies
 oatmeal-bowl
+okonomiyaki
 okroshka
 olivier
 omurice

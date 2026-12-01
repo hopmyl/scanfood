@@ -1247,5 +1247,23 @@
   "at": "2026-11-30T00:55:02.602Z",
   "score": 8,
   "src": "natural-v7"
+ },
+ "karaage": {
+  "sha256": "58b61efb90cadce0eab325cebd9148320b1a6c06826303dd4a0bc3a764cbbd98",
+  "at": "2026-12-01T00:24:57.780Z",
+  "score": 7,
+  "src": "natural-v7"
+ },
+ "ajvar": {
+  "sha256": "1ec9649114df55c3ea9f7bbc9f328ef7f9ed2ae108fffbc6cc56f3929a586390",
+  "at": "2026-12-01T00:25:37.755Z",
+  "score": 8,
+  "src": "natural-v7"
+ },
+ "hush-puppies": {
+  "sha256": "d7d6ef082991091f87b2e9fb9b15c5b55b2127d5024832cfc92466c9e2c92596",
+  "at": "2026-12-01T00:26:18.352Z",
+  "score": 8,
+  "src": "natural-v7"
  }
 }
