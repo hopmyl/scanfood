@@ -1,0 +1,538 @@
+/**
+ * Vercel serverless function: /api/admin (+ alias /admin через vercel.json
+ * rewrite) — панель администратора СканРецепт, этап 1.
+ *
+ * GET  /admin          → HTML-панель (ввести пароль админа, хранится в localStorage)
+ * POST /api/admin      → { action, … } + заголовок x-admin-password
+ *   action: 'list'            → { users: [{id, email, plan, used, limit, …}] }
+ *   action: 'set_plan'        → { user_id, plan: 'lite'|'pro'|'family' }
+ *   action: 'set_quota'       → { user_id, quota: number|null }  (персональный оверрайд)
+ *   action: 'set_blocked'     → { user_id, blocked: boolean }
+ *
+ * ⚠️ Файл самодостаточный (см. урок DEPLOY.md про FUNCTION_INVOCATION_FAILED).
+ * Каноник логики — server/auth-core.ts, дублируется в SYNC-блоке ниже;
+ * после правок запускай `node scripts/check-api-sync.mjs`.
+ *
+ * Env Vercel:
+ *   DATABASE_URL    — Postgres (Vercel Postgres/Neon);
+ *   ADMIN_PASSWORD  — пароль панели (>= 12 символов); не задаётся в коде и не
+ *                     попадает в бандл сайта.
+ */
+
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createHash } from 'node:crypto';
+import postgres from 'postgres';
+
+//<SYNC:auth-core>
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+type Plan = 'lite' | 'pro' | 'family';
+
+/** Недельные лимиты сканов НА АККАУНТ (финальные тарифы, согласованы 2026-12-01) */
+const PLAN_SCANS_PER_WEEK: Record<Plan, number> = {
+  lite: 1, // Лайт 0₽
+  pro: 5, // PRO 199₽/мес или 1490₽/год
+  family: 25, // Семья 890₽/мес или 8900₽/год
+};
+
+const PLAN_LABELS_RU: Record<Plan, string> = {
+  lite: 'Лайт',
+  pro: 'PRO',
+  family: 'Семья',
+};
+
+/** Приводим что угодно к валидному тарифу (дефолт — Лайт) */
+function normalizePlan(v: unknown): Plan {
+  return v === 'pro' || v === 'family' ? v : 'lite';
+}
+
+/** Эффективный лимит: персональный оверрайд админа побеждает тариф */
+function effectiveQuota(plan: Plan, quotaOverride: number | null): number {
+  if (typeof quotaOverride === 'number' && Number.isFinite(quotaOverride) && quotaOverride >= 0) {
+    return Math.floor(quotaOverride);
+  }
+  return PLAN_SCANS_PER_WEEK[plan];
+}
+
+/**
+ * Метка начала текущей недели: понедельник 00:00 Europe/Moscow (UTC+3, без DST).
+ * Возвращаем 'YYYY-MM-DD' — так строка в scan_usage сама «пересоздаётся» каждую
+ * неделю: новая неделя = новая строка, счётчик обнуляется без крон-джобов.
+ */
+function mskWeekStart(now: Date = new Date()): string {
+  const msk = new Date(now.getTime() + 3 * 3600_000); // UTC-поля = стена МСК
+  const daysSinceMonday = (msk.getUTCDay() + 6) % 7; // 0 для понедельника
+  const mondayWall = Date.UTC(
+    msk.getUTCFullYear(),
+    msk.getUTCMonth(),
+    msk.getUTCDate() - daysSinceMonday,
+  );
+  return new Date(mondayWall).toISOString().slice(0, 10); // метка MSK-даты понедельника
+}
+
+/** Мгновение следующего понедельника МСК в ISO — для текста «обновится …» */
+function nextWeekResetIso(now: Date = new Date()): string {
+  const msk = new Date(now.getTime() + 3 * 3600_000);
+  const daysSinceMonday = (msk.getUTCDay() + 6) % 7;
+  const nextMondayWall = Date.UTC(
+    msk.getUTCFullYear(),
+    msk.getUTCMonth(),
+    msk.getUTCDate() - daysSinceMonday + 7,
+  );
+  return new Date(nextMondayWall - 3 * 3600_000).toISOString();
+}
+
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
+
+function hashPassword(password: string, saltHex?: string): { salt: string; hash: string } {
+  const salt = saltHex ?? randomBytes(16).toString('hex');
+  const hash = scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTS).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password: string, saltHex: string, hashHex: string): boolean {
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const actual = scryptSync(password, saltHex, SCRYPT_KEYLEN, SCRYPT_OPTS);
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
+}
+
+const TOKEN_TTL_DAYS = 30;
+
+/**
+ * Токен = base64url({uid, exp}) + '.' + HMAC-SHA256(payload, secret).
+ * Без состояния: серверу не нужна таблица сессий, выход — просто удалить токен
+ * на клиенте (отзыв не нужен для этапа 1; компрометация лечится сменой SESSION_SECRET).
+ */
+function signToken(uid: string, secret: string, now: Date = new Date()): string {
+  const payload = Buffer.from(
+    JSON.stringify({ uid, exp: Math.floor(now.getTime() / 1000) + TOKEN_TTL_DAYS * 86400 }),
+    'utf8',
+  ).toString('base64url');
+  const sig = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+/** Возвращает uid или null (истёк, подделан, битый формат) */
+function verifyToken(token: string, secret: string, now: Date = new Date()): string | null {
+  const dot = token.indexOf('.');
+  if (dot <= 0 || dot === token.length - 1) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = createHmac('sha256', secret).update(payload).digest();
+  let given: Buffer;
+  try {
+    given = Buffer.from(sig, 'base64url');
+  } catch {
+    return null;
+  }
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let data: { uid?: unknown; exp?: unknown };
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  const uid = typeof data.uid === 'string' && data.uid.length >= 8 ? data.uid : null;
+  const exp = typeof data.exp === 'number' ? data.exp : 0;
+  if (!uid || exp * 1000 <= now.getTime()) return null;
+  return uid;
+}
+
+/** Извлекает Bearer-токен из заголовка Authorization */
+function bearerFromHeader(header: string | undefined | null): string | null {
+  if (!header) return null;
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return m ? m[1].trim() : null;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Нормализованный email или null (приводим к нижнему регистру) */
+function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const email = raw.trim().toLowerCase();
+  if (email.length < 6 || email.length > 254 || !EMAIL_RE.test(email)) return null;
+  return email;
+}
+
+/** Пароль: 8–100 символов, минимум одна буква и одна цифра */
+function validatePassword(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (raw.length < 8 || raw.length > 100) return null;
+  if (!/[a-zA-Zа-яА-ЯёЁ]/.test(raw) || !/[0-9]/.test(raw)) return null;
+  return raw;
+}
+
+interface QuotaInfo {
+  plan: Plan;
+  planLabel: string;
+  limit: number;
+  used: number;
+  left: number;
+  resetsAt: string;
+}
+
+function quotaInfo(
+  plan: Plan,
+  quotaOverride: number | null,
+  used: number,
+  now: Date = new Date(),
+): QuotaInfo {
+  const limit = effectiveQuota(plan, quotaOverride);
+  return {
+    plan,
+    planLabel: PLAN_LABELS_RU[plan],
+    limit,
+    used,
+    left: Math.max(0, limit - used),
+    resetsAt: nextWeekResetIso(now),
+  };
+}
+
+/** SQL создания таблиц (идемпотентно; используется db/schema.sql и db-setup) */
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  password_salt text NOT NULL,
+  plan          text NOT NULL DEFAULT 'lite'
+                CHECK (plan IN ('lite', 'pro', 'family')),
+  quota_override integer,
+  is_blocked    boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  plan_updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS scan_usage (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS admin_log (
+  id         bigserial PRIMARY KEY,
+  action     text NOT NULL,
+  target     uuid,
+  detail     jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`;
+//</SYNC:auth-core>
+
+type Req = IncomingMessage & { method?: string; body?: unknown };
+
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Постоянновременное сравнение пароля админа (через sha256 — длины не утекают) */
+function adminPasswordOk(given: string | undefined): boolean {
+  const expected = process.env.ADMIN_PASSWORD?.trim() ?? '';
+  if (!expected || !given) return false;
+  const a = createHash('sha256').update(expected).digest();
+  const b = createHash('sha256').update(given).digest();
+  return timingSafeEqual(a, b);
+}
+
+function db(): postgres.Sql | null {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url || !/^(postgres|postgresql):\/\//.test(url)) return null;
+  return postgres(url, { max: 1, idle_timeout: 5, connect_timeout: 10 });
+}
+
+function sendJson(res: ServerResponse, status: number, data: unknown): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(data));
+}
+
+/* ==================== HTML-панель ==================== */
+
+function adminHtml(): string {
+  // В клиентском JS внутри — только одинарные/двойные кавычки (без backticks),
+  // чтобы не конфликтовать с внешним шаблоном.
+  return `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>СканРецепт — админка</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; background: #f4f4f2; color: #1c1c1a; }
+  main { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #777; margin: 0 0 20px; font-size: 13px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  input, select, button { font: inherit; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+  button { cursor: pointer; background: #2e6f4e; color: #fff; border: none; }
+  button.ghost { background: transparent; color: inherit; border: 1px solid #ccc; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 13px; vertical-align: middle; }
+  th { background: #fafafa; font-weight: 600; white-space: nowrap; }
+  td input[type=number] { width: 70px; }
+  .mono { font-family: ui-monospace, monospace; font-size: 11px; color: #777; }
+  .bad { color: #b3261e; font-weight: 600; }
+  .ok { color: #2e6f4e; font-weight: 600; }
+  .msg { margin: 12px 0; font-size: 13px; min-height: 18px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #161614; color: #e6e6e1; }
+    input, select, table { background: #22221f; color: inherit; border-color: #444; }
+    th { background: #26261f; } td { border-color: #333; } .mono, .sub { color: #999; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>СканРецепт — админка</h1>
+  <p class="sub">Этап 1: пользователи, тарифы, недельные квоты. Окно сканов — Пн 00:00 МСК.</p>
+  <div class="bar">
+    <input id="pw" type="password" placeholder="пароль админа" style="min-width: 220px">
+    <button id="load">Загрузить</button>
+    <button id="savepw" class="ghost">Запомнить пароль</button>
+    <button id="forget" class="ghost">Забыть пароль</button>
+  </div>
+  <div id="msg" class="msg"></div>
+  <div id="tbl"></div>
+</main>
+<script>
+(function () {
+  var PW_KEY = 'sr_admin_pw';
+  var pwEl = document.getElementById('pw');
+  var msgEl = document.getElementById('msg');
+  var tblEl = document.getElementById('tbl');
+  pwEl.value = localStorage.getItem(PW_KEY) || '';
+
+  function say(text, bad) {
+    msgEl.textContent = text || '';
+    msgEl.className = 'msg' + (bad ? ' bad' : '');
+  }
+
+  function api(action, extra) {
+    var body = Object.assign({ action: action }, extra || {});
+    return fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': pwEl.value },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return { error: 'bad_response' }; }).then(function (j) {
+        return { status: r.status, json: j };
+      });
+    });
+  }
+
+  function render(users) {
+    if (!users.length) { tblEl.innerHTML = '<p>Пока нет зарегистрированных пользователей.</p>'; return; }
+    var rows = users.map(function (u) {
+      var id = '<span class="mono">' + u.id.slice(0, 8) + '</span>';
+      var email = '<b>' + u.email.replace(/</g, '&lt;') + '</b>';
+      var planSel = '<select data-act="plan" data-id="' + u.id + '">' +
+        ['lite', 'pro', 'family'].map(function (p) {
+          return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' +
+            ({ lite: 'Лайт', pro: 'PRO', family: 'Семья' })[p] + '</option>';
+        }).join('') + '</select>';
+      var quota = u.used + ' / ' + u.limit;
+      if (u.override !== null && u.override !== undefined) quota += ' (оврайд: ' + u.override + ')';
+      var overrideInput = '<input type="number" min="0" data-act="quota" data-id="' + u.id + '" value="' +
+        (u.override === null || u.override === undefined ? '' : u.override) + '" placeholder="тариф">';
+      var blocked = '<button class="ghost" data-act="blocked" data-id="' + u.id + '" data-val="' + (!u.blocked) + '">' +
+        (u.blocked ? 'Разблокировать' : 'Блокировать') + '</button>';
+      var status = u.blocked ? '<span class="bad">блок</span>' : (u.left > 0 ? '<span class="ok">ок</span>' : 'лимит');
+      return '<tr><td>' + email + '</td><td>' + id + '</td><td>' + planSel + '</td><td>' + quota + '</td>' +
+        '<td>' + overrideInput + '</td><td>' + status + '</td><td class="mono">' + (u.created || '') + '</td><td>' + blocked + '</td></tr>';
+    }).join('');
+    tblEl.innerHTML = '<table><thead><tr><th>Email</th><th>ID</th><th>Тариф</th><th>Неделя (МСК)</th>' +
+      '<th>Оверрайд</th><th>Статус</th><th>Создан (UTC)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+
+    tblEl.querySelectorAll('select[data-act=plan]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        api('set_plan', { user_id: el.getAttribute('data-id'), plan: el.value }).then(after);
+      });
+    });
+    tblEl.querySelectorAll('input[data-act=quota]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var v = el.value.trim();
+        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(after);
+      });
+    });
+    tblEl.querySelectorAll('button[data-act=blocked]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: el.getAttribute('data-val') === 'true' }).then(after);
+      });
+    });
+  }
+
+  function after(res) {
+    if (res.status !== 200 || res.json.error) { say('Ошибка: ' + (res.json.error || res.status), true); return; }
+    if (res.json.users) render(res.json.users);
+    say('Готово, ' + new Date().toLocaleTimeString('ru-RU'));
+  }
+
+  function load() {
+    api('list').then(function (res) {
+      if (res.status === 401 || res.status === 403) return say('Неверный пароль админа', true);
+      if (res.json.error === 'admin_not_configured') return say('ADMIN_PASSWORD не задан в env Vercel', true);
+      if (res.json.error === 'db_not_configured') return say('DATABASE_URL не задан в env Vercel', true);
+      after(res);
+    }).catch(function (e) { say('Сеть: ' + e.message, true); });
+  }
+
+  document.getElementById('load').addEventListener('click', load);
+  document.getElementById('savepw').addEventListener('click', function () {
+    localStorage.setItem(PW_KEY, pwEl.value); say('Пароль сохранён в этом браузере');
+  });
+  document.getElementById('forget').addEventListener('click', function () {
+    localStorage.removeItem(PW_KEY); pwEl.value = ''; say('Пароль забыт');
+  });
+  pwEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
+})();
+</script>
+</body>
+</html>`;
+}
+
+export default async function handler(req: Req, res: ServerResponse): Promise<void> {
+  if (req.method === 'GET') {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.end(adminHtml());
+    return;
+  }
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
+
+  const pw = req.headers['x-admin-password'];
+  const pwGiven = Array.isArray(pw) ? pw[0] : pw;
+  if (!process.env.ADMIN_PASSWORD?.trim()) {
+    return sendJson(res, 503, { error: 'admin_not_configured' });
+  }
+  if (!adminPasswordOk(pwGiven)) return sendJson(res, 401, { error: 'bad_admin_password' });
+
+  const sql = db();
+  if (!sql) return sendJson(res, 503, { error: 'db_not_configured' });
+
+  let body: { action?: unknown; user_id?: unknown; plan?: unknown; quota?: unknown; blocked?: unknown };
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as typeof body);
+  } catch {
+    sql.end();
+    return sendJson(res, 400, { error: 'bad_json' });
+  }
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  try {
+    switch (body.action) {
+      case 'list': {
+        const week = mskWeekStart();
+        const rows = await sql`
+          SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.created_at,
+                 COALESCE(s.count, 0) AS used
+          FROM users u
+          LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
+          ORDER BY u.created_at DESC
+          LIMIT 500`;
+        const users = (rows as unknown as Array<{
+          id: string;
+          email: string;
+          plan: string;
+          quota_override: number | null;
+          is_blocked: boolean;
+          created_at: Date | string;
+          used: number;
+        }>).map((u) => {
+          const plan = normalizePlan(u.plan);
+          const limit = effectiveQuota(plan, u.quota_override);
+          return {
+            id: u.id,
+            email: u.email,
+            plan,
+            used: u.used,
+            limit,
+            left: Math.max(0, limit - u.used),
+            override: u.quota_override,
+            blocked: u.is_blocked,
+            created:
+              u.created_at instanceof Date
+                ? u.created_at.toISOString().slice(0, 16).replace('T', ' ')
+                : String(u.created_at).slice(0, 16).replace('T', ' '),
+          };
+        });
+        sql.end();
+        return sendJson(res, 200, { users, weekStart: week });
+      }
+
+      case 'set_plan': {
+        const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
+        const plan = normalizePlan(body.plan);
+        if (!uid) {
+          sql.end();
+          return sendJson(res, 400, { error: 'bad_user_id' });
+        }
+        const upd = await sql`
+          UPDATE users SET plan = ${plan}, plan_updated_at = now() WHERE id = ${uid} RETURNING id`;
+        sql.end();
+        if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
+        return sendJson(res, 200, { ok: true, user_id: uid, plan });
+      }
+
+      case 'set_quota': {
+        const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
+        if (!uid) {
+          sql.end();
+          return sendJson(res, 400, { error: 'bad_user_id' });
+        }
+        let override: number | null = null;
+        if (typeof body.quota === 'number' && Number.isFinite(body.quota) && body.quota >= 0) {
+          override = Math.floor(body.quota);
+        } else if (body.quota !== null && body.quota !== undefined && body.quota !== '') {
+          sql.end();
+          return sendJson(res, 400, { error: 'bad_quota' });
+        }
+        const upd = await sql`
+          UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`;
+        sql.end();
+        if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
+        return sendJson(res, 200, { ok: true, user_id: uid, quota_override: override });
+      }
+
+      case 'set_blocked': {
+        const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
+        if (!uid) {
+          sql.end();
+          return sendJson(res, 400, { error: 'bad_user_id' });
+        }
+        const blocked = body.blocked === true;
+        const upd = await sql`
+          UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`;
+        sql.end();
+        if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
+        return sendJson(res, 200, { ok: true, user_id: uid, blocked });
+      }
+
+      default:
+        sql.end();
+        return sendJson(res, 400, { error: 'bad_action' });
+    }
+  } catch (err) {
+    sql.end().catch(() => {});
+    return sendJson(res, 500, { error: 'admin_failed', detail: errMsg(err).slice(0, 200) });
+  }
+}

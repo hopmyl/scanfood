@@ -47,8 +47,8 @@ interface ScanItem {
   /** зелёные отмечены по умолчанию, жёлтые — нет */
   checked: boolean;
 }
-/** Причина неудачи распознавания: null — нет ошибки */
-type ScanFail = null | 'generic' | 'noprovider';
+/** Причина неудачи распознавания: null — нет ошибки; 'quota' — исчерпана недельная квота тарифа */
+type ScanFail = null | 'generic' | 'noprovider' | 'quota';
 
 /**
  * Заголовок ошибки распознавания. Отдельный текст для перегрузки сервиса
@@ -316,6 +316,8 @@ export default function ScanScreen() {
   const [scanFailed, setScanFailed] = useState<ScanFail>(null);
   /** Детали ошибки от сервера (например, «на фото не найдено продуктов») */
   const [scanDetail, setScanDetail] = useState<string | null>(null);
+  /** Квитанция исчерпания недельной квоты тарифа (серверный ответ 429 quota) */
+  const [quotaFail, setQuotaFail] = useState<{ planLabel: string; limit: number; resetsAt: string } | null>(null);
   /** Реальный аспект потока камеры — видоискатель подстраивается, ничего не обрезая */
   const [streamAR, setStreamAR] = useState<number | null>(null);
   /**
@@ -654,6 +656,7 @@ export default function ScanScreen() {
     setPhase('scanning');
     setScanFailed(null);
     setScanDetail(null);
+    setQuotaFail(null);
     setIsDemo(false);
     lastShotRef.current = dataUrl;
     try {
@@ -668,6 +671,12 @@ export default function ScanScreen() {
         setPhase('idle');
         if (outcome.reason === 'unavailable') {
           setScanFailed('noprovider');
+        } else if (outcome.reason === 'quota') {
+          // Серверная квота тарифа исчерпана: объясняем и ведём в PRO
+          setQuotaFail({ planLabel: outcome.planLabel, limit: outcome.limit, resetsAt: outcome.resetsAt });
+          setScanFailed('quota');
+          setPhase('idle');
+          return;
         } else {
           setScanFailed('generic');
           setScanDetail(outcome.detail ? outcome.detail.slice(0, 160) : null);
@@ -1313,7 +1322,24 @@ export default function ScanScreen() {
                 }}
               />
 
-              {scanFailed && (
+              {scanFailed === 'quota' && quotaFail ? (
+                <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
+                  <p className="text-xs font-semibold text-accent-ink">
+                    Недельный лимит сканов по тарифу «{quotaFail.planLabel}» исчерпан
+                    {' '}({quotaFail.limit} из {quotaFail.limit} в неделю)
+                  </p>
+                  <p className="mt-1 text-[11px] text-accent-ink/80">
+                    Обновится {quotaFail.resetsAt ? new Date(quotaFail.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'в понедельник'} в 00:00 по Москве.
+                    {' '}PRO — 5 сканов в неделю, «Семья» — 25.
+                  </p>
+                  <Link
+                    to="/profile"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+                  >
+                    Аккаунт и тарифы
+                  </Link>
+                </div>
+              ) : scanFailed && (
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-medium text-accent-ink">
                     {failHeadline(scanFailed, scanDetail)}

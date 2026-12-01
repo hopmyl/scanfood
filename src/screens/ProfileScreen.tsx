@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import ProToggle from '../components/ProToggle';
+import AccountSection from '../components/AccountSection';
 import { useAppStore, FREE_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { cn, pluralRu } from '../lib/utils';
 
@@ -113,6 +114,9 @@ export default function ProfileScreen() {
           </div>
         ))}
       </div>
+
+      {/* ===== Аккаунт (этап 1): вход/регистрация, тариф, остаток недельных сканов ===== */}
+      <AccountSection />
 
       {/* ===== БЛОК «Режим PRO тест» — тот самый, с починенным тумблером ===== */}
       <section

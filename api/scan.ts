@@ -16,9 +16,220 @@
  * CORS: ответы всегда с Access-Control-Allow-Origin: *, OPTIONS отвечает 204 —
  * поэтому статические зеркала (GitHub Pages) могут вызывать этот API напрямую,
  * передав адрес деплоя в VITE_SCAN_API_URL при сборке зеркала.
+ *
+ * Этап 1 (квоты): если запрос несёт Bearer-токен аккаунта — сервер проверяет
+ * недельный лимит сканов по тарифу (Лайт 1 / PRO 5 / Семья 25 на аккаунт,
+ * окно Пн 00:00 МСК) и при исчерпании отвечает 429 {error:'quota', …}.
+ * Анонимные запросы пока не лимитируются (лимит по IP — этап 4). Скан без
+ * настроенного DATABASE_URL не блокируется (мягкая деградация).
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import postgres from 'postgres';
+
+//<SYNC:auth-core>
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+type Plan = 'lite' | 'pro' | 'family';
+
+/** Недельные лимиты сканов НА АККАУНТ (финальные тарифы, согласованы 2026-12-01) */
+const PLAN_SCANS_PER_WEEK: Record<Plan, number> = {
+  lite: 1, // Лайт 0₽
+  pro: 5, // PRO 199₽/мес или 1490₽/год
+  family: 25, // Семья 890₽/мес или 8900₽/год
+};
+
+const PLAN_LABELS_RU: Record<Plan, string> = {
+  lite: 'Лайт',
+  pro: 'PRO',
+  family: 'Семья',
+};
+
+/** Приводим что угодно к валидному тарифу (дефолт — Лайт) */
+function normalizePlan(v: unknown): Plan {
+  return v === 'pro' || v === 'family' ? v : 'lite';
+}
+
+/** Эффективный лимит: персональный оверрайд админа побеждает тариф */
+function effectiveQuota(plan: Plan, quotaOverride: number | null): number {
+  if (typeof quotaOverride === 'number' && Number.isFinite(quotaOverride) && quotaOverride >= 0) {
+    return Math.floor(quotaOverride);
+  }
+  return PLAN_SCANS_PER_WEEK[plan];
+}
+
+/**
+ * Метка начала текущей недели: понедельник 00:00 Europe/Moscow (UTC+3, без DST).
+ * Возвращаем 'YYYY-MM-DD' — так строка в scan_usage сама «пересоздаётся» каждую
+ * неделю: новая неделя = новая строка, счётчик обнуляется без крон-джобов.
+ */
+function mskWeekStart(now: Date = new Date()): string {
+  const msk = new Date(now.getTime() + 3 * 3600_000); // UTC-поля = стена МСК
+  const daysSinceMonday = (msk.getUTCDay() + 6) % 7; // 0 для понедельника
+  const mondayWall = Date.UTC(
+    msk.getUTCFullYear(),
+    msk.getUTCMonth(),
+    msk.getUTCDate() - daysSinceMonday,
+  );
+  return new Date(mondayWall).toISOString().slice(0, 10); // метка MSK-даты понедельника
+}
+
+/** Мгновение следующего понедельника МСК в ISO — для текста «обновится …» */
+function nextWeekResetIso(now: Date = new Date()): string {
+  const msk = new Date(now.getTime() + 3 * 3600_000);
+  const daysSinceMonday = (msk.getUTCDay() + 6) % 7;
+  const nextMondayWall = Date.UTC(
+    msk.getUTCFullYear(),
+    msk.getUTCMonth(),
+    msk.getUTCDate() - daysSinceMonday + 7,
+  );
+  return new Date(nextMondayWall - 3 * 3600_000).toISOString();
+}
+
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
+
+function hashPassword(password: string, saltHex?: string): { salt: string; hash: string } {
+  const salt = saltHex ?? randomBytes(16).toString('hex');
+  const hash = scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTS).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password: string, saltHex: string, hashHex: string): boolean {
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const actual = scryptSync(password, saltHex, SCRYPT_KEYLEN, SCRYPT_OPTS);
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
+}
+
+const TOKEN_TTL_DAYS = 30;
+
+/**
+ * Токен = base64url({uid, exp}) + '.' + HMAC-SHA256(payload, secret).
+ * Без состояния: серверу не нужна таблица сессий, выход — просто удалить токен
+ * на клиенте (отзыв не нужен для этапа 1; компрометация лечится сменой SESSION_SECRET).
+ */
+function signToken(uid: string, secret: string, now: Date = new Date()): string {
+  const payload = Buffer.from(
+    JSON.stringify({ uid, exp: Math.floor(now.getTime() / 1000) + TOKEN_TTL_DAYS * 86400 }),
+    'utf8',
+  ).toString('base64url');
+  const sig = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+/** Возвращает uid или null (истёк, подделан, битый формат) */
+function verifyToken(token: string, secret: string, now: Date = new Date()): string | null {
+  const dot = token.indexOf('.');
+  if (dot <= 0 || dot === token.length - 1) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = createHmac('sha256', secret).update(payload).digest();
+  let given: Buffer;
+  try {
+    given = Buffer.from(sig, 'base64url');
+  } catch {
+    return null;
+  }
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let data: { uid?: unknown; exp?: unknown };
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  const uid = typeof data.uid === 'string' && data.uid.length >= 8 ? data.uid : null;
+  const exp = typeof data.exp === 'number' ? data.exp : 0;
+  if (!uid || exp * 1000 <= now.getTime()) return null;
+  return uid;
+}
+
+/** Извлекает Bearer-токен из заголовка Authorization */
+function bearerFromHeader(header: string | undefined | null): string | null {
+  if (!header) return null;
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return m ? m[1].trim() : null;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Нормализованный email или null (приводим к нижнему регистру) */
+function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const email = raw.trim().toLowerCase();
+  if (email.length < 6 || email.length > 254 || !EMAIL_RE.test(email)) return null;
+  return email;
+}
+
+/** Пароль: 8–100 символов, минимум одна буква и одна цифра */
+function validatePassword(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (raw.length < 8 || raw.length > 100) return null;
+  if (!/[a-zA-Zа-яА-ЯёЁ]/.test(raw) || !/[0-9]/.test(raw)) return null;
+  return raw;
+}
+
+interface QuotaInfo {
+  plan: Plan;
+  planLabel: string;
+  limit: number;
+  used: number;
+  left: number;
+  resetsAt: string;
+}
+
+function quotaInfo(
+  plan: Plan,
+  quotaOverride: number | null,
+  used: number,
+  now: Date = new Date(),
+): QuotaInfo {
+  const limit = effectiveQuota(plan, quotaOverride);
+  return {
+    plan,
+    planLabel: PLAN_LABELS_RU[plan],
+    limit,
+    used,
+    left: Math.max(0, limit - used),
+    resetsAt: nextWeekResetIso(now),
+  };
+}
+
+/** SQL создания таблиц (идемпотентно; используется db/schema.sql и db-setup) */
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  password_salt text NOT NULL,
+  plan          text NOT NULL DEFAULT 'lite'
+                CHECK (plan IN ('lite', 'pro', 'family')),
+  quota_override integer,
+  is_blocked    boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  plan_updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS scan_usage (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS admin_log (
+  id         bigserial PRIMARY KEY,
+  action     text NOT NULL,
+  target     uuid,
+  detail     jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`;
+//</SYNC:auth-core>
 
 export const config = {
   api: {
@@ -285,7 +496,7 @@ type Req = IncomingMessage & { method?: string; body?: unknown };
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -328,14 +539,70 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     return;
   }
 
-  // Без провайдера — 501: клиент понимает этот статус как «демо-режим»
-  const provider = visionProvider();
-  if (!provider) {
-    sendJson(501, { error: 'no_provider' });
-    return;
+  // ---- Этап 1: недельная квота для владельцев аккаунта (Bearer-токен) ----
+  // Анонимные запросы (без Authorization) проходят как раньше — лимит по IP в этапе 4.
+  const bearer = bearerFromHeader(req.headers.authorization);
+  let quotaCtx: { sql: postgres.Sql; uid: string } | null = null;
+  if (bearer) {
+    const secret = process.env.SESSION_SECRET?.trim() ?? '';
+    const uid = secret.length >= 32 ? verifyToken(bearer, secret) : null;
+    if (!uid) {
+      // Просроченный/чужой токен: НЕ проводим как анонима — клиент должен
+      // перелогиниться (иначе квоту можно было бы сбросить, удалив токен)
+      sendJson(401, { error: 'bad_token' });
+      return;
+    }
+    const dbUrl = process.env.DATABASE_URL?.trim();
+    if (dbUrl && /^(postgres|postgresql):\/\//.test(dbUrl)) {
+      const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 10 });
+      try {
+        const week = mskWeekStart();
+        const rows = await sql`
+          SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, s.count AS used
+          FROM users u
+          LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
+          WHERE u.id = ${uid}
+          LIMIT 1`;
+        const u = rows[0] as
+          | {
+              id: string;
+              email: string;
+              plan: string;
+              quota_override: number | null;
+              is_blocked: boolean;
+              used: number | null;
+            }
+          | undefined;
+        if (!u) {
+          sendJson(401, { error: 'user_not_found' });
+          return;
+        }
+        if (u.is_blocked) {
+          sendJson(403, { error: 'blocked' });
+          return;
+        }
+        const info = quotaInfo(normalizePlan(u.plan), u.quota_override, u.used ?? 0);
+        if (info.left <= 0) {
+          sendJson(429, { error: 'quota', ...info });
+          return;
+        }
+        quotaCtx = { sql, uid };
+      } catch (err) {
+        // БД недоступна: не валим сканер (мягкая деградация), квота просто не учтётся
+        sql.end().catch(() => {});
+        console.error('[scan] quota db error:', errMsg(err));
+      }
+    }
   }
 
   try {
+    // Без провайдера — 501: клиент понимает этот статус как «демо-режим»
+    const provider = visionProvider();
+    if (!provider) {
+      sendJson(501, { error: 'no_provider' });
+      return;
+    }
+
     const products =
       provider.kind === 'openai'
         ? await scanWithOpenAICompat(provider, image)
@@ -344,6 +611,22 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       sendJson(502, { error: 'no_ingredients' });
       return;
     }
+
+    // Скан успешен — списываем один скан недельной квоты (после успеха,
+    // чтобы неудачные попытки ИИ не съедали лимит пользователя)
+    if (quotaCtx) {
+      try {
+        await quotaCtx.sql`
+          INSERT INTO scan_usage (user_id, week_start, count)
+          VALUES (${quotaCtx.uid}, ${mskWeekStart()}, 1)
+          ON CONFLICT (user_id, week_start)
+          DO UPDATE SET count = scan_usage.count + 1, updated_at = now()`;
+      } catch (qerr) {
+        // учёт не должен ломать скан
+        console.error('[scan] quota increment failed:', errMsg(qerr));
+      }
+    }
+
     // ingredients — плоские имена (обратная совместимость), products — с уверенностью
     sendJson(200, {
       ingredients: products.map((p) => p.name),
@@ -351,5 +634,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     });
   } catch (err) {
     sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
+  } finally {
+    quotaCtx?.sql.end().catch(() => {});
   }
 }

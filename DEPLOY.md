@@ -9,7 +9,11 @@
 - `server/scan-core.ts` — ядро для локальной разработки (`scan-api.ts`, Vite-плагин):
   поддерживает оба провайдера (gemini и zai).
 - `api/ping.ts` — диагностический: `GET /api/ping` → `{ ok, node, hasGeminiKey }`.
-- `vercel.json` — SPA-роутинг (React Router) + таймаут функций 60 с.
+- `vercel.json` — SPA-роутинг (React Router) + таймаут функций 60 с + rewrite `/admin`.
+- **Этап 1 (2026-12-02)**: аккаунты email+пароль, админка `/admin`, серверные
+  недельные квоты сканов — шаги настройки в **STAGE1_SETUP.md**. Каноник
+  логики — `server/auth-core.ts` (SYNC-блоки в api/auth.ts, api/scan.ts,
+  api/admin.ts; сверка — `node scripts/check-api-sync.mjs`).
 
 ## Провайдеры распознавания (`server.mjs` и `api/scan.ts`)
 

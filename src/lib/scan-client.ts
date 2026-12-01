@@ -17,7 +17,16 @@
  * отвечает 405 «Method Not Allowed» на любой POST), 501 — «сервер без
  * vision-ключей». Все три считаются «распознавание недоступно» и ведут к
  * следующей попытке, а не к ошибке у пользователя.
+ *
+ * Этап 1 (аккаунты): если пользователь вошёл (токен в localStorage), все
+ * серверные попытки идут с заголовком Authorization: Bearer — сервер считает
+ * недельную квоту тарифа. Ответ 429 {error:'quota'} — ЖЁСТКИЙ стоп всей
+ * цепочки: нельзя падать в браузерный OpenRouter-ключ, иначе квоту можно
+ * обойти. 401 {error:'bad_token'} — токен истёк: чистим его и продолжаем
+ * как аноним (пользователь перелогинится в Профиле).
  */
+
+import { clearToken, getToken } from './auth-client';
 
 /** Распознанный продукт с уверенностью модели */
 export interface DetectedProduct {
@@ -25,10 +34,27 @@ export interface DetectedProduct {
   confidence: 'high' | 'medium';
 }
 
-/** Итог цепочки: ok — список продуктов; иначе причина («демо» или «ошибка») */
+/** Тело ошибки серверного эндпоинта: код и поля квитанции квоты */
+interface ScanErrBody {
+  error?: unknown;
+  detail?: unknown;
+  planLabel?: unknown;
+  limit?: unknown;
+  resetsAt?: unknown;
+}
+
+/** Итог цепочки: ok — список продуктов; иначе причина («демо», «ошибка» или квота) */
 export type ScanOutcome =
   | { ok: true; products: DetectedProduct[]; via: string }
-  | { ok: false; reason: 'unavailable' | 'failed'; detail: string | null };
+  | { ok: false; reason: 'unavailable' | 'failed'; detail: string | null }
+  | {
+      ok: false;
+      reason: 'quota';
+      planLabel: string;
+      limit: number;
+      resetsAt: string;
+      detail: string | null;
+    };
 
 const SCAN_PROMPT =
   'Ты — модуль распознавания продуктов в приложении для готовки. ' +
@@ -153,20 +179,43 @@ async function tryScanEndpoint(
   label: string,
 ): Promise<ScanOutcome> {
   try {
-    const r = await postJson(url, { image: dataUrl }, ENDPOINT_TIMEOUT);
+    // Токен аккаунта — только для наших эндпоинтов (не для openrouter напрямую)
+    const token = getToken();
+    const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    const r = await postJson(url, { image: dataUrl }, ENDPOINT_TIMEOUT, authHeaders);
     // 404/405 — статический хостинг (GitHub Pages отдаёт 405 на POST),
     // 501 — сервер без vision-провайдера: честно идём к следующей попытке
     if (r.status === 404 || r.status === 405 || r.status === 501) {
       return { ok: false, reason: 'unavailable', detail: `${label} ${r.status}` };
     }
     if (!r.ok) {
+      let code: string | null = null;
       let detail = `${label} ${r.status}`;
+      // Тело читаем ОДИН раз (Response одноразовый): код ошибки + поля квоты
+      let parsed: ScanErrBody | null = null;
       try {
-        const j = (await r.json()) as { error?: unknown; detail?: unknown };
-        if (j?.error === 'no_ingredients') detail = 'на фото не удалось найти продукты';
-        else if (typeof j?.detail === 'string') detail = j.detail.slice(0, 160);
+        parsed = (await r.json()) as ScanErrBody;
+        if (typeof parsed?.error === 'string') code = parsed.error;
+        if (parsed?.error === 'no_ingredients') detail = 'на фото не удалось найти продукты';
+        else if (typeof parsed?.detail === 'string') detail = parsed.detail.slice(0, 160);
       } catch {
         /* тело не JSON (например, html-заглушка хостинга) — остаётся статус */
+      }
+      // Квота тарифа исчерпана — квитанция для UI (цепочку прервёт scanProducts)
+      if (r.status === 429 && code === 'quota') {
+        return {
+          ok: false,
+          reason: 'quota',
+          planLabel: typeof parsed?.planLabel === 'string' ? parsed.planLabel : 'Лайт',
+          limit: typeof parsed?.limit === 'number' ? parsed.limit : 1,
+          resetsAt: typeof parsed?.resetsAt === 'string' ? parsed.resetsAt : '',
+          detail: null,
+        };
+      }
+      // Токен истёк/неизвестен серверу: забываем и продолжаем как аноним
+      if (r.status === 401 && (code === 'bad_token' || code === 'user_not_found')) {
+        clearToken();
+        return { ok: false, reason: 'unavailable', detail: 'аккаунт: войдите заново в Профиле' };
       }
       // 429 — лимит запросов ИИ: понятный текст вместо сырого ответа провайдера
       if (r.status === 429 || /429|Too many requests|rate.?limit/i.test(detail)) {
@@ -271,6 +320,9 @@ export async function scanProducts(dataUrl: string): Promise<ScanOutcome> {
   // 1) тот же origin
   const sameOrigin = await tryScanEndpoint('/api/scan', dataUrl, 'scan api');
   if (sameOrigin.ok) return sameOrigin;
+  // Квота тарифа — финальный вердикт: дальше не идём (браузерный ключ
+  // OpenRouter не должен обходить серверную квоту)
+  if (sameOrigin.reason === 'quota') return sameOrigin;
   attempts.push(sameOrigin);
 
   // 2) внешний API, заданный при сборке зеркала
@@ -279,6 +331,7 @@ export async function scanProducts(dataUrl: string): Promise<ScanOutcome> {
     const url = /\/api\/scan\/?$/.test(alt) ? alt : `${alt.replace(/\/+$/, '')}/api/scan`;
     const out = await tryScanEndpoint(url, dataUrl, 'внешний scan api');
     if (out.ok) return out;
+    if (out.reason === 'quota') return out;
     attempts.push(out);
   }
 

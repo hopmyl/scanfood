@@ -1,0 +1,35 @@
+-- Схема этапа 1 «Аккаунты + квоты» (Postgres / Vercel Postgres / Neon).
+-- Идемпотентна: можно запускать повторно (CREATE TABLE IF NOT EXISTS).
+-- Применение: node scripts/db-setup.mjs  (читает DATABASE_URL из env или scripts/.env)
+
+CREATE TABLE IF NOT EXISTS users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  password_salt text NOT NULL,
+  plan          text NOT NULL DEFAULT 'lite'
+                CHECK (plan IN ('lite', 'pro', 'family')),
+  quota_override integer,
+  is_blocked    boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  plan_updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Одна строка на (пользователь, неделя): новая неделя = новая строка,
+-- счётчик обнуляется сам без кронов. week_start = понедельник 00:00 МСК.
+CREATE TABLE IF NOT EXISTS scan_usage (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, week_start)
+);
+
+-- Журнал действий админки (аудит смен тарифов/блокировок)
+CREATE TABLE IF NOT EXISTS admin_log (
+  id         bigserial PRIMARY KEY,
+  action     text NOT NULL,
+  target     uuid,
+  detail     jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

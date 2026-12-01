@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'react';
+import { Crown, LogIn, LogOut, Mail, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
+import { useAuthStore } from '../store/useAuthStore';
+import { cn } from '../lib/utils';
+
+/**
+ * Блок «Аккаунт» в Профиле (этап 1): вход/регистрация по email+пароль,
+ * тариф и остаток недельных сканов. Тарифы (сервер считает сам, окно Пн 00:00 МСК):
+ *   Лайт — 1 скан/нед, PRO — 5/нед, Семья — 25/нед.
+ * Оплата подключается на этапе 2 (ЮKassa); пока тарифы переключает админ.
+ */
+export default function AccountSection() {
+  const status = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+  const quota = useAuthStore((s) => s.quota);
+  const error = useAuthStore((s) => s.error);
+  const init = useAuthStore((s) => s.init);
+  const login = useAuthStore((s) => s.login);
+  const register = useAuthStore((s) => s.register);
+  const logout = useAuthStore((s) => s.logout);
+  const refresh = useAuthStore((s) => s.refresh);
+
+  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Проверяем сохранённый токен один раз при появлении блока
+  useEffect(() => {
+    if (useAuthStore.getState().status === 'idle') void init();
+  }, [init]);
+
+  const submit = async () => {
+    if (busy || !email.trim() || !password) return;
+    setBusy(true);
+    if (tab === 'login') await login(email.trim(), password);
+    else await register(email.trim(), password);
+    setBusy(false);
+    setPassword('');
+  };
+
+  const resetDate = quota?.resetsAt
+    ? new Date(quota.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+    : null;
+
+  return (
+    <section aria-label="Аккаунт" className="mb-4 rounded-2xl border border-line bg-card p-4 shadow-sm">
+      <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+        <ShieldCheck size={15} className="text-accent" />
+        Аккаунт СканРецепт
+      </p>
+
+      {status === 'authed' && user ? (
+        <>
+          <p className="mt-1 text-xs text-ink-2">
+            {user.email}
+            <span
+              className={cn(
+                'ml-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                quota?.plan === 'lite' ? 'bg-soft text-ink-2' : 'bg-pro/10 text-pro-ink',
+              )}
+            >
+              <Crown size={10} className={cn(quota?.plan !== 'lite' && 'fill-current')} />
+              {quota?.planLabel ?? 'Лайт'}
+            </span>
+          </p>
+
+          <div className="mt-3">
+            <div className="flex items-center justify-between text-[11px] text-ink-2">
+              <span>
+                Сканов на этой неделе: <b className="text-ink">{quota?.used ?? 0}</b> из{' '}
+                <b className="text-ink">{quota?.limit ?? '—'}</b>
+              </span>
+              {resetDate && <span>обновится {resetDate}</span>}
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-soft">
+              <div
+                className={cn('h-full rounded-full transition-all', quota?.left === 0 ? 'bg-red-500' : 'bg-accent')}
+                style={{
+                  width: `${Math.min(100, Math.round(((quota?.used ?? 0) / Math.max(1, quota?.limit ?? 1)) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="mt-1 text-[10px] leading-snug text-ink-3">
+              Лимит действует на аккаунт во всех устройствах: Лайт — 1/нед, PRO — 5/нед, «Семья» — 25/нед.
+            </p>
+          </div>
+
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-soft"
+            >
+              <RefreshCw size={12} />
+              Обновить
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink-3 transition-colors hover:bg-red-500/10 hover:text-red-500"
+            >
+              <LogOut size={12} />
+              Выйти
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-ink-2">
+            Войдите, чтобы недельные лимиты сканов работали на всех устройствах. Лайт — 1 скан/нед
+            бесплатно; PRO и «Семья» — больше (подключает админ до запуска оплаты).
+          </p>
+
+          {/* Табы Вход/Регистрация */}
+          <div className="mt-3 flex rounded-xl bg-soft p-1">
+            {(['login', 'register'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                aria-pressed={tab === t}
+                className={cn(
+                  'flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors',
+                  tab === t ? 'bg-card text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
+                )}
+              >
+                {t === 'login' ? 'Вход' : 'Регистрация'}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2.5 space-y-2">
+            <label className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 focus-within:border-accent">
+              <Mail size={14} className="shrink-0 text-ink-3" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="email"
+                autoComplete="email"
+                className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+              />
+            </label>
+            <label className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 focus-within:border-accent">
+              <LogIn size={14} className="shrink-0 text-ink-3" />
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void submit()}
+                placeholder="пароль (от 8 символов, буквы и цифры)"
+                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+              />
+            </label>
+          </div>
+
+          {error && <p className="mt-2 text-[11px] font-medium text-red-500">{error}</p>}
+
+          <button
+            type="button"
+            disabled={busy || status === 'loading'}
+            onClick={() => void submit()}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-sm font-semibold text-on-accent transition-opacity hover:bg-accent-strong disabled:opacity-50"
+          >
+            <UserPlus size={14} />
+            {busy || status === 'loading' ? 'Секунду…' : tab === 'login' ? 'Войти' : 'Создать аккаунт'}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
