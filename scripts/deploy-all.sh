@@ -26,6 +26,9 @@ if ! GITHUB_ACTIONS=true npx vite build --outDir /tmp/mroot --emptyOutDir >/dev/
   echo "WARN: subpath build failed"; exit 0
 fi
 cp /tmp/mroot/index.html /tmp/mroot/404.html
+# Апекс scanrecipe.ru принадлежит корневому зеркалу (CNAME из public/ в dist);
+# сабпат-зеркало обязан жить без CNAME — иначе два репо претендуют на один домен.
+rm -f /tmp/mroot/CNAME
 
 echo "[3/4] Синк .mirror (ветка gh-pages)..."
 if [ ! -d .mirror/.git ]; then
