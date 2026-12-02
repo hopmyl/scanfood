@@ -353,7 +353,7 @@ function adminPasswordOk(given: string | undefined): boolean {
 function db(): postgres.Sql | null {
   const url = process.env.DATABASE_URL?.trim();
   if (!url || !/^(postgres|postgresql):\/\//.test(url)) return null;
-  return postgres(url, { max: 1, idle_timeout: 5, connect_timeout: 10 });
+  return postgres(url, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
 }
 
 function sendJson(res: ServerResponse, status: number, data: unknown): void {

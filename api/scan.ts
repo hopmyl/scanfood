@@ -661,7 +661,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     }
     const dbUrl = process.env.DATABASE_URL?.trim();
     if (dbUrl && /^(postgres|postgresql):\/\//.test(dbUrl)) {
-      const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 10 });
+      const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
       try {
         await ensureSchema(sql);
         const week = mskWeekStart();
