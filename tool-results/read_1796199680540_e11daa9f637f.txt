@@ -1,0 +1,1930 @@
+     1→import { useEffect, useMemo, useRef, useState } from 'react';
+     2→import { Link } from 'react-router-dom';
+     3→import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
+     4→import {
+     5→  Barcode as BarcodeIcon,
+     6→  Camera,
+     7→  CameraOff,
+     8→  Check,
+     9→  CookingPot,
+    10→  Crown,
+    11→  ImagePlus,
+    12→  Infinity as InfinityIcon,
+    13→  Lock,
+    14→  Package,
+    15→  Pencil,
+    16→  Plus,
+    17→  Receipt,
+    18→  RefreshCw,
+    19→  ScanBarcode,
+    20→  ScanLine,
+    21→  Sparkles,
+    22→  Store,
+    23→  X,
+    24→} from 'lucide-react';
+    25→import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
+    26→import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
+    27→import DishCard from '../components/DishCard';
+    28→import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
+    29→import { cn, pluralRu } from '../lib/utils';
+    30→import { scanProducts } from '../lib/scan-client';
+    31→
+    32→type Phase = 'idle' | 'scanning' | 'result' | 'paywall';
+    33→type ScanMode = 'products' | 'barcode' | 'receipt';
+    34→type CamState = 'starting' | 'on' | 'denied';
+    35→/** Ступень зума как в системной камере: 1x / 2x / 3x */
+    36→type ZoomLevel = 1 | 2 | 3;
+    37→
+    38→/** Чип зума: целые — «1×», дробные — с десятичной запятой («0,6×») */
+    39→const fmtZoom = (f: number): string =>
+    40→  `${Number.isInteger(f) ? f : f.toFixed(1).replace('.', ',')}×`;
+    41→/** Уверенность распознавания: high — точно, medium — возможно */
+    42→type Confidence = 'high' | 'medium';
+    43→/** Продукт из распознавания: имя + уверенность + отметка пользователя */
+    44→interface ScanItem {
+    45→  name: string;
+    46→  confidence: Confidence;
+    47→  /** зелёные отмечены по умолчанию, жёлтые — нет */
+    48→  checked: boolean;
+    49→}
+    50→/** Причина неудачи распознавания: null — нет ошибки; 'quota' — исчерпана недельная квота тарифа */
+    51→type ScanFail = null | 'generic' | 'noprovider' | 'quota';
+    52→
+    53→/**
+    54→ * Заголовок ошибки распознавания. Отдельный текст для перегрузки сервиса
+    55→ * (429/лимит квоты ИИ): совет «при другом освещении» тут вводил бы в заблуждение.
+    56→ */
+    57→function failHeadline(fail: ScanFail, detail: string | null): string {
+    58→  if (fail === 'noprovider') {
+    59→    return 'Распознавание фото ещё не включено: нужен бесплатный ключ OpenRouter (сервис открыт без VPN). Штрих-коды и демо-скан работают уже сейчас.';
+    60→  }
+    61→  if (detail && detail.includes('перегружен')) {
+    62→    return 'Сервис распознавания сейчас занят — попробуй ещё раз через минуту.';
+    63→  }
+    64→  return 'Не получилось распознать фото. Попробуй ещё раз при другом освещении.';
+    65→}
+    66→type ProductState =
+    67→  | { kind: 'idle' }
+    68→  | { kind: 'loading'; code: string }
+    69→  | { kind: 'found'; code: string; product: BarcodeProduct }
+    70→  | { kind: 'notfound'; code: string }
+    71→  | { kind: 'error'; code: string };
+    72→
+    73→interface BarcodeProduct {
+    74→  barcode: string;
+    75→  name: string;
+    76→  brands: string;
+    77→  image: string | null;
+    78→  kcal: number | null;
+    79→  protein: number | null;
+    80→  fat: number | null;
+    81→  carbs: number | null;
+    82→  ingredientsText: string;
+    83→}
+    84→
+    85→function pickRandom<T>(arr: T[], n: number): T[] {
+    86→  const copy = [...arr];
+    87→  const out: T[] = [];
+    88→  while (out.length < n && copy.length > 0) {
+    89→    out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
+    90→  }
+    91→  return out;
+    92→}
+    93→
+    94→// --- Автоподбор самой широкой задней камеры ---
+    95→// Часть телефонов (в т.ч. realme и др.) по умолчанию включает телеобъектив
+    96→// или «склеенный» блок, у которого минимальный зум 2-2.5x: чип «1x» врёт,
+    97→// холодильник вблизи не снять. Перебираем задние камеры и ищем самую широкую.
+    98→
+    99→/** Кеш самой широкой задней камеры — зондирование один раз за сессию */
+   100→const WIDE_CAM_KEY = 'skanrecept-wide-cam';
+   101→
+   102→/** Соотношение сторон видоискателя 3:4 — под него кропается снимок в frameToDataUrl */
+   103→const VIEWFINDER_AR = 3 / 4;
+   104→
+   105→/** Мин зум трека или null, если зум не поддерживается */
+   106→function trackZoomMin(track: MediaStreamTrack | null | undefined): number | null {
+   107→  if (!track || typeof track.getCapabilities !== 'function') return null;
+   108→  try {
+   109→    const caps = track.getCapabilities() as unknown as { zoom?: { min?: number; max?: number } };
+   110→    if (caps.zoom && typeof caps.zoom.min === 'number') return caps.zoom.min;
+   111→  } catch {
+   112→    /* некоторые движки кидают на getCapabilities — считаем, что зума нет */
+   113→  }
+   114→  return null;
+   115→}
+   116→
+   117→/** Быстро открыть камеру по id, узнать её минимальный зум и сразу закрыть */
+   118→async function probeZoomMin(deviceId: string, timeoutMs = 2500): Promise<number | null> {
+   119→  let stream: MediaStream | null = null;
+   120→  const stop = () => stream?.getTracks().forEach((t) => t.stop());
+   121→  const gump = navigator.mediaDevices
+   122→    .getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false })
+   123→    .then((s) => {
+   124→      stream = s;
+   125→      return s;
+   126→    });
+   127→  try {
+   128→    const s = await Promise.race([
+   129→      gump,
+   130→      new Promise<never>((_, reject) =>
+   131→        setTimeout(() => reject(new Error('probe timeout')), timeoutMs),
+   132→      ),
+   133→    ]);
+   134→    const track = s.getVideoTracks()[0] ?? null;
+   135→    // Страховка: вдруг попали на фронталку — её в подбор не берём
+   136→    if (track?.getSettings?.().facingMode === 'user') {
+   137→      stop();
+   138→      return null;
+   139→    }
+   140→    const min = trackZoomMin(track);
+   141→    stop();
+   142→    return min;
+   143→  } catch {
+   144→    // Таймаут: getUserMedia может разрешиться позже — гасим камеру тогда,
+   145→    // иначе на медленном телефоне она останется включённой
+   146→    void gump.then(stop).catch(stop);
+   147→    return null;
+   148→  }
+   149→}
+   150→
+   151→/**
+   152→ * Перебираем «задние» камеры по подписи и ищем самую широкую (min zoom).
+   153→ * На десктопе (нет «задних» подписей) и iOS (нет getCapabilities) — no-op.
+   154→ */
+   155→async function findWidestBackCamera(
+   156→  currentDeviceId: string | null,
+   157→): Promise<{ deviceId: string; min: number } | null> {
+   158→  try {
+   159→    const devices = await navigator.mediaDevices.enumerateDevices();
+   160→    const isFront = (label: string) => /front|фронт|передн|user|face/i.test(label);
+   161→    const backs = devices
+   162→      .filter((d) => d.kind === 'videoinput' && d.label && !isFront(d.label))
+   163→      .slice(0, 6);
+   164→    if (backs.length === 0) return null;
+   165→    let best: { deviceId: string; min: number } | null = null;
+   166→    for (const d of backs) {
+   167→      if (currentDeviceId && d.deviceId === currentDeviceId) continue;
+   168→      const min = await probeZoomMin(d.deviceId);
+   169→      if (min !== null && min < (best?.min ?? Infinity)) best = { deviceId: d.deviceId, min };
+   170→      if (best && best.min <= 0.71) break; // ультраширик найден — хватит
+   171→    }
+   172→    return best;
+   173→  } catch {
+   174→    return null;
+   175→  }
+   176→}
+   177→
+   178→/** Приводим распознанную строку к каноническому продукту справочника */
+   179→function mapToCanonical(raw: string): string {
+   180→  const n = raw.toLowerCase();
+   181→  for (const p of FRIDGE_PRODUCTS) {
+   182→    if (p.keys.some((k) => n.includes(k))) return p.name;
+   183→  }
+   184→  return raw;
+   185→}
+   186→
+   187→/**
+   188→ * Снимок кадра видео в JPEG-датаURL — СТРОГО то, что видит пользователь:
+   189→ * сначала кроп под видоискатель 3:4 (object-cover), затем цифровой зум
+   190→ * (центральный кроп), затем уменьшение до 1024px. Без этого превью и
+   191→ * снимок расходились: пользователь наводил на продукты, а на сервер
+   192→ * уходил весь широкий кадр — продукты становились мелкими.
+   193→ */
+   194→function frameToDataUrl(video: HTMLVideoElement, digitalZoom: number): string | null {
+   195→  if (!video.videoWidth || !video.videoHeight) return null;
+   196→  const zoom = Math.max(1, digitalZoom);
+   197→  // 1) Кроп под видоискатель
+   198→  let sw = video.videoWidth;
+   199→  let sh = video.videoHeight;
+   200→  const streamAR = sw / sh;
+   201→  if (streamAR > VIEWFINDER_AR) {
+   202→    sw = sh * VIEWFINDER_AR; // альбомный поток — режем бока
+   203→  } else if (streamAR < VIEWFINDER_AR) {
+   204→    sh = sw / VIEWFINDER_AR; // более вертикальный поток — режем верх/низ
+   205→  }
+   206→  // 2) Цифровой зум — центральный кроп поверх видоискателя
+   207→  sw /= zoom;
+   208→  sh /= zoom;
+   209→  const sx = (video.videoWidth - sw) / 2;
+   210→  const sy = (video.videoHeight - sh) / 2;
+   211→  const canvas = document.createElement('canvas');
+   212→  const scale = Math.min(1, 1024 / Math.max(sw, sh));
+   213→  canvas.width = Math.round(sw * scale);
+   214→  canvas.height = Math.round(sh * scale);
+   215→  const ctx = canvas.getContext('2d');
+   216→  if (!ctx) return null;
+   217→  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+   218→  return canvas.toDataURL('image/jpeg', 0.82);
+   219→}
+   220→
+   221→/** Файл из галереи → уменьшенный JPEG-датаURL (с учётом EXIF-поворота) */
+   222→async function fileToDataUrl(file: File): Promise<string> {
+   223→  // createImageBitmap уважает EXIF-поворот — фото с телефона часто повёрнуты,
+   224→  // и без этого блюда распознаются «лёжа на боку»
+   225→  if (typeof createImageBitmap === 'function') {
+   226→    try {
+   227→      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+   228→      const canvas = document.createElement('canvas');
+   229→      const scale = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+   230→      canvas.width = Math.round(bmp.width * scale);
+   231→      canvas.height = Math.round(bmp.height * scale);
+   232→      const ctx = canvas.getContext('2d');
+   233→      if (!ctx) throw new Error('canvas');
+   234→      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+   235→      bmp.close();
+   236→      return canvas.toDataURL('image/jpeg', 0.82);
+   237→    } catch {
+   238→      /* фолбэк ниже — через Image */
+   239→    }
+   240→  }
+   241→  return new Promise((resolve, reject) => {
+   242→    const drawAndResolve = (
+   243→      source: ImageBitmap | HTMLImageElement,
+   244→      w: number,
+   245→      h: number,
+   246→      cleanup: () => void,
+   247→    ) => {
+   248→      const canvas = document.createElement('canvas');
+   249→      const scale = Math.min(1, 1024 / Math.max(w, h));
+   250→      canvas.width = Math.round(w * scale);
+   251→      canvas.height = Math.round(h * scale);
+   252→      const ctx = canvas.getContext('2d');
+   253→      if (!ctx) {
+   254→        cleanup();
+   255→        reject(new Error('canvas'));
+   256→        return;
+   257→      }
+   258→      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+   259→      cleanup();
+   260→      resolve(canvas.toDataURL('image/jpeg', 0.82));
+   261→    };
+   262→
+   263→    // createImageBitmap({ imageOrientation: 'from-image' }) уважает EXIF —
+   264→    // фото с телефона не окажется вверх ногами на сервере
+   265→    const modern = () =>
+   266→      createImageBitmap(file, { imageOrientation: 'from-image' })
+   267→        .then((bmp) =>
+   268→          drawAndResolve(bmp, bmp.width, bmp.height, () => {
+   269→            bmp.close();
+   270→          }),
+   271→        )
+   272→        .catch(() => legacy());
+   273→
+   274→    const legacy = () => {
+   275→      const img = new Image();
+   276→      const url = URL.createObjectURL(file);
+   277→      img.onload = () =>
+   278→        drawAndResolve(img, img.width, img.height, () => URL.revokeObjectURL(url));
+   279→      img.onerror = () => {
+   280→        URL.revokeObjectURL(url);
+   281→        reject(new Error('image decode'));
+   282→      };
+   283→      img.src = url;
+   284→    };
+   285→
+   286→    if (typeof createImageBitmap === 'function') modern();
+   287→    else legacy();
+   288→  });
+   289→}
+   290→
+   291→export default function ScanScreen() {
+   292→  const isPro = useAppStore((s) => s.userProfile.isPro);
+   293→  const scansLeft = useAppStore((s) => s.userProfile.scansLeft);
+   294→  const performScan = useAppStore((s) => s.performScan);
+   295→  const addToPantry = useAppStore((s) => s.addToPantry);
+   296→  const addToShoppingList = useAppStore((s) => s.addToShoppingList);
+   297→  const pantry = useAppStore((s) => s.pantry);
+   298→
+   299→  const [mode, setMode] = useState<ScanMode>('products');
+   300→  /** Сессия barcode-сканера: инкремент = перезапуск чтения кода
+   301→   *  (после «Сканировать другой» или автоперезапуска после ошибки) */
+   302→  const [barcodeSession, setBarcodeSession] = useState(0);
+   303→  /** Последний прочитанный код + время — защита от повторного чтения того же кода */
+   304→  const lastCodeRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+   305→  const [phase, setPhase] = useState<Phase>('idle');
+   306→  const [camState, setCamState] = useState<CamState>('starting');
+   307→  /** Распознанные продукты с уверенностью и отметками */
+   308→  const [items, setItems] = useState<ScanItem[]>([]);
+   309→  /** Имя продукта, который сейчас переименовывают */
+   310→  const [renaming, setRenaming] = useState<string | null>(null);
+   311→  const [renameDraft, setRenameDraft] = useState('');
+   312→  const [isDemo, setIsDemo] = useState(false);
+   313→  const [match, setMatch] = useState<MatchResult | null>(null);
+   314→  const [savedToPantry, setSavedToPantry] = useState(false);
+   315→  const [addedNames, setAddedNames] = useState<string[]>([]);
+   316→  const [scanFailed, setScanFailed] = useState<ScanFail>(null);
+   317→  /** Детали ошибки от сервера (например, «на фото не найдено продуктов») */
+   318→  const [scanDetail, setScanDetail] = useState<string | null>(null);
+   319→  /** Квитанция исчерпания недельной квоты тарифа (серверный ответ 429 quota) */
+   320→  const [quotaFail, setQuotaFail] = useState<{
+   321→    planLabel: string;
+   322→    limit: number;
+   323→    resetsAt: string;
+   324→    trialActive: boolean;
+   325→  } | null>(null);
+   326→  /** Реальный аспект потока камеры — видоискатель подстраивается, ничего не обрезая */
+   327→  const [streamAR, setStreamAR] = useState<number | null>(null);
+   328→  /**
+   329→   * Способ съёмки. По умолчанию — системная камера (input capture=environment):
+   330→   * нативное приложение камеры с честным зумом 1×, автофокусом и вспышкой.
+   331→   * Живой видоискатель getUserMedia — опциональный режим по кнопке:
+   332→   * у ряда телефонов браузерный поток стартует «приближённым» независимо от правок.
+   333→   */
+   334→  const [liveCam, setLiveCam] = useState(false);
+   335→
+   336→  // --- штрих-код ---
+   337→  const [productState, setProductState] = useState<ProductState>({ kind: 'idle' });
+   338→  const [manualCode, setManualCode] = useState('');
+   339→  const [productInList, setProductInList] = useState(false);
+   340→
+   341→  const videoRef = useRef<HTMLVideoElement | null>(null);
+   342→  const fileInputRef = useRef<HTMLInputElement | null>(null);
+   343→  /** Скрытый input с capture=environment — открывает системную камеру телефона */
+   344→  const sysCamRef = useRef<HTMLInputElement | null>(null);
+   345→  const zxingRef = useRef<IScannerControls | null>(null);
+   346→  /** Последний снимок — для кнопки «Повторить» после ошибки */
+   347→  const lastShotRef = useRef<string | null>(null);
+   348→
+   349→  // --- зум камеры ---
+   350→  /** Активная ступень зума — реальный множитель (может быть 0,6 у ультраширика) */
+   351→  const [zoomFactor, setZoomFactor] = useState(1);
+   352→  /** Честные ступени: вычисляются из возможностей камеры после старта */
+   353→  const [zoomChips, setZoomChips] = useState<number[]>([1, 2, 3]);
+   354→  /** Цифровой зум (CSS scale) — только когда нативный track.zoom недоступен */
+   355→  const [cssZoom, setCssZoom] = useState(1);
+   356→  const cssZoomRef = useRef(1);
+   357→  const trackRef = useRef<MediaStreamTrack | null>(null);
+   358→  const nativeZoomRef = useRef<{ min: number; max: number } | null>(null);
+   359→  /** Зум потока при старте = честная 1x в единицах устройства (калибровка) */
+   360→  const baseZoomRef = useRef(1);
+   361→
+   362→  /** Переключение зума: нативный зум объектива, иначе CSS-кроп.
+   363→   *  Цели считаем от базовой точки — зума только что открытого потока
+   364→   *  (он равен родному полю зрения камеры в ЛЮБЫХ единицах: у ряда телефонов
+   365→   *  min диапазона — не 1x, из-за чего чип «1x» оказывался реальными 2-2.5x). */
+   366→  const applyZoom = async (level: ZoomLevel) => {
+   367→    setZoomFactor(level);
+   368→    const caps = nativeZoomRef.current;
+   369→    const track = trackRef.current;
+   370→    if (caps && track) {
+   371→      const target = Math.min(caps.max, Math.max(caps.min, baseZoomRef.current * level));
+   372→      try {
+   373→        await track.applyConstraints(
+   374→          { advanced: [{ zoom: target }] } as unknown as MediaTrackConstraints,
+   375→        );
+   376→        cssZoomRef.current = 1;
+   377→        setCssZoom(1);
+   378→        return;
+   379→      } catch {
+   380→        /* нативный зум не применился — уходим в цифровой */
+   381→      }
+   382→    }
+   383→    cssZoomRef.current = level;
+   384→    setCssZoom(level);
+   385→  };
+   386→
+   387→  // ================= Камера (продукты) =================
+   388→  useEffect(() => {
+   389→    if (mode !== 'products') return;
+   390→    // Живой видоискатель включается только по кнопке; по умолчанию снимаем
+   391→    // системной камерой (см. liveCam) — там зум/фокус управляются ОС
+   392→    if (!liveCam) return;
+   393→    let stream: MediaStream | null = null;
+   394→    let cancelled = false;
+   395→
+   396→    /** Подключить поток и дождаться метаданных, вернуть реальную ориентацию кадра */
+   397→    const attach = async (s: MediaStream): Promise<'portrait' | 'landscape'> => {
+   398→      const video = videoRef.current;
+   399→      if (!video) return 'landscape';
+   400→      video.srcObject = s;
+   401→      await video.play().catch(() => undefined);
+   402→      if (video.readyState < 1) {
+   403→        await new Promise<void>((resolve) => {
+   404→          const timer = window.setTimeout(resolve, 3000);
+   405→          video.addEventListener(
+   406→            'loadedmetadata',
+   407→            () => {
+   408→              window.clearTimeout(timer);
+   409→              resolve();
+   410→            },
+   411→            { once: true },
+   412→          );
+   413→        });
+   414→      }
+   415→      return video.videoWidth > 0 && video.videoWidth / video.videoHeight > 1.05
+   416→        ? 'landscape'
+   417→        : 'portrait';
+   418→    };
+   419→
+   420→    setCamState('starting');
+   421→    (async () => {
+   422→      /** Базовые видео-констрейнты: без жёсткого aspectRatio — принудительный 3:4
+   423→       *  заставляет часть HAL кропировать сенсор (ложный «зум 2-2.5x»). */
+   424→      const VIDEO_BASE: MediaTrackConstraints = {
+   425→        facingMode: 'environment',
+   426→        width: { ideal: 1280 },
+   427→        height: { ideal: 720 },
+   428→      };
+   429→      const VIDEO_PORTRAIT: MediaTrackConstraints = {
+   430→        facingMode: 'environment',
+   431→        width: { ideal: 720 },
+   432→        height: { ideal: 1280 },
+   433→      };
+   434→      /** Открыть поток, опционально на конкретной камере */
+   435→      const openWith = async (deviceId?: string | null) => {
+   436→        const video: MediaTrackConstraints = deviceId
+   437→          ? { ...VIDEO_BASE, deviceId: { exact: deviceId } }
+   438→          : { ...VIDEO_BASE };
+   439→        return navigator.mediaDevices.getUserMedia({ video, audio: false });
+   440→      };
+   441→      /** Перезапуск в портрете, не теряя выбранную камеру */
+   442→      const restartPortrait = async (deviceId?: string | null) => {
+   443→        const video: MediaTrackConstraints = deviceId
+   444→          ? { ...VIDEO_PORTRAIT, deviceId: { exact: deviceId } }
+   445→          : { ...VIDEO_PORTRAIT };
+   446→        return navigator.mediaDevices.getUserMedia({ video, audio: false });
+   447→      };
+   448→
+   449→      try {
+   450→        // Быстрый путь: в прошлый раз уже нашли самую широкую заднюю камеру
+   451→        let cachedWide: string | null = null;
+   452→        try {
+   453→          cachedWide = sessionStorage.getItem(WIDE_CAM_KEY);
+   454→        } catch {
+   455→          /* нет доступа к хранилищу */
+   456→        }
+   457→        if (cachedWide) {
+   458→          try {
+   459→            stream = await openWith(cachedWide);
+   460→          } catch {
+   461→            try {
+   462→              sessionStorage.removeItem(WIDE_CAM_KEY);
+   463→            } catch {
+   464→              /* не критично */
+   465→            }
+   466→            stream = null;
+   467→          }
+   468→        }
+   469→        if (!stream) {
+   470→          stream = await openWith();
+   471→        }
+   472→        if (cancelled) {
+   473→          stream.getTracks().forEach((t) => t.stop());
+   474→          return;
+   475→        }
+   476→        const deviceIdOf = (s: MediaStream | null): string | null => {
+   477→          const id = s?.getVideoTracks()[0]?.getSettings?.().deviceId;
+   478→          return typeof id === 'string' && id ? id : null;
+   479→        };
+   480→        let activeDeviceId = deviceIdOf(stream);
+   481→
+   482→        // Альбомный кадр в портретном видоискателе = скрытый кроп-зум —
+   483→        // перезапускаем поток явно портретными размерами (камеру сохраняем)
+   484→        let orientation = await attach(stream);
+   485→        if (orientation === 'landscape') {
+   486→          stream.getTracks().forEach((t) => t.stop());
+   487→          stream = await restartPortrait(activeDeviceId);
+   488→          if (cancelled) {
+   489→            stream.getTracks().forEach((t) => t.stop());
+   490→            return;
+   491→          }
+   492→          activeDeviceId = deviceIdOf(stream);
+   493→          orientation = await attach(stream);
+   494→          if (orientation === 'landscape') {
+   495→            // Телефон отдаёт только ландшафт — принимаем: видоискатель object-contain,
+   496→            // покажет весь кадр без обрезки, так что «1x» остаётся честным 1x
+   497→            console.info('[scan] камера отдаёт ландшафтный поток, показываем весь кадр');
+   498→          }
+   499→        }
+   500→
+   501→        // Подбор самой широкой камеры: если у текущей min зум заметно больше 1 —
+   502→        // вероятно, попали на телеобъектив. Ищем шире и переключаемся.
+   503→        let track = stream.getVideoTracks()[0] ?? null;
+   504→        const currentMin = trackZoomMin(track);
+   505→        if (currentMin !== null && currentMin > 1.05) {
+   506→          const wider = await findWidestBackCamera(activeDeviceId);
+   507→          if (wider && wider.min < currentMin) {
+   508→            try {
+   509→              sessionStorage.setItem(WIDE_CAM_KEY, wider.deviceId);
+   510→            } catch {
+   511→              /* нет доступа к хранилищу — просто будем искать каждый раз */
+   512→            }
+   513→            stream.getTracks().forEach((t) => t.stop());
+   514→            if (cancelled) return;
+   515→            stream = await openWith(wider.deviceId);
+   516→            if (cancelled) {
+   517→              stream.getTracks().forEach((t) => t.stop());
+   518→              return;
+   519→            }
+   520→            activeDeviceId = deviceIdOf(stream);
+   521→            orientation = await attach(stream);
+   522→            if (orientation === 'landscape') {
+   523→              stream.getTracks().forEach((t) => t.stop());
+   524→              try {
+   525→                stream = await restartPortrait(activeDeviceId);
+   526→                if (cancelled) {
+   527→                  stream.getTracks().forEach((t) => t.stop());
+   528→                  return;
+   529→                }
+   530→                await attach(stream);
+   531→              } catch {
+   532→                /* не вышло — оставляем как есть, снимок всё равно кропается под превью */
+   533→              }
+   534→            }
+   535→            track = stream.getVideoTracks()[0] ?? null;
+   536→          }
+   537→        }
+   538→
+   539→        const video = videoRef.current;
+   540→        setStreamAR(
+   541→          video && video.videoWidth > 0 ? video.videoWidth / video.videoHeight : 3 / 4,
+   542→        );
+   543→
+   544→        // Калибровка зума: запоминаем диапазон нативного зума и ТОЧКУ ОТСЧЁТА —
+   545→        // текущий зум свежего потока (getSettings().zoom), а не min диапазона.
+   546→        trackRef.current = track;
+   547→        nativeZoomRef.current = null;
+   548→        baseZoomRef.current = 1;
+   549→        let caps: { min: number; max: number } | null = null;
+   550→        if (track && typeof track.getCapabilities === 'function') {
+   551→          const raw = track.getCapabilities() as unknown as {
+   552→            zoom?: { min?: number; max?: number };
+   553→          };
+   554→          if (
+   555→            raw.zoom &&
+   556→            typeof raw.zoom.min === 'number' &&
+   557→            typeof raw.zoom.max === 'number' &&
+   558→            raw.zoom.max > raw.zoom.min
+   559→          ) {
+   560→            caps = { min: raw.zoom.min, max: raw.zoom.max };
+   561→            nativeZoomRef.current = caps;
+   562→          }
+   563→        }
+   564→
+   565→        // Стартуем с минимума объектива — это и есть настоящая «1×»
+   566→        if (caps && track) {
+   567→          try {
+   568→            await track.applyConstraints(
+   569→              { advanced: [{ zoom: caps.min }] } as unknown as MediaTrackConstraints,
+   570→            );
+   571→          } catch {
+   572→            /* игнорируем — остаётся цифровой зум */
+   573→          }
+   574→          const settings = track.getSettings() as unknown as { zoom?: number };
+   575→          if (typeof settings.zoom === 'number' && settings.zoom > 0) {
+   576→            // Свежий поток уже находится в своей честной 1x — фиксируем её как базу
+   577→            baseZoomRef.current = settings.zoom;
+   578→          } else if (nativeZoomRef.current) {
+   579→            // Единицы не рассказывают, где 1x, — берём min: хуже не станет,
+   580→            // потому что принудительный сброс зума мы больше не делаем
+   581→            baseZoomRef.current = nativeZoomRef.current.min;
+   582→          }
+   583→        }
+   584→
+   585→        setCamState('on');
+   586→      } catch {
+   587→        if (!cancelled) setCamState('denied');
+   588→      }
+   589→    })();
+   590→
+   591→    return () => {
+   592→      cancelled = true;
+   593→      trackRef.current = null;
+   594→      nativeZoomRef.current = null;
+   595→      baseZoomRef.current = 1;
+   596→      cssZoomRef.current = 1;
+   597→      setZoomFactor(1);
+   598→      setZoomChips([1, 2, 3]);
+   599→      setCssZoom(1);
+   600→      setStreamAR(null);
+   601→      stream?.getTracks().forEach((t) => t.stop());
+   602→    };
+   603→  }, [mode, liveCam]);
+   604→
+   605→  // ================= Сканер штрих-кода =================
+   606→  useEffect(() => {
+   607→    if (mode !== 'barcode') return;
+   608→    let cancelled = false;
+   609→
+   610→    setCamState('starting');
+   611→    (async () => {
+   612→      try {
+   613→        const reader = new BrowserMultiFormatReader();
+   614→        const controls = await reader.decodeFromVideoDevice(
+   615→          undefined,
+   616→          videoRef.current ?? undefined,
+   617→          (result) => {
+   618→            if (result && !cancelled) {
+   619→              const code = result.getText();
+   620→              // тот же код в течение 5 с игнорируем — после автоперезапуска
+   621→              // он ещё висит перед камерой и не должен зациклить запрос
+   622→              if (code === lastCodeRef.current.code && Date.now() - lastCodeRef.current.at < 5000) return;
+   623→              lastCodeRef.current = { code, at: Date.now() };
+   624→              void handleBarcode(code);
+   625→            }
+   626→          },
+   627→        );
+   628→        if (cancelled) {
+   629→          controls.stop();
+   630→          return;
+   631→        }
+   632→        zxingRef.current = controls;
+   633→        setCamState('on');
+   634→      } catch {
+   635→        if (!cancelled) setCamState('denied');
+   636→      }
+   637→    })();
+   638→
+   639→    return () => {
+   640→      cancelled = true;
+   641→      zxingRef.current?.stop();
+   642→      zxingRef.current = null;
+   643→    };
+   644→    // eslint-disable-next-line react-hooks/exhaustive-deps
+   645→  }, [mode, barcodeSession]);
+   646→
+   647→  /** Пересчитать подборку рецептов из отмеченных продуктов + запасов */
+   648→  const recomputeMatch = (list: ScanItem[]) => {
+   649→    const checked = list.filter((i) => i.checked).map((i) => i.name);
+   650→    setMatch(checked.length > 0 ? matchDishes([...checked, ...pantry]) : null);
+   651→  };
+   652→
+   653→  // ================= Распознавание фото =================
+   654→  const runRecognition = async (dataUrl: string) => {
+   655→    const result = performScan();
+   656→    if (result === 'limit') {
+   657→      setPhase('paywall');
+   658→      return;
+   659→    }
+   660→
+   661→    setPhase('scanning');
+   662→    setScanFailed(null);
+   663→    setScanDetail(null);
+   664→    setQuotaFail(null);
+   665→    setIsDemo(false);
+   666→    lastShotRef.current = dataUrl;
+   667→    try {
+   668→      // Цепочка: /api/scan этого origin → внешний API (VITE_SCAN_API_URL) →
+   669→      // OpenRouter из браузера (VITE_OPENROUTER_KEY) → «недоступно» (демо-скан).
+   670→      // Статусы 404/405/501 означают «распознавание недоступно», а не ошибку:
+   671→      // GitHub Pages отвечает 405 на любой POST — раньше это выглядело как «scan api 405».
+   672→      const outcome = await scanProducts(dataUrl);
+   673→      if (!outcome.ok) {
+   674→        // распознавание не дало результата — возвращаем списанный Лайт-скан
+   675→        useAppStore.getState().refundScan();
+   676→        setPhase('idle');
+   677→        if (outcome.reason === 'unavailable') {
+   678→          setScanFailed('noprovider');
+   679→        } else if (outcome.reason === 'quota') {
+   680→          // Серверная квота тарифа исчерпана: объясняем и ведём в PRO
+   681→          setQuotaFail({
+   682→            planLabel: outcome.planLabel,
+   683→            limit: outcome.limit,
+   684→            resetsAt: outcome.resetsAt,
+   685→            trialActive: outcome.trialActive,
+   686→          });
+   687→          setScanFailed('quota');
+   688→          setPhase('idle');
+   689→          return;
+   690→        } else {
+   691→          setScanFailed('generic');
+   692→          setScanDetail(outcome.detail ? outcome.detail.slice(0, 160) : null);
+   693→        }
+   694→        return;
+   695→      }
+   696→      const byName = new Map<string, Confidence>();
+   697→      for (const p of outcome.products) {
+   698→        const name = mapToCanonical(p.name).trim();
+   699→        if (name.length < 2) continue;
+   700→        const conf: Confidence = p.confidence === 'medium' ? 'medium' : 'high';
+   701→        byName.set(name, byName.get(name) === 'high' ? 'high' : conf);
+   702→      }
+   703→      if (byName.size === 0) throw new Error('на фото не удалось найти продукты');
+   704→
+   705→      const list: ScanItem[] = [...byName.entries()].map(([name, confidence]) => ({
+   706→        name,
+   707→        confidence,
+   708→        // зелёные отмечены сразу, жёлтые ждут ручной проверки
+   709→        checked: confidence === 'high',
+   710→      }));
+   711→      setItems(list);
+   712→      recomputeMatch(list);
+   713→      setSavedToPantry(false);
+   714→      setAddedNames([]);
+   715→      setRenaming(null);
+   716→      setPhase('result');
+   717→    } catch (err) {
+   718→      setPhase('idle');
+   719→      setScanFailed('generic');
+   720→      setScanDetail(err instanceof Error ? err.message.slice(0, 160) : null);
+   721→    }
+   722→  };
+   723→
+   724→  const capture = () => {
+   725→    const dataUrl = videoRef.current
+   726→      ? frameToDataUrl(videoRef.current, cssZoomRef.current)
+   727→      : null;
+   728→    if (!dataUrl) return;
+   729→    void runRecognition(dataUrl);
+   730→  };
+   731→
+   732→  const onFilePicked = (file: File | undefined | null) => {
+   733→    if (!file) return;
+   734→    fileToDataUrl(file)
+   735→      .then((dataUrl) => runRecognition(dataUrl))
+   736→      .catch(() => {
+   737→        setScanFailed('generic');
+   738→        setScanDetail('не удалось прочитать выбранное фото');
+   739→      });
+   740→  };
+   741→
+   742→  /** Демо-скан: фолбэк без списания скана */
+   743→  const demoScan = () => {
+   744→    const detected = pickRandom(SCAN_POOL, 5 + Math.floor(Math.random() * 3));
+   745→    // имитируем реальную уверенность модели: часть продуктов «под вопросом»
+   746→    const list: ScanItem[] = detected.map((name, i) => ({
+   747→      name,
+   748→      confidence: i < detected.length - 2 ? 'high' : 'medium',
+   749→      checked: i < detected.length - 2,
+   750→    }));
+   751→    setItems(list);
+   752→    recomputeMatch(list);
+   753→    setSavedToPantry(false);
+   754→    setAddedNames([]);
+   755→    setIsDemo(true);
+   756→    setScanFailed(null);
+   757→    setScanDetail(null);
+   758→    setPhase('result');
+   759→  };
+   760→
+   761→  /** Демо-чек (PRO): одно фото чека заносит сразу список продуктов в Кладовую */
+   762→  const demoReceipt = () => {
+   763→    const detected = pickRandom(SCAN_POOL, 6 + Math.floor(Math.random() * 4));
+   764→    const list: ScanItem[] = detected.map((name) => ({
+   765→      name,
+   766→      confidence: 'high' as const,
+   767→      checked: true,
+   768→    }));
+   769→    setItems(list);
+   770→    recomputeMatch(list);
+   771→    setSavedToPantry(false);
+   772→    setAddedNames([]);
+   773→    setIsDemo(true);
+   774→    setScanFailed(null);
+   775→    setScanDetail(null);
+   776→    setPhase('result');
+   777→  };
+   778→
+   779→  // ================= Штрих-код =================
+   780→  /** Прямой запрос в Open Food Facts из браузера — фолбэк, когда /api недоступен (статический хостинг).
+   781→   *  Таймаут 9 с: база отвечает быстро, долгий ответ = плохая сеть, лучше сразу честная ошибка. */
+   782→  const fetchOffDirect = async (code: string): Promise<BarcodeProduct | null> => {
+   783→    const fields =
+   784→      'product_name,product_name_ru,brands,image_front_small_url,image_url,' +
+   785→      'nutriments,ingredients_text,ingredients_text_ru';
+   786→    const ctrl = new AbortController();
+   787→    const timer = setTimeout(() => ctrl.abort(), 9000);
+   788→    let r: Response;
+   789→    try {
+   790→      r = await fetch(
+   791→        `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`,
+   792→        { signal: ctrl.signal },
+   793→      );
+   794→    } finally {
+   795→      clearTimeout(timer);
+   796→    }
+   797→    const data = await r.json();
+   798→    if (data?.status !== 1) return null;
+   799→    const p = data.product;
+   800→    const name: string = (p.product_name_ru || p.product_name || '').trim();
+   801→    if (!name) return null;
+   802→    const n = p.nutriments ?? {};
+   803→    const toNum = (v: unknown): number | null => {
+   804→      const x = typeof v === 'string' ? Number.parseFloat(v) : (v as number);
+   805→      return Number.isFinite(x) ? Math.round(x * 10) / 10 : null;
+   806→    };
+   807→    let kcal = toNum(n['energy-kcal_100g']);
+   808→    if (kcal === null && n['energy_100g'] !== undefined) {
+   809→      const kj = toNum(n['energy_100g']);
+   810→      if (kj !== null) kcal = Math.round((kj / 4.184) * 10) / 10;
+   811→    }
+   812→    return {
+   813→      barcode: code,
+   814→      name,
+   815→      brands: (p.brands || '').split(',').map((s: string) => s.trim()).filter(Boolean)[0] ?? '',
+   816→      image: p.image_front_small_url || p.image_url || null,
+   817→      kcal,
+   818→      protein: toNum(n.proteins_100g),
+   819→      fat: toNum(n.fat_100g),
+   820→      carbs: toNum(n.carbohydrates_100g),
+   821→      ingredientsText: (p.ingredients_text_ru || p.ingredients_text || '').trim(),
+   822→    };
+   823→  };
+   824→
+   825→  const handleBarcode = async (code: string) => {
+   826→    if (productState.kind === 'loading') return;
+   827→    zxingRef.current?.stop();
+   828→    setProductState({ kind: 'loading', code });
+   829→    setProductInList(false);
+   830→    // Если карточка товара не открылась (notfound/error) — сами перезапускаем
+   831→    // сканер через 2,5 с; при found перезапуск делает кнопка «Сканировать другой»
+   832→    const autoRestart = setTimeout(() => setBarcodeSession((s) => s + 1), 2500);
+   833→    try {
+   834→      const r = await fetch(`/api/barcode?code=${encodeURIComponent(code)}`);
+   835→      const data = (await r.json()) as
+   836→        | { found: true; product: BarcodeProduct }
+   837→        | { found: false }
+   838→        | { error: string };
+   839→      if ('found' in data && data.found) {
+   840→        clearTimeout(autoRestart);
+   841→        setProductState({ kind: 'found', code, product: data.product });
+   842→      } else if ('found' in data) {
+   843→        setProductState({ kind: 'notfound', code });
+   844→      } else {
+   845→        // сервер вернул ошибку — пробуем напрямую из браузера
+   846→        const direct = await fetchOffDirect(code).catch(() => null);
+   847→        if (direct) {
+   848→          clearTimeout(autoRestart);
+   849→          setProductState({ kind: 'found', code, product: direct });
+   850→        } else {
+   851→          setProductState({ kind: 'error', code });
+   852→        }
+   853→      }
+   854→    } catch {
+   855→      // например, статический хостинг без /api — Open Food Facts отвечает и из браузера (CORS разрешён)
+   856→      const direct = await fetchOffDirect(code).catch(() => null);
+   857→      if (direct) {
+   858→        clearTimeout(autoRestart);
+   859→        setProductState({ kind: 'found', code, product: direct });
+   860→      } else {
+   861→        setProductState({ kind: 'error', code });
+   862→      }
+   863→    }
+   864→  };
+   865→
+   866→  const submitManualCode = () => {
+   867→    const code = manualCode.trim();
+   868→    if (!/^\d{8,14}$/.test(code)) return;
+   869→    void handleBarcode(code);
+   870→  };
+   871→
+   872→  /** «Найти рецепты» для найденного товара */
+   873→  const findRecipesForProduct = (product: BarcodeProduct) => {
+   874→    const list: ScanItem[] = [
+   875→      { name: mapToCanonical(product.name), confidence: 'high', checked: true },
+   876→    ];
+   877→    setItems(list);
+   878→    recomputeMatch(list);
+   879→    setIsDemo(false);
+   880→    setSavedToPantry(false);
+   881→    setAddedNames([]);
+   882→    setRenaming(null);
+   883→    setPhase('result');
+   884→  };
+   885→
+   886→  /** В запасы уходят только отмеченные продукты */
+   887→  const saveToPantry = () => {
+   888→    const checked = items.filter((i) => i.checked).map((i) => i.name);
+   889→    if (checked.length === 0) return;
+   890→    addToPantry(checked);
+   891→    setSavedToPantry(true);
+   892→  };
+   893→
+   894→  /** Отметить/снять продукт — подборка рецептов пересчитывается сразу */
+   895→  const toggleItem = (name: string) => {
+   896→    const next = items.map((i) => (i.name === name ? { ...i, checked: !i.checked } : i));
+   897→    setItems(next);
+   898→    recomputeMatch(next);
+   899→    setSavedToPantry(false);
+   900→  };
+   901→
+   902→  const renameStart = (name: string) => {
+   903→    setRenaming(name);
+   904→    setRenameDraft(name);
+   905→  };
+   906→
+   907→  /** Заменить название (например, «возможно сыр» → «брынза») */
+   908→  const renameCommit = () => {
+   909→    const oldName = renaming;
+   910→    setRenaming(null);
+   911→    if (!oldName) return;
+   912→    const newName = mapToCanonical(renameDraft.trim());
+   913→    if (!newName || newName === oldName) return;
+   914→    const old = items.find((i) => i.name === oldName);
+   915→    const existing = items.find((i) => i.name === newName);
+   916→    let next: ScanItem[];
+   917→    if (old && existing) {
+   918→      // переименование в уже существующий продукт — объединяем их
+   919→      next = items
+   920→        .filter((i) => i.name !== oldName && i.name !== newName)
+   921→        .concat([
+   922→          {
+   923→            name: newName,
+   924→            confidence:
+   925→              existing.confidence === 'high' || old.confidence === 'high' ? 'high' : 'medium',
+   926→            checked: existing.checked || old.checked,
+   927→          },
+   928→        ]);
+   929→    } else {
+   930→      next = items.map((i) => (i.name === oldName ? { ...i, name: newName } : i));
+   931→    }
+   932→    setItems(next);
+   933→    recomputeMatch(next);
+   934→    setSavedToPantry(false);
+   935→  };
+   936→
+   937→  const addMissing = (ingredient: string) => {
+   938→    addToShoppingList([{ name: ingredient }]);
+   939→    setAddedNames((prev) => [...prev, ingredient]);
+   940→  };
+   941→
+   942→  const activateTestPro = () => {
+   943→    useAppStore.getState().togglePro();
+   944→    setPhase('idle');
+   945→  };
+   946→
+   947→  const resetResult = () => {
+   948→    setPhase('idle');
+   949→    setScanFailed(null);
+   950→    setScanDetail(null);
+   951→    setRenaming(null);
+   952→  };
+   953→
+   954→  const productBusy = productState.kind === 'loading';
+   955→  const product = productState.kind === 'found' ? productState.product : null;
+   956→
+   957→  const headerHint = useMemo(() => {
+   958→    if (isPro) return `PRO: ${PRO_SCANS_LIMIT} сканов в неделю`;
+   959→    return `Лайт: осталось ${scansLeft} из ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скана', 'сканов', 'сканов')} в неделю`;
+   960→  }, [isPro, scansLeft]);
+   961→
+   962→  /** Результат распознавания — общий для «Продуктов» и демо-чека */
+   963→  const scanResultBlock = (
+   964→    <ScanResult
+   965→      items={items}
+   966→      isDemo={isDemo}
+   967→      match={match}
+   968→      savedToPantry={savedToPantry}
+   969→      addedNames={addedNames}
+   970→      renaming={renaming}
+   971→      renameDraft={renameDraft}
+   972→      emojiFor={emojiFor}
+   973→      onToggle={toggleItem}
+   974→      onRenameStart={renameStart}
+   975→      onRenameDraft={setRenameDraft}
+   976→      onRenameCommit={renameCommit}
+   977→      onSavePantry={saveToPantry}
+   978→      onAddMissing={addMissing}
+   979→      onReset={resetResult}
+   980→    />
+   981→  );
+   982→
+   983→  return (
+   984→    <div>
+   985→      <header className="mb-4 flex items-center justify-between">
+   986→        <div>
+   987→          <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
+   988→          <p className="text-xs text-ink-2">{headerHint}</p>
+   989→        </div>
+   990→        <span
+   991→          className={cn(
+   992→            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+   993→            isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
+   994→          )}
+   995→        >
+   996→          <Crown size={13} className={cn(isPro && 'fill-current')} />
+   997→          {isPro ? 'PRO' : 'Лайт'}
+   998→        </span>
+   999→      </header>
+  1000→
+  1001→      {/* ---------- Переключатель режимов ---------- */}
+  1002→      <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1">
+  1003→        <button
+  1004→          type="button"
+  1005→          onClick={() => {
+  1006→            // фазу НЕ сбрасываем: результат «Продуктов» должен переживать
+  1007→            // переключение вкладок и возвращаться обратно (баг-репорт 26.11)
+  1008→            setMode('products');
+  1009→          }}
+  1010→          className={cn(
+  1011→            'flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-semibold transition-colors',
+  1012→            mode === 'products' ? 'bg-card text-ink shadow-sm' : 'text-ink-2',
+  1013→          )}
+  1014→        >
+  1015→          <ScanLine size={16} />
+  1016→          Продукты
+  1017→        </button>
+  1018→        <button
+  1019→          type="button"
+  1020→          onClick={() => {
+  1021→            // то же: не трогаем фазу — демо-скан не теряется при возврате
+  1022→            setMode('barcode');
+  1023→          }}
+  1024→          className={cn(
+  1025→            'flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-semibold transition-colors',
+  1026→            mode === 'barcode' ? 'bg-card text-ink shadow-sm' : 'text-ink-2',
+  1027→          )}
+  1028→        >
+  1029→          <ScanBarcode size={16} />
+  1030→          Штрих-код
+  1031→        </button>
+  1032→        <button
+  1033→          type="button"
+  1034→          onClick={() => {
+  1035→            setMode('receipt');
+  1036→          }}
+  1037→          className={cn(
+  1038→            'flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-semibold transition-colors',
+  1039→            mode === 'receipt' ? 'bg-card text-ink shadow-sm' : 'text-ink-2',
+  1040→          )}
+  1041→        >
+  1042→          <Receipt size={16} className={cn(!isPro && 'text-pro')} />
+  1043→          Чек
+  1044→        </button>
+  1045→      </div>
+  1046→
+  1047→      {phase === 'paywall' && mode === 'products' ? (
+  1048→        /* ---------- Paywall: сканы Лайта закончились ---------- */
+  1049→        <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
+  1050→          <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
+  1051→            <Lock size={26} />
+  1052→          </span>
+  1053→          <h2 className="text-lg font-bold text-ink">Сканы закончились</h2>
+  1054→          <p className="mt-1 mb-4 text-sm text-ink-2">
+  1055→            Ты использовал все {FREE_SCANS_LIMIT} {pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} Лайта на этой неделе. PRO даёт {PRO_SCANS_LIMIT} сканов в неделю — первые 7 дней бесплатны после регистрации.
+  1056→          </p>
+  1057→          <ul className="mb-5 space-y-2 text-left">
+  1058→            <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
+  1059→              <InfinityIcon size={16} className="shrink-0 text-accent" />
+  1060→              {PRO_SCANS_LIMIT} сканов в неделю: продукты и чек одним фото
+  1061→            </li>
+  1062→            <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
+  1063→              <Sparkles size={16} className="shrink-0 text-accent" />
+  1064→              КБЖУ без размытия и порции до 12 человек
+  1065→            </li>
+  1066→          </ul>
+  1067→          <button
+  1068→            type="button"
+  1069→            onClick={activateTestPro}
+  1070→            className="w-full rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1071→          >
+  1072→            Включить PRO (тестовый режим)
+  1073→          </button>
+  1074→          <Link
+  1075→            to="/pro"
+  1076→            className="mt-2 flex w-full items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
+  1077→          >
+  1078→            Сравнить тарифы PRO
+  1079→          </Link>
+  1080→          <p className="mt-2 text-[11px] text-ink-3">Или переключи тумблер «Режим PRO» в профиле</p>
+  1081→        </div>
+  1082→      ) : mode === 'products' ? (
+  1083→        <>
+  1084→          {/* ================= РЕЖИМ: ПРОДУКТЫ ================= */}
+  1085→          {phase === 'result' ? (
+  1086→            scanResultBlock
+  1087→          ) : (
+  1088→            <>
+  1089→              <div
+  1090→                className={cn(
+  1091→                  'relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-3xl',
+  1092→                  liveCam && camState === 'on'
+  1093→                    ? 'bg-stone-900'
+  1094→                    : 'aspect-[3/4] border-2 border-dashed border-accent/40 bg-card',
+  1095→                )}
+  1096→                // Видоискатель повторяет аспект потока: виден ВЕСЬ кадр,
+  1097→                // поэтому «1x» — честный угол обзора без скрытого кропа
+  1098→                style={
+  1099→                  liveCam && camState === 'on' && streamAR
+  1100→                    ? { aspectRatio: String(streamAR), maxHeight: '58vh' }
+  1101→                    : undefined
+  1102→                }
+  1103→              >
+  1104→                {/* Живое видео: contain — ничего не обрезаем (CSS-цифровой зум, если нативный недоступен) */}
+  1105→                <video
+  1106→                  ref={videoRef}
+  1107→                  playsInline
+  1108→                  muted
+  1109→                  style={{
+  1110→                    transform: `scale(${cssZoom})`,
+  1111→                    transition: 'transform 250ms ease',
+  1112→                  }}
+  1113→                  className={cn(
+  1114→                    'absolute inset-0 h-full w-full object-contain',
+  1115→                    liveCam && camState === 'on' ? 'block' : 'hidden',
+  1116→                  )}
+  1117→                />
+  1118→
+  1119→                {/* Ступени зума как в системной камере — честные множители,
+  1120→                    минимальный = настоящий минимум объектива (может быть 0,6×) */}
+  1121→                {liveCam && camState === 'on' && phase !== 'scanning' && (
+  1122→                  <div className="absolute bottom-24 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/40 p-1 backdrop-blur-sm">
+  1123→                    {zoomChips.map((f) => (
+  1124→                      <button
+  1125→                        key={f}
+  1126→                        type="button"
+  1127→                        onClick={() => void applyZoom(f as ZoomLevel)}
+  1128→                        aria-label={`Зум ${fmtZoom(f)}`}
+  1129→                        className={cn(
+  1130→                          'flex h-9 min-w-9 items-center justify-center rounded-full px-1.5 text-xs font-bold transition-colors',
+  1131→                          zoomFactor === f
+  1132→                            ? 'bg-white text-stone-900'
+  1133→                            : 'text-white/85 hover:text-white',
+  1134→                        )}
+  1135→                      >
+  1136→                        {fmtZoom(f)}
+  1137→                      </button>
+  1138→                    ))}
+  1139→                  </div>
+  1140→                )}
+  1141→
+  1142→                {/* Панель съёмки внутри видоискателя — затвор всегда виден */}
+  1143→                {liveCam && camState === 'on' && phase !== 'scanning' && (
+  1144→                  <div className="absolute bottom-4 left-0 right-0 z-10 flex items-center justify-center gap-6">
+  1145→                    <button
+  1146→                      type="button"
+  1147→                      onClick={() => fileInputRef.current?.click()}
+  1148→                      aria-label="Загрузить фото из галереи"
+  1149→                      className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+  1150→                    >
+  1151→                      <ImagePlus size={20} />
+  1152→                    </button>
+  1153→                    <button
+  1154→                      type="button"
+  1155→                      onClick={capture}
+  1156→                      aria-label="Сделать снимок"
+  1157→                      className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-[3px] border-white/90 bg-white/10 transition-transform active:scale-90 disabled:opacity-60"
+  1158→                    >
+  1159→                      <span className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-black/30">
+  1160→                        <Camera size={26} />
+  1161→                      </span>
+  1162→                    </button>
+  1163→                    <button
+  1164→                      type="button"
+  1165→                      onClick={demoScan}
+  1166→                      className="flex h-12 items-center gap-1.5 rounded-full bg-white/15 px-4 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+  1167→                    >
+  1168→                      <RefreshCw size={14} />
+  1169→                      Демо
+  1170→                    </button>
+  1171→                  </div>
+  1172→                )}
+  1173→
+  1174→                {/* Рамка видоискателя */}
+  1175→                {liveCam && camState === 'on' && phase !== 'scanning' && (
+  1176→                  <>
+  1177→                    <span className="pointer-events-none absolute top-6 left-6 h-10 w-10 rounded-tl-2xl border-t-2 border-l-2 border-white/80" />
+  1178→                    <span className="pointer-events-none absolute top-6 right-6 h-10 w-10 rounded-tr-2xl border-t-2 border-r-2 border-white/80" />
+  1179→                    <span className="pointer-events-none absolute bottom-6 left-6 h-10 w-10 rounded-bl-2xl border-b-2 border-l-2 border-white/80" />
+  1180→                    <span className="pointer-events-none absolute bottom-6 right-6 h-10 w-10 rounded-br-2xl border-b-2 border-r-2 border-white/80" />
+  1181→                    <p className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+  1182→                      Наведи на продукты или холодильник
+  1183→                    </p>
+  1184→                  </>
+  1185→                )}
+  1186→
+  1187→                {/* Оверлей обработки */}
+  1188→                {phase === 'scanning' && (
+  1189→                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stone-900/70 backdrop-blur-sm">
+  1190→                    <span className="flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-accent text-on-accent">
+  1191→                      <ScanLine size={30} />
+  1192→                    </span>
+  1193→                    <p className="text-sm font-medium text-white">Распознаём продукты…</p>
+  1194→                    <p className="max-w-[70%] text-center text-xs text-white/70">
+  1195→                      Снимок уходит на сервер и приходит обратно списком продуктов
+  1196→                    </p>
+  1197→                  </div>
+  1198→                )}
+  1199→
+  1200→                {/* Системная камера: основной способ — снимок через нативное приложение камеры */}
+  1201→                {!liveCam && phase !== 'scanning' && (
+  1202→                  <div className="flex w-full flex-col items-center gap-3 px-6 py-6 text-center">
+  1203→                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-accent-soft text-accent">
+  1204→                      <Camera size={28} />
+  1205→                    </span>
+  1206→                    <p className="text-sm font-semibold text-ink">Сфотографируй продукты</p>
+  1207→                    <p className="text-xs text-ink-2">
+  1208→                      Откроется системная камера — честный зум 1×, автофокус и вспышка,
+  1209→                      как в штатном приложении камеры
+  1210→                    </p>
+  1211→                    <button
+  1212→                      type="button"
+  1213→                      onClick={() => sysCamRef.current?.click()}
+  1214→                      className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1215→                    >
+  1216→                      <Camera size={17} />
+  1217→                      Сделать фото
+  1218→                    </button>
+  1219→                    <div className="grid w-full grid-cols-2 gap-2">
+  1220→                      <button
+  1221→                        type="button"
+  1222→                        onClick={() => fileInputRef.current?.click()}
+  1223→                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+  1224→                      >
+  1225→                        <ImagePlus size={14} />
+  1226→                        Из галереи
+  1227→                      </button>
+  1228→                      <button
+  1229→                        type="button"
+  1230→                        onClick={demoScan}
+  1231→                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+  1232→                      >
+  1233→                        <RefreshCw size={14} />
+  1234→                        Демо-скан
+  1235→                      </button>
+  1236→                    </div>
+  1237→                    <button
+  1238→                      type="button"
+  1239→                      onClick={() => setLiveCam(true)}
+  1240→                      className="mt-0.5 text-xs font-semibold text-accent underline-offset-2 hover:underline"
+  1241→                    >
+  1242→                      Открыть живой видоискатель
+  1243→                    </button>
+  1244→                  </div>
+  1245→                )}
+  1246→
+  1247→                {/* Закрыть живой видоискатель */}
+  1248→                {liveCam && phase !== 'scanning' && (
+  1249→                  <button
+  1250→                    type="button"
+  1251→                    onClick={() => setLiveCam(false)}
+  1252→                    aria-label="Закрыть живой видоискатель"
+  1253→                    className="absolute top-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
+  1254→                  >
+  1255→                    <X size={16} />
+  1256→                  </button>
+  1257→                )}
+  1258→
+  1259→                {/* Нет камеры / стартуем (только в живом видоискателе) */}
+  1260→                {liveCam && camState !== 'on' && phase !== 'scanning' && (
+  1261→                  <div className="flex flex-col items-center gap-3 px-8 text-center">
+  1262→                    <span
+  1263→                      className={cn(
+  1264→                        'flex h-16 w-16 items-center justify-center rounded-full',
+  1265→                        camState === 'denied' ? 'bg-soft text-ink-3' : 'bg-accent-soft text-accent',
+  1266→                      )}
+  1267→                    >
+  1268→                      {camState === 'denied' ? <CameraOff size={28} /> : <Camera size={28} />}
+  1269→                    </span>
+  1270→                    {camState === 'denied' ? (
+  1271→                      <>
+  1272→                        <p className="text-sm font-semibold text-ink">Нет доступа к камере</p>
+  1273→                        <p className="text-xs text-ink-2">
+  1274→                          Разреши доступ в настройках браузера или загрузи фото из галереи
+  1275→                        </p>
+  1276→                      </>
+  1277→                    ) : (
+  1278→                      <>
+  1279→                        <p className="text-sm font-medium text-ink-2">Запускаем камеру…</p>
+  1280→                        <p className="text-xs text-ink-3">
+  1281→                          Наведись на содержимое холодильника и делай снимок
+  1282→                        </p>
+  1283→                      </>
+  1284→                    )}
+  1285→                  </div>
+  1286→                )}
+  1287→              </div>
+  1288→
+  1289→              {liveCam && camState !== 'on' && (
+  1290→                <div className="mt-4 space-y-2">
+  1291→                  <button
+  1292→                    type="button"
+  1293→                    onClick={() => fileInputRef.current?.click()}
+  1294→                    disabled={phase === 'scanning'}
+  1295→                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong disabled:opacity-60"
+  1296→                  >
+  1297→                    <ImagePlus size={17} />
+  1298→                    Загрузить фото из галереи
+  1299→                  </button>
+  1300→                  <button
+  1301→                    type="button"
+  1302→                    onClick={demoScan}
+  1303→                    disabled={phase === 'scanning'}
+  1304→                    className="w-full rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink-2 transition-colors hover:text-ink disabled:opacity-60"
+  1305→                  >
+  1306→                    Демо-скан (без списания)
+  1307→                  </button>
+  1308→                </div>
+  1309→              )}
+  1310→
+  1311→              <input
+  1312→                ref={fileInputRef}
+  1313→                type="file"
+  1314→                accept="image/*"
+  1315→                className="hidden"
+  1316→                onChange={(e) => {
+  1317→                  onFilePicked(e.target.files?.[0]);
+  1318→                  e.target.value = '';
+  1319→                }}
+  1320→              />
+  1321→
+  1322→              {/* Системная камера: нативное приложение камеры с честным зумом и фокусом */}
+  1323→              <input
+  1324→                ref={sysCamRef}
+  1325→                type="file"
+  1326→                accept="image/*"
+  1327→                capture="environment"
+  1328→                className="hidden"
+  1329→                onChange={(e) => {
+  1330→                  onFilePicked(e.target.files?.[0]);
+  1331→                  e.target.value = '';
+  1332→                }}
+  1333→              />
+  1334→
+  1335→              {scanFailed === 'quota' && quotaFail ? (
+  1336→                <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
+  1337→                  <p className="text-xs font-semibold text-accent-ink">
+  1338→                    Недельный лимит сканов по тарифу «{quotaFail.planLabel}»{quotaFail.trialActive ? ' (пробный)' : ''} исчерпан
+  1339→                    {' '}({quotaFail.limit} в неделю)
+  1340→                  </p>
+  1341→                  <p className="mt-1 text-[11px] text-accent-ink/80">
+  1342→                    {quotaFail.trialActive
+  1343→                      ? 'Это бесплатный пробный ПРО — лимит обновится в понедельник. Дальше можно оформить PRO или «Семью».'
+  1344→                      : 'Обновится'}
+  1345→                    {!quotaFail.trialActive &&
+  1346→                      ` ${quotaFail.resetsAt ? new Date(quotaFail.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'в понедельник'} в 00:00 по Москве. PRO — 5 сканов в неделю, «Семья» — 25.`}
+  1347→                  </p>
+  1348→                  <Link
+  1349→                    to="/profile"
+  1350→                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1351→                  >
+  1352→                    Аккаунт и тарифы
+  1353→                  </Link>
+  1354→                </div>
+  1355→              ) : scanFailed && (
+  1356→                <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
+  1357→                  <p className="text-xs font-medium text-accent-ink">
+  1358→                    {failHeadline(scanFailed, scanDetail)}
+  1359→                  </p>
+  1360→                  {scanFailed === 'generic' && scanDetail && !scanDetail.includes('перегружен') && (
+  1361→                    <p className="mt-1 text-[11px] text-accent-ink/80">Причина: {scanDetail}</p>
+  1362→                  )}
+  1363→                  {scanFailed === 'generic' && lastShotRef.current && (
+  1364→                    <button
+  1365→                      type="button"
+  1366→                      onClick={() => void runRecognition(lastShotRef.current as string)}
+  1367→                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1368→                    >
+  1369→                      <RefreshCw size={13} />
+  1370→                      Повторить
+  1371→                    </button>
+  1372→                  )}
+  1373→                </div>
+  1374→              )}
+  1375→
+  1376→              <p className="mt-3 text-center text-[11px] text-ink-3">
+  1377→                Снимок обрабатывается на сервере и не сохраняется
+  1378→              </p>
+  1379→            </>
+  1380→          )}
+  1381→        </>
+  1382→      ) : mode === 'barcode' ? (
+  1383→        <>
+  1384→          {/* ================= РЕЖИМ: ШТРИХ-КОД ================= */}
+  1385→          {/* Результаты «Продуктов» живут в своей фазе и переживают переключение
+  1386→              вкладок — поэтому здесь НЕ проверяем phase === 'result' */}
+  1387→          {product ? (
+  1388→            /* ---------- Карточка найденного товара ---------- */
+  1389→            <div className="rounded-3xl border border-line bg-card p-4 shadow-sm">
+  1390→              <div className="flex items-start gap-3.5">
+  1391→                <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-soft">
+  1392→                  {product.image ? (
+  1393→                    <img
+  1394→                      src={product.image}
+  1395→                      alt={product.name}
+  1396→                      className="h-full w-full object-cover"
+  1397→                      onError={(e) => {
+  1398→                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+  1399→                      }}
+  1400→                    />
+  1401→                  ) : (
+  1402→                    <Package size={34} className="text-ink-3" />
+  1403→                  )}
+  1404→                </div>
+  1405→                <div className="min-w-0 flex-1">
+  1406→                  <h2 className="text-base leading-snug font-bold text-ink">{product.name}</h2>
+  1407→                  {product.brands && (
+  1408→                    <p className="mt-0.5 text-xs text-ink-2">{product.brands}</p>
+  1409→                  )}
+  1410→                  <p className="mt-1 text-[11px] text-ink-3">Код: {product.barcode}</p>
+  1411→                </div>
+  1412→              </div>
+  1413→
+  1414→              {/* КБЖУ на 100 г */}
+  1415→              <div className="mt-4 grid grid-cols-4 gap-2">
+  1416→                {[
+  1417→                  { label: 'ккал', value: product.kcal },
+  1418→                  { label: 'белки', value: product.protein, unit: 'г' },
+  1419→                  { label: 'жиры', value: product.fat, unit: 'г' },
+  1420→                  { label: 'углев.', value: product.carbs, unit: 'г' },
+  1421→                ].map((tile) => (
+  1422→                  <div key={tile.label} className="rounded-xl bg-soft px-2 py-2.5 text-center">
+  1423→                    <p className="text-sm font-bold text-ink">
+  1424→                      {tile.value === null ? '—' : tile.value}
+  1425→                      {tile.value !== null && tile.unit ? (
+  1426→                        <span className="ml-0.5 text-[10px] font-normal text-ink-3">{tile.unit}</span>
+  1427→                      ) : null}
+  1428→                    </p>
+  1429→                    <p className="mt-0.5 text-[10px] text-ink-3">{tile.label}</p>
+  1430→                  </div>
+  1431→                ))}
+  1432→              </div>
+  1433→              <p className="mt-1 text-right text-[10px] text-ink-3">на 100 г продукта</p>
+  1434→
+  1435→              {product.ingredientsText && (
+  1436→                <p className="mt-3 line-clamp-3 rounded-xl bg-soft/60 px-3 py-2 text-[11px] leading-relaxed text-ink-2">
+  1437→                  <span className="font-semibold text-ink-2">Состав: </span>
+  1438→                  {product.ingredientsText}
+  1439→                </p>
+  1440→              )}
+  1441→
+  1442→              <div className="mt-4 space-y-2">
+  1443→                <button
+  1444→                  type="button"
+  1445→                  onClick={() => findRecipesForProduct(product)}
+  1446→                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1447→                >
+  1448→                  <CookingPot size={16} />
+  1449→                  Найти рецепты с этим продуктом
+  1450→                </button>
+  1451→                <div className="grid grid-cols-2 gap-2">
+  1452→                  <button
+  1453→                    type="button"
+  1454→                    onClick={() => {
+  1455→                      addToShoppingList([{ name: product.name }]);
+  1456→                      setProductInList(true);
+  1457→                    }}
+  1458→                    className={cn(
+  1459→                      'flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition-colors',
+  1460→                      productInList ? 'bg-good/10 text-good' : 'bg-soft text-ink-2 hover:text-ink',
+  1461→                    )}
+  1462→                  >
+  1463→                    {productInList ? <Check size={13} strokeWidth={3} /> : <Plus size={13} />}
+  1464→                    {productInList ? 'В списке покупок' : 'В список покупок'}
+  1465→                  </button>
+  1466→                  <button
+  1467→                    type="button"
+  1468→                    onClick={() => {
+  1469→                      setProductState({ kind: 'idle' });
+  1470→                      setManualCode('');
+  1471→                      setBarcodeSession((s) => s + 1); // перезапуск чтения кода
+  1472→                    }}
+  1473→                    className="flex items-center justify-center gap-1.5 rounded-2xl bg-soft py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+  1474→                  >
+  1475→                    <RefreshCw size={13} />
+  1476→                    Сканировать другой
+  1477→                  </button>
+  1478→                </div>
+  1479→              </div>
+  1480→            </div>
+  1481→          ) : (
+  1482→            <>
+  1483→              <div
+  1484→                className={cn(
+  1485→                  'relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-3xl',
+  1486→                  camState === 'on' ? 'bg-stone-900' : 'border-2 border-dashed border-accent/40 bg-card',
+  1487→                )}
+  1488→              >
+  1489→                <video
+  1490→                  ref={videoRef}
+  1491→                  playsInline
+  1492→                  muted
+  1493→                  className={cn(
+  1494→                    'absolute inset-0 h-full w-full object-cover',
+  1495→                    camState === 'on' ? 'block' : 'hidden',
+  1496→                  )}
+  1497→                />
+  1498→
+  1499→                {/* Линия-прицел */}
+  1500→                {camState === 'on' && (
+  1501→                  <>
+  1502→                    <div className="pointer-events-none absolute top-1/2 left-[12%] right-[12%] h-0.5 -translate-y-1/2 overflow-hidden rounded-full">
+  1503→                      <div className="barcode-laser h-full w-full bg-accent" />
+  1504→                    </div>
+  1505→                    <p className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+  1506→                      Наведи на штрих-код упаковки
+  1507→                    </p>
+  1508→                  </>
+  1509→                )}
+  1510→
+  1511→                {camState !== 'on' && (
+  1512→                  <div className="flex flex-col items-center gap-3 px-8 text-center">
+  1513→                    <span
+  1514→                      className={cn(
+  1515→                        'flex h-16 w-16 items-center justify-center rounded-full',
+  1516→                        camState === 'denied' ? 'bg-soft text-ink-3' : 'bg-accent-soft text-accent',
+  1517→                      )}
+  1518→                    >
+  1519→                      {camState === 'denied' ? <CameraOff size={28} /> : <BarcodeIcon size={28} />}
+  1520→                    </span>
+  1521→                    {camState === 'denied' ? (
+  1522→                      <>
+  1523→                        <p className="text-sm font-semibold text-ink">Нет доступа к камере</p>
+  1524→                        <p className="text-xs text-ink-2">
+  1525→                          Введи цифры штрих-кода вручную ниже
+  1526→                        </p>
+  1527→                      </>
+  1528→                    ) : (
+  1529→                      <>
+  1530→                        <p className="text-sm font-medium text-ink-2">Запускаем сканер…</p>
+  1531→                        <p className="text-xs text-ink-3">Наведись на код на упаковке товара</p>
+  1532→                      </>
+  1533→                    )}
+  1534→                  </div>
+  1535→                )}
+  1536→
+  1537→                {productBusy && (
+  1538→                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stone-900/70 backdrop-blur-sm">
+  1539→                    <span className="flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-accent text-on-accent">
+  1540→                      <BarcodeIcon size={30} />
+  1541→                    </span>
+  1542→                    <p className="text-sm font-medium text-white">Ищем товар в базе…</p>
+  1543→                  </div>
+  1544→                )}
+  1545→              </div>
+  1546→
+  1547→              {/* Результаты поиска по коду */}
+  1548→              {productState.kind === 'notfound' && (
+  1549→                <div className="mt-3 rounded-2xl border border-line bg-card px-4 py-3 text-center">
+  1550→                  <p className="text-xs font-semibold text-ink">Товар не найден в базе</p>
+  1551→                  <p className="mt-0.5 text-[11px] text-ink-2">
+  1552→                    Код {productState.code} нет в открытой базе продуктов. Попробуй другой код.
+  1553→                  </p>
+  1554→                </div>
+  1555→              )}
+  1556→              {productState.kind === 'error' && (
+  1557→                <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
+  1558→                  <p className="text-xs font-medium text-accent-ink">
+  1559→                    Сервис штрих-кодов недоступен. Проверь интернет и попробуй снова.
+  1560→                  </p>
+  1561→                </div>
+  1562→              )}
+  1563→
+  1564→              {/* Ручной ввод кода */}
+  1565→              <div className="mt-4 rounded-3xl border border-line bg-card p-4 shadow-sm">
+  1566→                <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
+  1567→                  <ScanBarcode size={14} className="text-accent" />
+  1568→                  Или введи код вручную
+  1569→                </p>
+  1570→                <div className="flex gap-2">
+  1571→                  <input
+  1572→                    value={manualCode}
+  1573→                    onChange={(e) => setManualCode(e.target.value.replace(/\D/g, '').slice(0, 14))}
+  1574→                    onKeyDown={(e) => e.key === 'Enter' && submitManualCode()}
+  1575→                    inputMode="numeric"
+  1576→                    placeholder="Например 3017620422003"
+  1577→                    className="min-w-0 flex-1 rounded-xl border border-line bg-app px-3.5 py-2.5 text-sm tracking-wider text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+  1578→                  />
+  1579→                  <button
+  1580→                    type="button"
+  1581→                    onClick={submitManualCode}
+  1582→                    disabled={productBusy || !/^\d{8,14}$/.test(manualCode.trim())}
+  1583→                    className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong disabled:opacity-50"
+  1584→                  >
+  1585→                    Найти
+  1586→                  </button>
+  1587→                </div>
+  1588→                <p className="mt-2 text-[11px] text-ink-3">
+  1589→                  Данные товаров — открытая база Open Food Facts
+  1590→                </p>
+  1591→              </div>
+  1592→            </>
+  1593→          )}
+  1594→        </>
+  1595→      ) : (
+  1596→        <>
+  1597→          {/* ================= РЕЖИМ: ЧЕК — PRO-функция (стратегия 26.11) ================= */}
+  1598→          {/* Результат демо-чека показывается тем же компонентом, что и «Продукты» */}
+  1599→          {phase === 'result' ? (
+  1600→            scanResultBlock
+  1601→          ) : !isPro ? (
+  1602→            <div className="rounded-3xl border border-pro/30 bg-card p-6 text-center shadow-sm">
+  1603→              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-pro/10 text-pro">
+  1604→                <Receipt size={26} />
+  1605→              </span>
+  1606→              <h2 className="flex items-center justify-center gap-1.5 text-lg font-bold text-ink">
+  1607→                Скан чека — одним фото
+  1608→              </h2>
+  1609→              <p className="mt-1 mb-4 text-sm text-ink-2">
+  1610→                Наведи камеру на бумажный чек — 15–20 продуктов из него сразу появятся в Кладовой.
+  1611→                Без ручного ввода позиций.
+  1612→              </p>
+  1613→              <ul className="mb-5 space-y-2 text-left">
+  1614→                <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
+  1615→                  <Receipt size={16} className="shrink-0 text-accent" />
+  1616→                  Один снимок вместо десяти минут набирания вручную
+  1617→                </li>
+  1618→                <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
+  1619→                  <Sparkles size={16} className="shrink-0 text-accent" />
+  1620→                  Сразу после чека — подборка «что приготовить из купленного»
+  1621→                </li>
+  1622→              </ul>
+  1623→              <button
+  1624→                type="button"
+  1625→                onClick={activateTestPro}
+  1626→                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-pro py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+  1627→              >
+  1628→                <Crown size={16} className="fill-current" />
+  1629→                Включить PRO (тестовый режим)
+  1630→              </button>
+  1631→              <Link
+  1632→                to="/pro"
+  1633→                className="mt-2 flex w-full items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
+  1634→              >
+  1635→                Сравнить тарифы PRO
+  1636→              </Link>
+  1637→            </div>
+  1638→          ) : (
+  1639→            <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
+  1640→              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
+  1641→                <Receipt size={26} />
+  1642→              </span>
+  1643→              <h2 className="text-lg font-bold text-ink">Сфотографируй чек</h2>
+  1644→              <p className="mt-1 text-sm text-ink-2">
+  1645→                Позиции чека распознаются на сервере и превращаются в список продуктов.
+  1646→                До включения живого распознавания можно попробовать демо-чек:
+  1647→              </p>
+  1648→              <button
+  1649→                type="button"
+  1650→                onClick={demoReceipt}
+  1651→                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+  1652→              >
+  1653→                <RefreshCw size={16} />
+  1654→                Демо-чек: 6–10 позиций в Кладовую
+  1655→              </button>
+  1656→              <p className="mt-2 text-[11px] text-ink-3">
+  1657→                Позиции можно снять галочками и переименовать — как после обычного скана
+  1658→              </p>
+  1659→            </div>
+  1660→          )}
+  1661→        </>
+  1662→      )}
+  1663→    </div>
+  1664→  );
+  1665→}
+  1666→
+  1667→// ============================================================================
+  1668→// Результат скана: список продуктов с индикаторами уверенности + подбор рецептов
+  1669→// ============================================================================
+  1670→
+  1671→interface ScanResultProps {
+  1672→  items: ScanItem[];
+  1673→  isDemo: boolean;
+  1674→  match: MatchResult | null;
+  1675→  savedToPantry: boolean;
+  1676→  addedNames: string[];
+  1677→  renaming: string | null;
+  1678→  renameDraft: string;
+  1679→  emojiFor: (name: string) => string;
+  1680→  onToggle: (name: string) => void;
+  1681→  onRenameStart: (name: string) => void;
+  1682→  onRenameDraft: (value: string) => void;
+  1683→  onRenameCommit: () => void;
+  1684→  onSavePantry: () => void;
+  1685→  onAddMissing: (ingredient: string) => void;
+  1686→  onReset: () => void;
+  1687→}
+  1688→
+  1689→function ScanResult({
+  1690→  items,
+  1691→  isDemo,
+  1692→  match,
+  1693→  savedToPantry,
+  1694→  addedNames,
+  1695→  renaming,
+  1696→  renameDraft,
+  1697→  emojiFor,
+  1698→  onToggle,
+  1699→  onRenameStart,
+  1700→  onRenameDraft,
+  1701→  onRenameCommit,
+  1702→  onSavePantry,
+  1703→  onAddMissing,
+  1704→  onReset,
+  1705→}: ScanResultProps) {
+  1706→  const checkedCount = items.filter((i) => i.checked).length;
+  1707→
+  1708→  return (
+  1709→    <section>
+  1710→      {/* Распознанные продукты — список с индикаторами уверенности */}
+  1711→      <div className="mb-2 flex items-center justify-between gap-3">
+  1712→        <h2 className="text-base font-bold text-ink">
+  1713→          {isDemo && <span className="mr-1.5 text-xs font-semibold text-ink-3">ДЕМО · </span>}
+  1714→          Найдено: {items.length} {pluralRu(items.length, 'продукт', 'продукта', 'продуктов')}
+  1715→        </h2>
+  1716→        <button
+  1717→          type="button"
+  1718→          onClick={onSavePantry}
+  1719→          disabled={checkedCount === 0}
+  1720→          className={cn(
+  1721→            'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50',
+  1722→            savedToPantry ? 'bg-good/10 text-good' : 'bg-accent text-on-accent hover:bg-accent-strong',
+  1723→          )}
+  1724→        >
+  1725→          {savedToPantry ? <Check size={12} strokeWidth={3} /> : <Store size={12} />}
+  1726→          {savedToPantry
+  1727→            ? 'В запасах'
+  1728→            : `В запасы (${checkedCount})`}
+  1729→        </button>
+  1730→      </div>
+  1731→      <p className="mb-2.5 text-xs text-ink-2">
+  1732→        Отметь то, что действительно есть дома — отмеченное попадёт в запасы и в подборку
+  1733→      </p>
+  1734→      {/* Легенда цветов */}
+  1735→      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-soft/70 px-3.5 py-2 text-[11px] text-ink-2">
+  1736→        <span className="flex items-center gap-1.5">
+  1737→          <span className="h-2 w-2 rounded-full bg-good" aria-hidden />
+  1738→          зелёный — точно определили
+  1739→        </span>
+  1740→        <span className="flex items-center gap-1.5">
+  1741→          <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden />
+  1742→          жёлтый — возможно, проверь или замени
+  1743→        </span>
+  1744→      </div>
+  1745→
+  1746→      <div className="mb-5 space-y-2">
+  1747→        {items.map((item) => {
+  1748→          const isRenaming = renaming === item.name;
+  1749→          const isHigh = item.confidence === 'high';
+  1750→          return (
+  1751→            <div
+  1752→              key={item.name}
+  1753→              className={cn(
+  1754→                'rounded-2xl border bg-card p-3 transition-colors',
+  1755→                item.checked ? 'border-good/35' : 'border-line',
+  1756→              )}
+  1757→            >
+  1758→              <div className="flex items-center gap-3">
+  1759→                {/* Чекбокс: отмеченный продукт уйдёт в запасы */}
+  1760→                <button
+  1761→                  type="button"
+  1762→                  role="checkbox"
+  1763→                  aria-checked={item.checked}
+  1764→                  aria-label={`Отметить «${item.name}»`}
+  1765→                  onClick={() => onToggle(item.name)}
+  1766→                  className={cn(
+  1767→                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+  1768→                    item.checked ? 'border-good bg-good text-white' : 'border-line bg-soft text-transparent hover:border-ink-3',
+  1769→                  )}
+  1770→                >
+  1771→                  <Check size={13} strokeWidth={3} />
+  1772→                </button>
+  1773→                {/* Индикатор уверенности */}
+  1774→                <span
+  1775→                  className={cn(
+  1776→                    'h-2.5 w-2.5 shrink-0 rounded-full',
+  1777→                    isHigh ? 'bg-good' : 'bg-amber-400',
+  1778→                  )}
+  1779→                  aria-hidden
+  1780→                />
+  1781→                {isRenaming ? (
+  1782→                  <input
+  1783→                    autoFocus
+  1784→                    value={renameDraft}
+  1785→                    onChange={(e) => onRenameDraft(e.target.value)}
+  1786→                    onKeyDown={(e) => {
+  1787→                      if (e.key === 'Enter') onRenameCommit();
+  1788→                      if (e.key === 'Escape') onRenameCommit();
+  1789→                    }}
+  1790→                    onBlur={onRenameCommit}
+  1791→                    aria-label="Новое название продукта"
+  1792→                    className="min-w-0 flex-1 rounded-lg border border-accent bg-app px-2.5 py-1.5 text-sm text-ink focus:outline-none"
+  1793→                  />
+  1794→                ) : (
+  1795→                  <button
+  1796→                    type="button"
+  1797→                    onClick={() => onRenameStart(item.name)}
+  1798→                    className="min-w-0 flex-1 text-left"
+  1799→                    aria-label={`Проверить или заменить «${item.name}»`}
+  1800→                  >
+  1801→                    <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+  1802→                      <span aria-hidden className="text-base">
+  1803→                        {emojiFor(item.name)}
+  1804→                      </span>
+  1805→                      <span className="truncate">{item.name}</span>
+  1806→                      <Pencil size={11} className="shrink-0 text-ink-3" aria-hidden />
+  1807→                    </span>
+  1808→                    <span
+  1809→                      className={cn(
+  1810→                        'mt-0.5 block text-[11px]',
+  1811→                        isHigh ? 'text-good' : 'font-medium text-amber-600',
+  1812→                      )}
+  1813→                    >
+  1814→                      {isHigh ? 'Точно распознано' : 'Возможно — проверь или замени вручную'}
+  1815→                    </span>
+  1816→                  </button>
+  1817→                )}
+  1818→              </div>
+  1819→            </div>
+  1820→          );
+  1821→        })}
+  1822→      </div>
+  1823→
+  1824→      {/* Можно приготовить прямо сейчас */}
+  1825→      {match && match.canCook.length > 0 && (
+  1826→        <>
+  1827→          <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-ink">
+  1828→            <CookingPot size={18} className="text-good" />
+  1829→            Можно приготовить: {match.canCook.length}
+  1830→            <span className="text-xs font-normal text-ink-3">с учётом запасов</span>
+  1831→          </h2>
+  1832→          <div className="grid grid-cols-2 gap-3">
+  1833→            {match.canCook.map((dish) => (
+  1834→              <DishCard key={dish.id} dish={dish} />
+  1835→            ))}
+  1836→          </div>
+  1837→        </>
+  1838→      )}
+  1839→
+  1840→      {/* Добавь один продукт — и приготовь */}
+  1841→      {match && match.missingGroups.length > 0 && (
+  1842→        <div className="mt-6">
+  1843→          <h2 className="mb-1 text-base font-bold text-ink">Добавь один продукт</h2>
+  1844→          <p className="mb-3 text-xs text-ink-2">
+  1845→            Не хватает чего-то одного до новых рецептов — с учётом запасов шкафчика
+  1846→          </p>
+  1847→          <div className="space-y-2.5">
+  1848→            {match.missingGroups.map((g) => {
+  1849→              const added = addedNames.includes(g.ingredient);
+  1850→              return (
+  1851→                <div key={g.ingredient} className="rounded-2xl border border-line bg-card p-3.5">
+  1852→                  <div className="flex items-center justify-between gap-3">
+  1853→                    <div className="min-w-0">
+  1854→                      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+  1855→                        <span aria-hidden className="text-lg">
+  1856→                          {g.emoji}
+  1857→                        </span>
+  1858→                        Добавь: {g.ingredient}
+  1859→                      </p>
+  1860→                      <p className="mt-0.5 text-xs text-ink-2">
+  1861→                        и приготовь {g.dishes.length}{' '}
+  1862→                        {pluralRu(g.dishes.length, 'блюдо', 'блюда', 'блюд')}
+  1863→                      </p>
+  1864→                    </div>
+  1865→                    <button
+  1866→                      type="button"
+  1867→                      onClick={() => onAddMissing(g.ingredient)}
+  1868→                      className={cn(
+  1869→                        'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors',
+  1870→                        added
+  1871→                          ? 'bg-good/10 text-good'
+  1872→                          : 'bg-accent text-on-accent hover:bg-accent-strong',
+  1873→                      )}
+  1874→                    >
+  1875→                      {added ? <Check size={12} strokeWidth={3} /> : <Plus size={12} />}
+  1876→                      {added ? 'В списке' : 'В список'}
+  1877→                    </button>
+  1878→                  </div>
+  1879→                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+  1880→                    {g.dishes.slice(0, 4).map((d) => (
+  1881→                      <Link
+  1882→                        key={d.id}
+  1883→                        to={`/dish/${d.id}`}
+  1884→                        className="rounded-full bg-soft px-2.5 py-1 text-[11px] font-medium text-ink-2 transition-colors hover:text-accent"
+  1885→                      >
+  1886→                        {d.nameRu}
+  1887→                      </Link>
+  1888→                    ))}
+  1889→                    {g.dishes.length > 4 && (
+  1890→                      <span className="rounded-full px-2 py-1 text-[11px] text-ink-3">
+  1891→                        +{g.dishes.length - 4} ещё
+  1892→                      </span>
+  1893→                    )}
+  1894→                  </div>
+  1895→                </div>
+  1896→              );
+  1897→            })}
+  1898→          </div>
+  1899→        </div>
+  1900→      )}
+  1901→
+  1902→      {/* Совсем ничего */}
+  1903→      {match && match.canCook.length === 0 && match.missingGroups.length === 0 && (
+  1904→        <p className="mt-6 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-2">
+  1905→          Из этих продуктов пока нечего приготовить.
+  1906→          <br />
+  1907→          Попробуй отсканировать ещё раз или пополни запасы.
+  1908→        </p>
+  1909→      )}
+  1910→
+  1911→      <div className="mt-4 flex justify-center gap-4">
+  1912→        <Link to="/" className="text-xs font-medium text-ink-3 hover:text-ink-2">
+  1913→          Вся база рецептов →
+  1914→        </Link>
+  1915→        <Link to="/pantry" className="text-xs font-medium text-ink-3 hover:text-ink-2">
+  1916→          Мои запасы →
+  1917→        </Link>
+  1918→        <button
+  1919→          type="button"
+  1920→          onClick={onReset}
+  1921→          className="flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+  1922→        >
+  1923→          <RefreshCw size={12} />
+  1924→          Сканировать снова
+  1925→        </button>
+  1926→      </div>
+  1927→    </section>
+  1928→  );
+  1929→}
+  1930→

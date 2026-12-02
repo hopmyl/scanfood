@@ -1,0 +1,1560 @@
+     1→/**
+     2→ * База блюд СканРецепт — v2.
+     3→ *  • ingredients — структурированные ({ name, qty, unit }) для пересчёта порций
+     4→ *  • bju — белки/жиры/углеводы на порцию (для PRO-подписки)
+     5→ *  • FRIDGE_PRODUCTS — канонические продукты: распознавание, запасы, подбор рецептов
+     6→ *  • isBaseIngredient — соль/специи/масло не учитываются при подборе «что приготовить»
+     7→ */
+     8→import { DISH_META } from './dish-meta';
+     9→
+    10→export type DishCategory =
+    11→  | 'breakfast'
+    12→  | 'chicken'
+    13→  | 'meat'
+    14→  | 'fish'
+    15→  | 'veg'
+    16→  | 'soups'
+    17→  | 'salads'
+    18→  | 'baking';
+    19→
+    20→/** Ингредиент рецепта: qty — количество на 1 порцию */
+    21→export interface Ingredient {
+    22→  name: string;
+    23→  qty?: number;
+    24→  unit?: string;
+    25→  /** текст без количества («по вкусу», «горсть») — не масштабируется */
+    26→  note?: string;
+    27→}
+    28→
+    29→/** БЖУ на порцию, граммы */
+    30→export interface Bju {
+    31→  p: number;
+    32→  f: number;
+    33→  c: number;
+    34→}
+    35→
+    36→export interface Dish {
+    37→  id: string;
+    38→  nameEn: string;
+    39→  nameRu: string;
+    40→  category: DishCategory;
+    41→  /** Калорийность на порцию, ккал */
+    42→  kcal: number;
+    43→  bju: Bju;
+    44→  image: string;
+    45→  ingredients: Ingredient[];
+    46→  steps: string[];
+    47→  /** Кухня (для фильтра каталога); старые блюда получают её из CUISINE_OVERRIDES */
+    48→  cuisine?: import('./dishes').CuisineId;
+    49→  /** Тир доступа: free — классика (бесплатно), pro — авторская коллекция */
+    50→  tier?: 'free' | 'pro';
+    51→  /** Оценка времени приготовления, минуты (dish-meta.ts, генерируется скриптом) */
+    52→  timeMin?: number;
+    53→  /** Сложность: easy/medium/hard (dish-meta.ts, генерируется скриптом) */
+    54→  difficulty?: import('./dish-meta').Difficulty;
+    55→}
+    56→
+    57→export const CATEGORY_META: Record<DishCategory, { labelRu: string; emoji: string }> = {
+    58→  breakfast: { labelRu: 'Завтраки и перекусы', emoji: '🥐' },
+    59→  chicken: { labelRu: 'Курица', emoji: '🍗' },
+    60→  meat: { labelRu: 'Мясо', emoji: '🥩' },
+    61→  fish: { labelRu: 'Рыба и морепродукты', emoji: '🐟' },
+    62→  veg: { labelRu: 'Вегетарианское', emoji: '🥗' },
+    63→  soups: { labelRu: 'Супы', emoji: '🍲' },
+    64→  salads: { labelRu: 'Салаты и закуски', emoji: '🥙' },
+    65→  baking: { labelRu: 'Выпечка и десерты', emoji: '🧁' },
+    66→};
+    67→
+    68→export const CATEGORY_FILTERS: Array<{
+    69→  id: DishCategory | 'all';
+    70→  labelRu: string;
+    71→  emoji: string;
+    72→}> = [
+    73→  { id: 'all', labelRu: 'Все', emoji: '🍽️' },
+    74→  { id: 'breakfast', labelRu: 'Завтраки', emoji: '🥐' },
+    75→  { id: 'soups', labelRu: 'Супы', emoji: '🍲' },
+    76→  { id: 'salads', labelRu: 'Салаты', emoji: '🥙' },
+    77→  { id: 'chicken', labelRu: 'Курица', emoji: '🍗' },
+    78→  { id: 'meat', labelRu: 'Мясо', emoji: '🥩' },
+    79→  { id: 'fish', labelRu: 'Рыба', emoji: '🐟' },
+    80→  { id: 'veg', labelRu: 'Вег', emoji: '🥗' },
+    81→  { id: 'baking', labelRu: 'Выпечка', emoji: '🧁' },
+    82→];
+    83→
+    84→/** Диапазоны фильтра калорийности (чипсы) */
+    85→export interface KcalRange {
+    86→  id: string;
+    87→  labelRu: string;
+    88→  min?: number;
+    89→  max?: number;
+    90→}
+    91→
+    92→export const KCAL_RANGES: KcalRange[] = [
+    93→  { id: 'any', labelRu: 'Любая' },
+    94→  { id: 'lt300', labelRu: 'до 300', max: 300 },
+    95→  { id: '300-500', labelRu: '300–500', min: 300, max: 500 },
+    96→  { id: '500-700', labelRu: '500–700', min: 500, max: 700 },
+    97→  { id: 'gt700', labelRu: '700+', min: 700 },
+    98→];
+    99→
+   100→/** Чипы фильтра сложности */
+   101→export const DIFFICULTY_META: Record<import('./dish-meta').Difficulty, {
+   102→  labelRu: string;
+   103→}> = {
+   104→  easy: { labelRu: 'Лёгкая' },
+   105→  medium: { labelRu: 'Средняя' },
+   106→  hard: { labelRu: 'Сложная' },
+   107→};
+   108→
+   109→/** Диапазоны фильтра времени приготовления (чипы) */
+   110→export interface TimeRange {
+   111→  id: string;
+   112→  labelRu: string;
+   113→  max?: number;
+   114→}
+   115→
+   116→export const TIME_RANGES: TimeRange[] = [
+   117→  { id: 'any', labelRu: 'Любое' },
+   118→  { id: 'le15', labelRu: 'до 15 мин', max: 15 },
+   119→  { id: 'le30', labelRu: 'до 30 мин', max: 30 },
+   120→  { id: 'le60', labelRu: 'до 60 мин', max: 60 },
+   121→];
+   122→
+   123→// ============================================================================
+   124→// ПРОДУКТЫ: канонический справочник для скана холодильника, запасов и подбора
+   125→// ============================================================================
+   126→
+   127→export interface FridgeProduct {
+   128→  name: string;
+   129→  emoji: string;
+   130→  /** подстроки (в нижнем регистре) для сопоставления с ингредиентами рецептов */
+   131→  keys: string[];
+   132→  /** показывать в мок-пуле «сканирование холодильника» */
+   133→  inFridge: boolean;
+   134→  /** показывать в подборке «пополнить запасы» */
+   135→  inShelf: boolean;
+   136→}
+   137→
+   138→/*
+   139→ * Эмодзи подобраны по правилу «первая ассоциация русского покупателя».
+   140→ * Там, где точного эмодзи не существует, взято ближайшее по смыслу — это
+   141→ * осознанные допущения, а не ошибки:
+   142→ *   Свёкла 🍠, Кабачки 🥒, Тофу 🥡, Тесто 🥟, Сахар 🍬, Сухофрукты 🍇,
+   143→ *   Фарш 🥩, Сметана 🥄, Мидии 🦪 (нет отдельных эмодзи).
+   144→ * Семейные группы: белые напитки (Молоко/Сливки/Кефир/Йогурт) — 🥛,
+   145→ * зерно и крупы (Крупы/Мука/Гречка/Киноа/Овсяные хлопья) — 🌾, листовые
+   146→ * (Капуста/Шпинат/Салат/Нори) — 🥬.
+   147→ */
+   148→export const FRIDGE_PRODUCTS: FridgeProduct[] = [
+   149→  { name: 'Яйца', emoji: '🥚', keys: ['яйц'], inFridge: true, inShelf: false },
+   150→  { name: 'Молоко', emoji: '🥛', keys: ['молок'], inFridge: true, inShelf: false },
+   151→  { name: 'Сливки', emoji: '🥛', keys: ['сливк'], inFridge: true, inShelf: false },
+   152→  { name: 'Йогурт', emoji: '🥛', keys: ['йогурт'], inFridge: true, inShelf: false },
+   153→  { name: 'Творог', emoji: '🥣', keys: ['творог'], inFridge: true, inShelf: false },
+   154→  { name: 'Сметана', emoji: '🥄', keys: ['сметан'], inFridge: true, inShelf: false },
+   155→  { name: 'Сыр', emoji: '🧀', keys: ['сыр', 'пармезан', 'моцарелла', 'чеддер', 'фета', 'сулугуни', 'чечил', 'рокфор', 'рикотта', 'маскарпоне'], inFridge: true, inShelf: false },
+   156→  { name: 'Кефир', emoji: '🥛', keys: ['кефир', 'простокваш', 'ряженк', 'айран'], inFridge: true, inShelf: true },
+   157→  { name: 'Колбаса и копчёности', emoji: '🌭', keys: ['колбас', 'сосиск', 'сардельк', 'бекон', 'карбонад', 'буженин', 'копчён'], inFridge: true, inShelf: false },
+   158→  { name: 'Ветчина', emoji: '🥓', keys: ['ветчин'], inFridge: true, inShelf: false },
+   159→  { name: 'Масло сливочное', emoji: '🧈', keys: ['сливочное масло'], inFridge: false, inShelf: false },
+   160→  { name: 'Курица', emoji: '🍗', keys: ['кури', 'грудка', 'бедр', 'крылышк'], inFridge: true, inShelf: false },
+   161→  { name: 'Фарш', emoji: '🥩', keys: ['фарш'], inFridge: true, inShelf: false },
+   162→  { name: 'Говядина', emoji: '🥩', keys: ['говядин', 'рибай', 'вырезка'], inFridge: true, inShelf: false },
+   163→  { name: 'Свинина', emoji: '🥓', keys: ['свин', 'рёбр', 'ребр', 'отбивн'], inFridge: false, inShelf: false },
+   164→  { name: 'Лосось', emoji: '🐟', keys: ['лосос'], inFridge: true, inShelf: false },
+   165→  { name: 'Креветки', emoji: '🦐', keys: ['креветк'], inFridge: true, inShelf: false },
+   166→  { name: 'Тунец', emoji: '🐟', keys: ['тунец'], inFridge: true, inShelf: true },
+   167→  { name: 'Треска', emoji: '🐟', keys: ['треск', 'минтай', 'хек', 'путассу'], inFridge: false, inShelf: false },
+   168→  { name: 'Дорадо', emoji: '🐟', keys: ['дорадо'], inFridge: false, inShelf: false },
+   169→  { name: 'Кальмары', emoji: '🦑', keys: ['кальмар'], inFridge: false, inShelf: false },
+   170→  { name: 'Мидии', emoji: '🦪', keys: ['мидии'], inFridge: false, inShelf: false },
+   171→  { name: 'Тофу', emoji: '🥡', keys: ['тофу'], inFridge: true, inShelf: false },
+   172→  { name: 'Нут', emoji: '🫘', keys: ['нут'], inFridge: false, inShelf: true },
+   173→  { name: 'Фалафель', emoji: '🧆', keys: ['фалафел'], inFridge: false, inShelf: false },
+   174→  { name: 'Шампиньоны', emoji: '🍄', keys: ['шампиньон', 'гриб'], inFridge: true, inShelf: false },
+   175→  { name: 'Помидоры', emoji: '🍅', keys: ['томат', 'помидор'], inFridge: true, inShelf: false },
+   176→  { name: 'Огурцы', emoji: '🥒', keys: ['огурц'], inFridge: true, inShelf: false },
+   177→  { name: 'Болгарский перец', emoji: '🫑', keys: ['болгар'], inFridge: true, inShelf: false },
+   178→  { name: 'Лук', emoji: '🧅', keys: ['лук', 'шалот'], inFridge: true, inShelf: true },
+   179→  { name: 'Чеснок', emoji: '🧄', keys: ['чеснок'], inFridge: true, inShelf: true },
+   180→  { name: 'Морковь', emoji: '🥕', keys: ['морков'], inFridge: true, inShelf: true },
+   181→  // ⚠️ «батат» — НЕ картофель: раньше ключ 'батат' внутри Картофеля давал ложное
+   182→  // «из запасов» для фри из батата (баг-репорт 2026-11-26). Батат — отдельный продукт.
+   183→  { name: 'Картофель', emoji: '🥔', keys: ['картоф'], inFridge: true, inShelf: true },
+   184→  { name: 'Батат', emoji: '🍠', keys: ['батат'], inFridge: false, inShelf: true },
+   185→  { name: 'Свёкла', emoji: '🍠', keys: ['свёкл', 'свекл'], inFridge: false, inShelf: false },
+   186→  { name: 'Тыква', emoji: '🎃', keys: ['тыкв'], inFridge: false, inShelf: false },
+   187→  { name: 'Баклажаны', emoji: '🍆', keys: ['баклажан'], inFridge: false, inShelf: false },
+   188→  { name: 'Кабачки', emoji: '🥒', keys: ['кабачк', 'цуккини', 'патиссон'], inFridge: false, inShelf: false },
+   189→  { name: 'Капуста', emoji: '🥬', keys: ['капуст', 'кольраби', 'брюссельск', 'цветн'], inFridge: true, inShelf: true },
+   190→  { name: 'Сельдь', emoji: '🐟', keys: ['сельд', 'селёдк', 'иваси'], inFridge: false, inShelf: false },
+   191→  { name: 'Скумбрия', emoji: '🐟', keys: ['скумбри', 'макрель'], inFridge: false, inShelf: false },
+   192→  { name: 'Форель', emoji: '🐟', keys: ['форель', 'горбуш', 'кета', 'радужн', 'сёмг', 'семг'], inFridge: false, inShelf: false },
+   193→  { name: 'Баранина', emoji: '🥩', keys: ['баран', 'ягнят', 'люля'], inFridge: false, inShelf: false },
+   194→  { name: 'Крабовые палочки', emoji: '🦀', keys: ['крабов'], inFridge: true, inShelf: false },
+   195→  { name: 'Кукуруза', emoji: '🌽', keys: ['кукуруз'], inFridge: false, inShelf: true },
+   196→  { name: 'Зелёный горошек', emoji: '🫛', keys: ['горошек', 'горошк'], inFridge: false, inShelf: true },
+   197→  { name: 'Чечевица', emoji: '🫘', keys: ['чечевиц'], inFridge: false, inShelf: true },
+   198→  { name: 'Крупы', emoji: '🌾', keys: ['перлов', 'пшено', 'булгур', 'ячнев', 'манка', 'манной', 'горох', 'нут', 'кускус'], inFridge: false, inShelf: true },
+   199→  { name: 'Брокколи', emoji: '🥦', keys: ['брокколи', 'спаржа'], inFridge: true, inShelf: false },
+   200→  { name: 'Шпинат', emoji: '🥬', keys: ['шпинат'], inFridge: true, inShelf: false },
+   201→  { name: 'Салат', emoji: '🥬', keys: ['салат', 'латук'], inFridge: true, inShelf: false },
+   202→  { name: 'Зелень', emoji: '🌿', keys: ['базилик', 'зелень'], inFridge: true, inShelf: false },
+   203→  { name: 'Авокадо', emoji: '🥑', keys: ['авокадо'], inFridge: true, inShelf: false },
+   204→  { name: 'Лимон', emoji: '🍋', keys: ['лимон', 'лайм'], inFridge: true, inShelf: false },
+   205→  { name: 'Яблоко', emoji: '🍎', keys: ['яблок'], inFridge: true, inShelf: true },
+   206→  { name: 'Банан', emoji: '🍌', keys: ['банан'], inFridge: true, inShelf: true },
+   207→  { name: 'Ягоды', emoji: '🫐', keys: ['ягод', 'черник', 'малин', 'клубник', 'смородин', 'вишн', 'брусник', 'клюкв'], inFridge: true, inShelf: false },
+   208→  { name: 'Ананас', emoji: '🍍', keys: ['ананас'], inFridge: false, inShelf: false },
+   209→  { name: 'Оливки и маслины', emoji: '🫒', keys: ['оливк', 'маслин', 'каперс'], inFridge: false, inShelf: true },
+   210→  { name: 'Мёд', emoji: '🍯', keys: ['мёд', 'мед'], inFridge: false, inShelf: true },
+   211→  { name: 'Мука', emoji: '🌾', keys: ['мука', 'муки', 'крахмал'], inFridge: false, inShelf: true },
+   212→  { name: 'Сахар', emoji: '🍬', keys: ['сахар'], inFridge: false, inShelf: true },
+   213→  { name: 'Соль', emoji: '🧂', keys: ['соль'], inFridge: false, inShelf: true },
+   214→  { name: 'Рис', emoji: '🍚', keys: ['рис'], inFridge: false, inShelf: true },
+   215→  { name: 'Гречка', emoji: '🌾', keys: ['гречк'], inFridge: false, inShelf: true },
+   216→  { name: 'Киноа', emoji: '🌾', keys: ['киноа'], inFridge: false, inShelf: true },
+   217→  { name: 'Паста', emoji: '🍝', keys: ['паста', 'спагетти', 'лапша', 'макарон'], inFridge: false, inShelf: true },
+   218→  { name: 'Овсяные хлопья', emoji: '🌾', keys: ['овсян'], inFridge: false, inShelf: true },
+   219→  { name: 'Хлеб', emoji: '🥖', keys: ['хлеб', 'булочк', 'круассан', 'тортил', 'лаваш', 'сухар', 'багет', 'чиабатт'], inFridge: false, inShelf: true },
+   220→  { name: 'Печенье', emoji: '🍪', keys: ['печенье', 'бисквит', 'песочн'], inFridge: false, inShelf: true },
+   221→  { name: 'Сухофрукты', emoji: '🍇', keys: ['изюм', 'курага', 'чернослив', 'цукат', 'финик', 'инжир суш'], inFridge: false, inShelf: true },
+   222→  { name: 'Шоколад и какао', emoji: '🍫', keys: ['шоколад', 'какао', 'ганаш', 'нутелла', 'нутэлла'], inFridge: false, inShelf: true },
+   223→  { name: 'Тесто', emoji: '🥟', keys: ['тесто'], inFridge: false, inShelf: false },
+   224→  { name: 'Нори', emoji: '🥬', keys: ['нори'], inFridge: false, inShelf: true },
+   225→  { name: 'Орехи и семечки', emoji: '🥜', keys: ['орех', 'семечк', 'кунжут', 'чиа', 'гранол'], inFridge: false, inShelf: true },
+   226→  // Пасты-«ложные друзья» макарон: арахисовая паста раньше покрывалась продуктом
+   227→  // «Паста» по подстроке 'паста' (баг-репорт 2026-11-26). Теперь — отдельные продукты.
+   228→  { name: 'Арахисовая паста', emoji: '🥜', keys: ['арахис'], inFridge: false, inShelf: true },
+   229→  { name: 'Томатная паста', emoji: '🥫', keys: ['томатная паста', 'томат-паста'], inFridge: false, inShelf: true },
+   230→  { name: 'Соевый соус', emoji: '🍶', keys: ['соев'], inFridge: false, inShelf: true },
+   231→  { name: 'Соусы и заправки', emoji: '🥫', keys: ['соус', 'кетчуп', 'майонез', 'хумус', 'тахини', 'бальзам', 'паста том', 'том ям', 'тикка', 'горчиц', 'хрен', 'аджик', 'сироп'], inFridge: false, inShelf: true },
+   232→  { name: 'Бульон', emoji: '🥫', keys: ['бульон'], inFridge: false, inShelf: true },
+   233→  { name: 'Кокосовое молоко', emoji: '🥥', keys: ['кокос'], inFridge: false, inShelf: true },
+   234→  { name: 'Вино', emoji: '🍷', keys: ['вино'], inFridge: false, inShelf: true },
+   235→  { name: 'Пиво', emoji: '🍺', keys: ['пиво'], inFridge: false, inShelf: false },
+   236→];
+   237→
+   238→/** Быстрый поиск продукта по имени (в нижнем регистре) */
+   239→export const PRODUCT_BY_NAME: Map<string, FridgeProduct> = new Map(
+   240→  FRIDGE_PRODUCTS.map((p) => [p.name.toLowerCase(), p]),
+   241→);
+   242→
+   243→/**
+   244→ * Базовые ингредиенты, которые presumed «всегда есть дома»:
+   245→ * соль, перец, специи, масло, вода, зелень — не участвуют в подборе рецептов.
+   246→ * ВАЖНО: проверка «болгар» идёт первой — болгарский перец это реальный продукт.
+   247→ */
+   248→export function isBaseIngredient(name: string): boolean {
+   249→  const n = name.toLowerCase();
+   250→  if (n.includes('болгар')) return false;
+   251→  return /(соль|чёрн\S* перец|черн\S* перец|перец, |специ|приправ|масл|вода|мускат|лавров|паприк|зира|орегано|тимьян|розмарин|кунжут|имбирь|васаби|хлопья чили|ванил|укроп|петрушк|кинза|мята|лимонн|порошок|сода|разрыхл|дрожж|уксус|бальзам|кориц|куркум|кориандр|сунели|гвоздик|шафран|прованск|итальянск трав)/.test(
+   252→    n,
+   253→  );
+   254→}
+   255→
+   256→/** Мок-пул «что распознаёт ИИ на фото холодильника» */
+   257→export const SCAN_POOL: string[] = FRIDGE_PRODUCTS.filter((p) => p.inFridge).map((p) => p.name);
+   258→
+   259→/** Подборка «пополнить запасы» на экране шкафчика */
+   260→export const SHELF_POOL: string[] = FRIDGE_PRODUCTS.filter((p) => p.inShelf).map((p) => p.name);
+   261→
+   262→/** Стартовый набор запасов для новых пользователей */
+   263→export const DEFAULT_PANTRY: string[] = [
+   264→  'Мука',
+   265→  'Яйца',
+   266→  'Молоко',
+   267→  'Сахар',
+   268→  'Соль',
+   269→  'Рис',
+   270→  'Паста',
+   271→  'Лук',
+   272→  'Чеснок',
+   273→  'Морковь',
+   274→  'Помидоры',
+   275→  'Сыр',
+   276→  'Картофель',
+   277→];
+   278→
+   279→import { DISHES_MORE } from './dishes-more';
+   280→import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
+   281→
+   282→const ALL_DISHES: Dish[] = [
+   283→  {
+   284→    id: 'cottage-cheese-pancakes',
+   285→    nameEn: 'Cottage cheese pancakes with berries',
+   286→    nameRu: 'Домашние сырники с ягодами',
+   287→    category: 'breakfast',
+   288→    kcal: 380,
+   289→    bju: { p: 16, f: 13, c: 50 },
+   290→    image: '/dishes/cottage-cheese-pancakes.jpg',
+   291→    ingredients: [
+   292→      { name: 'Творог 9%', qty: 400, unit: 'г' },
+   293→      { name: 'Яйцо', qty: 1, unit: 'шт' },
+   294→      { name: 'Мука', qty: 3, unit: 'ст. л.' },
+   295→      { name: 'Сахар', qty: 2, unit: 'ст. л.' },
+   296→      { name: 'Сметана', qty: 2, unit: 'ст. л.' },
+   297→      { name: 'Свежие ягоды', note: 'горсть' },
+   298→    ],
+   299→    steps: [
+   300→      'Смешай творог, яйцо, сахар и муку до однородного теста.',
+   301→      'Сформируй небольшие сырники и обваляй в муке.',
+   302→      'Обжарь по 2–3 минуты с каждой стороны на среднем огне.',
+   303→      'Подавай со сметаной и свежими ягодами.',
+   304→    ],
+   305→  },
+   306→  {
+   307→    id: 'shakshuka',
+   308→    nameEn: 'Shakshuka with eggs and feta',
+   309→    nameRu: 'Шакшука с фетой',
+   310→    category: 'breakfast',
+   311→    kcal: 350,
+   312→    bju: { p: 16, f: 13, c: 42 },
+   313→    image: '/dishes/shakshuka.jpg',
+   314→    ingredients: [
+   315→      { name: 'Яйца', qty: 3, unit: 'шт' },
+   316→      { name: 'Томаты в собственном соку', qty: 400, unit: 'г' },
+   317→      { name: 'Болгарский перец', qty: 1, unit: 'шт' },
+   318→      { name: 'Лук', qty: 1, unit: 'шт' },
+   319→      { name: 'Фета', qty: 80, unit: 'г' },
+   320→      { name: 'Зира и паприка', qty: 0.5, unit: 'ч. л.' },
+   321→    ],
+   322→    steps: [
+   323→      'Обжарь лук и перец до мягкости.',
+   324→      'Добавь томаты и специи, туши 10 минут.',
+   325→      'Сделай лунки в соусе, влей яйца, накрой крышкой на 5–7 минут.',
+   326→      'Посыпь фетой и зеленью, подавай с хлебом.',
+   327→    ],
+   328→  },
+   329→  {
+   330→    id: 'avocado-toast',
+   331→    nameEn: 'Avocado toast with poached egg',
+   332→    nameRu: 'Тост с авокадо и яйцом пашот',
+   333→    category: 'breakfast',
+   334→    kcal: 320,
+   335→    bju: { p: 15, f: 12, c: 38 },
+   336→    image: '/dishes/avocado-toast.jpg',
+   337→    ingredients: [
+   338→      { name: 'Хлеб цельнозерновой', qty: 2, unit: 'ломтика' },
+   339→      { name: 'Авокадо', qty: 1, unit: 'шт' },
+   340→      { name: 'Яйца', qty: 2, unit: 'шт' },
+   341→      { name: 'Лимонный сок', qty: 1, unit: 'ч. л.' },
+   342→      { name: 'Соль, перец, хлопья чили' },
+   343→    ],
+   344→    steps: [
+   345→      'Подрумянь хлеб в тостере или на сухой сковороде.',
+   346→      'Разомни авокадо с лимонным соком и солью.',
+   347→      'Свари яйцо пашот 3 минуты в воде с уксусом.',
+   348→      'Собери тост и посыпь перцем и хлопьями чили.',
+   349→    ],
+   350→  },
+   351→  {
+   352→    id: 'oatmeal-bowl',
+   353→    nameEn: 'Oatmeal bowl with fresh fruits and nuts',
+   354→    nameRu: 'Овсяная каша с фруктами и орехами',
+   355→    category: 'breakfast',
+   356→    kcal: 340,
+   357→    bju: { p: 15, f: 12, c: 43 },
+   358→    image: '/dishes/oatmeal-bowl.jpg',
+   359→    ingredients: [
+   360→      { name: 'Овсяные хлопья', qty: 60, unit: 'г' },
+   361→      { name: 'Молоко или вода', qty: 250, unit: 'мл' },
+   362→      { name: 'Банан', qty: 1, unit: 'шт' },
+   363→      { name: 'Яблоко', qty: 1, unit: 'шт' },
+   364→      { name: 'Грецкие орехи', qty: 20, unit: 'г' },
+   365→      { name: 'Мёд', qty: 1, unit: 'ч. л.' },
+   366→    ],
+   367→    steps: [
+   368→      'Свари овсянку на молоке 5–7 минут, помешивая.',
+   369→      'Нарежь фрукты кусочками.',
+   370→      'Выложи кашу в боул, укрась фруктами и орехами.',
+   371→      'Полей мёдом и подавай сразу.',
+   372→    ],
+   373→  },
+   374→  {
+   375→    id: 'cheese-ham-omelette',
+   376→    nameEn: 'Cheese and ham omelette',
+   377→    nameRu: 'Омлет с сыром и ветчиной',
+   378→    category: 'breakfast',
+   379→    kcal: 400,
+   380→    bju: { p: 19, f: 15, c: 47 },
+   381→    image: '/dishes/cheese-ham-omelette.jpg',
+   382→    ingredients: [
+   383→      { name: 'Яйца', qty: 3, unit: 'шт' },
+   384→      { name: 'Молоко', qty: 50, unit: 'мл' },
+   385→      { name: 'Ветчина', qty: 60, unit: 'г' },
+   386→      { name: 'Сыр твёрдый', qty: 40, unit: 'г' },
+   387→      { name: 'Зелень, соль, перец' },
+   388→    ],
+   389→    steps: [
+   390→      'Взбей яйца с молоком и солью.',
+   391→      'Обжарь кубики ветчины на сковороде.',
+   392→      'Влей яичную смесь, готовь под крышкой 4–5 минут.',
+   393→      'Посыпь сыром и зеленью, сложи пополам.',
+   394→    ],
+   395→  },
+   396→  {
+   397→    id: 'tuna-sandwich',
+   398→    nameEn: 'Tuna salad sandwich on whole wheat bread',
+   399→    nameRu: 'Сэндвич с тунцом на зерновом хлебе',
+   400→    category: 'breakfast',
+   401→    kcal: 380,
+   402→    bju: { p: 17, f: 14, c: 47 },
+   403→    image: '/dishes/tuna-sandwich.jpg',
+   404→    ingredients: [
+   405→      { name: 'Хлеб зерновой', qty: 2, unit: 'ломтика' },
+   406→      { name: 'Тунец в собственном соку', qty: 1, unit: 'банка' },
+   407→      { name: 'Йогурт греческий', qty: 2, unit: 'ст. л.' },
+   408→      { name: 'Огурец', qty: 0.5, unit: 'шт' },
+   409→      { name: 'Листья салата' },
+   410→      { name: 'Соль, перец' },
+   411→    ],
+   412→    steps: [
+   413→      'Слей жидкость с тунца и разомни вилкой.',
+   414→      'Смешай тунец с йогуртом, солью и перцем.',
+   415→      'Выложи на хлеб с огурцом и салатом.',
+   416→      'Накрой вторым ломтиком и разрежь по диагонали.',
+   417→    ],
+   418→  },
+   419→  {
+   420→    id: 'greek-yogurt-granola',
+   421→    nameEn: 'Greek yogurt with honey and granola',
+   422→    nameRu: 'Греческий йогурт с гранолой и мёдом',
+   423→    category: 'breakfast',
+   424→    kcal: 290,
+   425→    bju: { p: 13, f: 11, c: 35 },
+   426→    image: '/dishes/greek-yogurt-granola.jpg',
+   427→    ingredients: [
+   428→      { name: 'Йогурт греческий', qty: 200, unit: 'г' },
+   429→      { name: 'Гранола', qty: 40, unit: 'г' },
+   430→      { name: 'Мёд', qty: 1, unit: 'ст. л.' },
+   431→      { name: 'Ягоды', note: 'горсть' },
+   432→      { name: 'Мята для украшения' },
+   433→    ],
+   434→    steps: [
+   435→      'Выложи йогурт в креманку.',
+   436→      'Добавь слой гранолы.',
+   437→      'Полей мёдом и добавь ягоды.',
+   438→      'Укрась мятой и подавай.',
+   439→    ],
+   440→  },
+   441→  {
+   442→    id: 'spinach-cheese-pancake',
+   443→    nameEn: 'Cheese pancakes with spinach',
+   444→    nameRu: 'Сырный блин со шпинатом',
+   445→    category: 'breakfast',
+   446→    kcal: 330,
+   447→    bju: { p: 16, f: 12, c: 40 },
+   448→    image: '/dishes/spinach-cheese-pancake.jpg',
+   449→    ingredients: [
+   450→      { name: 'Сыр твёрдый', qty: 60, unit: 'г' },
+   451→      { name: 'Шпинат', qty: 100, unit: 'г' },
+   452→      { name: 'Яйца', qty: 2, unit: 'шт' },
+   453→      { name: 'Мука', qty: 2, unit: 'ст. л.' },
+   454→      { name: 'Молоко', qty: 100, unit: 'мл' },
+   455→      { name: 'Соль, мускатный орех' },
+   456→    ],
+   457→    steps: [
+   458→      'Взбей яйца с молоком и мукой до гладкого теста.',
+   459→      'Обжарь шпинат 1–2 минуты и вмешай в тесто.',
+   460→      'Добавь тёртый сыр и специи.',
+   461→      'Выпекай тонкие блины по 1–2 минуты с каждой стороны.',
+   462→    ],
+   463→  },
+   464→  {
+   465→    id: 'croissant-salmon',
+   466→    nameEn: 'Croissant with salted salmon and cream cheese',
+   467→    nameRu: 'Круассан с лососем и творожным сыром',
+   468→    category: 'breakfast',
+   469→    kcal: 420,
+   470→    bju: { p: 19, f: 15, c: 52 },
+   471→    image: '/dishes/croissant-salmon.jpg',
+   472→    ingredients: [
+   473→      { name: 'Круассан', qty: 1, unit: 'шт' },
+   474→      { name: 'Слабосолёный лосось', qty: 60, unit: 'г' },
+   475→      { name: 'Творожный сыр', qty: 30, unit: 'г' },
+   476→      { name: 'Огурец', qty: 3, unit: 'ломтика' },
+   477→      { name: 'Укроп, долька лимона' },
+   478→    ],
+   479→    steps: [
+   480→      'Разрежь круассан вдоль, не до конца.',
+   481→      'Намажь творожным сыром обе половины.',
+   482→      'Выложи лосось, огурец и укроп.',
+   483→      'Сбрызни лимоном и подавай.',
+   484→    ],
+   485→  },
+   486→  {
+   487→    id: 'smoothie-bowl',
+   488→    nameEn: 'Smoothie bowl with chia seeds',
+   489→    nameRu: 'Смузи-боул с семенами чиа',
+   490→    category: 'breakfast',
+   491→    kcal: 280,
+   492→    bju: { p: 12, f: 9, c: 38 },
+   493→    image: '/dishes/smoothie-bowl.jpg',
+   494→    ingredients: [
+   495→      { name: 'Замороженные ягоды', qty: 150, unit: 'г' },
+   496→      { name: 'Банан', qty: 1, unit: 'шт' },
+   497→      { name: 'Йогурт', qty: 100, unit: 'г' },
+   498→      { name: 'Семена чиа', qty: 1, unit: 'ст. л.' },
+   499→      { name: 'Овсяные хлопья', qty: 1, unit: 'ст. л.' },
+   500→    ],
+   501→    steps: [
+   502→      'Пробей ягоды, банан и йогурт в блендере до густого смузи.',
+   503→      'Дай семенам чиа набухнуть в смузи 5 минут.',
+   504→      'Перелей смузи в боул.',
+   505→      'Укрась чиа, хлопьями и ягодами.',
+   506→    ],
+   507→  },
+   508→  {
+   509→    id: 'chicken-teriyaki',
+   510→    nameEn: 'Chicken Teriyaki with rice and sesame',
+   511→    nameRu: 'Курица Терияки с рисом и кунжутом',
+   512→    category: 'chicken',
+   513→    kcal: 520,
+   514→    bju: { p: 50, f: 19, c: 37 },
+   515→    image: '/dishes/chicken-teriyaki.jpg',
+   516→    ingredients: [
+   517→      { name: 'Куриное бедро', qty: 400, unit: 'г' },
+   518→      { name: 'Соевый соус', qty: 4, unit: 'ст. л.' },
+   519→      { name: 'Мёд', qty: 2, unit: 'ст. л.' },
+   520→      { name: 'Рис', qty: 150, unit: 'г' },
+   521→      { name: 'Кунжут', qty: 1, unit: 'ч. л.' },
+   522→      { name: 'Чеснок', qty: 2, unit: 'зубчика' },
+   523→    ],
+   524→    steps: [
+   525→      'Отвари рис до готовности.',
+   526→      'Обжарь курицу до золотистой корочки.',
+   527→      'Влей соевый соус с мёдом и чесноком, туши 5 минут до глазури.',
+   528→      'Подавай на рисе, посыпь кунжутом.',
+   529→    ],
+   530→  },
+   531→  {
+   532→    id: 'caesar-salad',
+   533→    nameEn: 'Caesar salad with grilled chicken breast',
+   534→    nameRu: 'Салат Цезарь с курицей гриль',
+   535→    category: 'chicken',
+   536→    kcal: 450,
+   537→    bju: { p: 47, f: 18, c: 25 },
+   538→    image: '/dishes/caesar-salad.jpg',
+   539→    ingredients: [
+   540→      { name: 'Куриная грудка', qty: 200, unit: 'г' },
+   541→      { name: 'Салат романо', qty: 1, unit: 'пучок' },
+   542→      { name: 'Пармезан', qty: 30, unit: 'г' },
+   543→      { name: 'Сухарики', note: 'горсть' },
+   544→      { name: 'Соус цезарь', qty: 3, unit: 'ст. л.' },
+   545→    ],
+   546→    steps: [
+   547→      'Обжарь грудку гриль по 4–5 минут с каждой стороны.',
+   548→      'Нарви романо и выложи в миску.',
+   549→      'Добавь соус и перемешай.',
+   550→      'Сверху — ломтики курицы, пармезан и сухарики.',
+   551→    ],
+   552→  },
+   553→  {
+   554→    id: 'sweet-sour-chicken',
+   555→    nameEn: 'Sweet and sour chicken with bell peppers',
+   556→    nameRu: 'Курица в кисло-сладком соусе с перцем',
+   557→    category: 'chicken',
+   558→    kcal: 540,
+   559→    bju: { p: 54, f: 21, c: 34 },
+   560→    image: '/dishes/sweet-sour-chicken.jpg',
+   561→    ingredients: [
+   562→      { name: 'Куриная грудка', qty: 400, unit: 'г' },
+   563→      { name: 'Болгарский перец', qty: 2, unit: 'шт' },
+   564→      { name: 'Ананас', qty: 150, unit: 'г' },
+   565→      { name: 'Кетчуп', qty: 3, unit: 'ст. л.' },
+   566→      { name: 'Соевый соус', qty: 2, unit: 'ст. л.' },
+   567→      { name: 'Крахмал', qty: 1, unit: 'ст. л.' },
+   568→    ],
+   569→    steps: [
+   570→      'Нарежь курицу кубиками и обваляй в крахмале.',
+   571→      'Обжарь до румяной корочки.',
+   572→      'Добавь перец и ананас, жарь 3 минуты.',
+   573→      'Влей смесь кетчупа и соевого соуса, туши до загустения.',
+   574→    ],
+   575→  },
+   576→  {
+   577→    id: 'chicken-mushroom-pasta',
+   578→    nameEn: 'Creamy mushroom and chicken pasta',
+   579→    nameRu: 'Паста с курицей и грибами в сливках',
+   580→    category: 'chicken',
+   581→    kcal: 610,
+   582→    bju: { p: 62, f: 24, c: 37 },
+   583→    image: '/dishes/chicken-mushroom-pasta.jpg',
+   584→    ingredients: [
+   585→      { name: 'Паста', qty: 120, unit: 'г' },
+   586→      { name: 'Куриная грудка', qty: 200, unit: 'г' },
+   587→      { name: 'Шампиньоны', qty: 200, unit: 'г' },
+   588→      { name: 'Сливки 20%', qty: 150, unit: 'мл' },
+   589→      { name: 'Пармезан', qty: 20, unit: 'г' },
+   590→      { name: 'Чеснок', qty: 1, unit: 'зубчик' },
+   591→    ],
+   592→    steps: [
+   593→      'Отвари пасту до аль денте.',
+   594→      'Обжарь курицу кубиками, добавь грибы и чеснок.',
+   595→      'Влей сливки, туши 3–4 минуты.',
+   596→      'Смешай с пастой и посыпь пармезаном.',
+   597→    ],
+   598→  },
+   599→  {
+   600→    id: 'bbq-chicken-wings',
+   601→    nameEn: 'Baked chicken wings with BBQ sauce',
+   602→    nameRu: 'Запечённые куриные крылышки BBQ',
+   603→    category: 'chicken',
+   604→    kcal: 560,
+   605→    bju: { p: 58, f: 23, c: 30 },
+   606→    image: '/dishes/bbq-chicken-wings.jpg',
+   607→    ingredients: [
+   608→      { name: 'Крылышки', qty: 600, unit: 'г' },
+   609→      { name: 'Соус BBQ', qty: 5, unit: 'ст. л.' },
+   610→      { name: 'Паприка', qty: 1, unit: 'ч. л.' },
+   611→      { name: 'Чесночный порошок', qty: 1, unit: 'ч. л.' },
+   612→      { name: 'Масло', qty: 1, unit: 'ст. л.' },
+   613→    ],
+   614→    steps: [
+   615→      'Замаринуй крылышки в специях и масле на 20 минут.',
+   616→      'Запекай при 200°C 25 минут.',
+   617→      'Обмажь соусом BBQ.',
+   618→      'Верни в духовку ещё на 10 минут до глазури.',
+   619→    ],
+   620→  },
+   621→  {
+   622→    id: 'chicken-noodle-soup',
+   623→    nameEn: 'Chicken noodle soup',
+   624→    nameRu: 'Куриный суп с лапшой',
+   625→    category: 'chicken',
+   626→    kcal: 350,
+   627→    bju: { p: 33, f: 13, c: 25 },
+   628→    image: '/dishes/chicken-noodle-soup.jpg',
+   629→    ingredients: [
+   630→      { name: 'Куриные бёдра', qty: 300, unit: 'г' },
+   631→      { name: 'Лапша', qty: 80, unit: 'г' },
+   632→      { name: 'Морковь', qty: 1, unit: 'шт' },
+   633→      { name: 'Лук', qty: 1, unit: 'шт' },
+   634→      { name: 'Лавровый лист, зелень' },
+   635→    ],
+   636→    steps: [
+   637→      'Свари бульон из курицы 30 минут, снимая пену.',
+   638→      'Добавь морковь и лук, вари 10 минут.',
+   639→      'Всыпь лапшу, готовь 5–7 минут.',
+   640→      'Добавь зелень и подавай.',
+   641→    ],
+   642→  },
+   643→  {
+   644→    id: 'grilled-chicken-broccoli',
+   645→    nameEn: 'Grilled chicken breast with steamed broccoli',
+   646→    nameRu: 'Куриная грудка гриль с брокколи',
+   647→    category: 'chicken',
+   648→    kcal: 320,
+   649→    bju: { p: 33, f: 13, c: 18 },
+   650→    image: '/dishes/grilled-chicken-broccoli.jpg',
+   651→    ingredients: [
+   652→      { name: 'Куриная грудка', qty: 250, unit: 'г' },
+   653→      { name: 'Брокколи', qty: 200, unit: 'г' },
+   654→      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
+   655→      { name: 'Паприка, соль, перец' },
+   656→      { name: 'Лимон', qty: 0.5, unit: 'шт' },
+   657→    ],
+   658→    steps: [
+   659→      'Замаринуй грудку в масле и специях на 15 минут.',
+   660→      'Обжарь на гриль-сковороде по 5 минут с каждой стороны.',
+   661→      'Брокколи готовь на пару 5 минут.',
+   662→      'Подавай с долькой лимона.',
+   663→    ],
+   664→  },
+   665→  {
+   666→    id: 'chicken-tikka-masala',
+   667→    nameEn: 'Chicken Tikka Masala with rice',
+   668→    nameRu: 'Курица Тикка Масала с рисом',
+   669→    category: 'chicken',
+   670→    kcal: 580,
+   671→    bju: { p: 61, f: 24, c: 30 },
+   672→    image: '/dishes/chicken-tikka-masala.jpg',
+   673→    ingredients: [
+   674→      { name: 'Куриные бёдра', qty: 400, unit: 'г' },
+   675→      { name: 'Томаты', qty: 300, unit: 'г' },
+   676→      { name: 'Сливки', qty: 100, unit: 'мл' },
+   677→      { name: 'Паста тикка масала', qty: 2, unit: 'ст. л.' },
+   678→      { name: 'Рис басмати', qty: 150, unit: 'г' },
+   679→      { name: 'Имбирь, чеснок' },
+   680→    ],
+   681→    steps: [
+   682→      'Замаринуй курицу в пасте тикка на 30 минут.',
+   683→      'Обжарь до румяности.',
+   684→      'Добавь томаты и туши 15 минут.',
+   685→      'Влей сливки и подавай с рисом басмати.',
+   686→    ],
+   687→  },
+   688→  {
+   689→    id: 'chicken-fajitas',
+   690→    nameEn: 'Chicken fajitas with tortillas',
+   691→    nameRu: 'Куриный фахитас с тортильями',
+   692→    category: 'chicken',
+   693→    kcal: 510,
+   694→    bju: { p: 51, f: 20, c: 32 },
+   695→    image: '/dishes/chicken-fajitas.jpg',
+   696→    ingredients: [
+   697→      { name: 'Куриная грудка', qty: 300, unit: 'г' },
+   698→      { name: 'Тортильи', qty: 4, unit: 'шт' },
+   699→      { name: 'Болгарский перец', qty: 2, unit: 'шт' },
+   700→      { name: 'Лук', qty: 1, unit: 'шт' },
+   701→      { name: 'Специи фахита', qty: 1, unit: 'ст. л.' },
+   702→      { name: 'Лайм, сметана' },
+   703→    ],
+   704→    steps: [
+   705→      'Нарежь курицу полосками и замаринуй в специях с лаймом.',
+   706→      'Обжарь на сильном огне 5–7 минут.',
+   707→      'Добавь перец и лук, жарь ещё 3–4 минуты.',
+   708→      'Заверни в тортильи со сметаной.',
+   709→    ],
+   710→  },
+   711→  {
+   712→    id: 'chicken-stir-fry',
+   713→    nameEn: 'Chicken and vegetable stir fry',
+   714→    nameRu: 'Курица вок с овощами',
+   715→    category: 'chicken',
+   716→    kcal: 470,
+   717→    bju: { p: 49, f: 19, c: 26 },
+   718→    image: '/dishes/chicken-stir-fry.jpg',
+   719→    ingredients: [
+   720→      { name: 'Куриная грудка', qty: 300, unit: 'г' },
+   721→      { name: 'Овощная смесь вок', qty: 400, unit: 'г' },
+   722→      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
+   723→      { name: 'Кунжутное масло', qty: 1, unit: 'ч. л.' },
+   724→      { name: 'Имбирь', qty: 20, unit: 'г' },
+   725→      { name: 'Чеснок', qty: 2, unit: 'зубчика' },
+   726→    ],
+   727→    steps: [
+   728→      'Раскали вок с маслом.',
+   729→      'Обжарь курицу полосками 4–5 минут.',
+   730→      'Добавь овощи, имбирь и чеснок, жарь 3 минуты, помешивая.',
+   731→      'Влей соевый соус и прогрей 1 минуту.',
+   732→    ],
+   733→  },
+   734→  {
+   735→    id: 'pasta-carbonara',
+   736→    nameEn: 'Pasta Carbonara with crispy bacon',
+   737→    nameRu: 'Паста Карбонара с хрустящим беконом',
+   738→    category: 'meat',
+   739→    kcal: 650,
+   740→    bju: { p: 59, f: 28, c: 41 },
+   741→    image: '/dishes/pasta-carbonara.jpg',
+   742→    ingredients: [
+   743→      { name: 'Спагетти', qty: 120, unit: 'г' },
+   744→      { name: 'Бекон', qty: 100, unit: 'г' },
+   745→      { name: 'Яичные желтки', qty: 2, unit: 'шт' },
+   746→      { name: 'Пармезан', qty: 40, unit: 'г' },
+   747→      { name: 'Чёрный перец, чеснок' },
+   748→    ],
+   749→    steps: [
+   750→      'Отвари спагетти до аль денте.',
+   751→      'Обжарь бекон до хрустящей корочки.',
+   752→      'Взбей желтки с тёртым пармезаном и перцем.',
+   753→      'Смешай горячую пасту с беконом и соусом — желтки дойдут от температуры.',
+   754→    ],
+   755→  },
+   756→  {
+   757→    id: 'beef-steak',
+   758→    nameEn: 'Juicy beef steak with rosemary and garlic',
+   759→    nameRu: 'Стейк из говядины с розмарином',
+   760→    category: 'meat',
+   761→    kcal: 680,
+   762→    bju: { p: 62, f: 29, c: 43 },
+   763→    image: '/dishes/beef-steak.jpg',
+   764→    ingredients: [
+   765→      { name: 'Стейк рибай', qty: 300, unit: 'г' },
+   766→      { name: 'Розмарин', qty: 2, unit: 'веточки' },
+   767→      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
+   768→      { name: 'Сливочное масло', qty: 30, unit: 'г' },
+   769→      { name: 'Соль крупная, перец' },
+   770→    ],
+   771→    steps: [
+   772→      'Дай стейку согреться до комнатной температуры 30 минут.',
+   773→      'Жарь на раскалённой сковороде по 2–3 минуты с каждой стороны.',
+   774→      'Добавь масло, розмарин и чеснок, поливай стейк ароматным маслом.',
+   775→      'Дай отдохнуть 5 минут под фольгой.',
+   776→    ],
+   777→  },
+   778→  {
+   779→    id: 'soba-beef',
+   780→    nameEn: 'Soba noodles with beef and vegetables',
+   781→    nameRu: 'Лапша соба с говядиной и овощами',
+   782→    category: 'meat',
+   783→    kcal: 520,
+   784→    bju: { p: 50, f: 23, c: 28 },
+   785→    image: '/dishes/soba-beef.jpg',
+   786→    ingredients: [
+   787→      { name: 'Лапша соба', qty: 100, unit: 'г' },
+   788→      { name: 'Говядина', qty: 200, unit: 'г' },
+   789→      { name: 'Болгарский перец', qty: 1, unit: 'шт' },
+   790→      { name: 'Морковь', qty: 1, unit: 'шт' },
+   791→      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
+   792→      { name: 'Кунжут' },
+   793→    ],
+   794→    steps: [
+   795→      'Отвари собу 4 минуты и промой холодной водой.',
+   796→      'Обжарь тонкие ломтики говядины на сильном огне.',
+   797→      'Добавь овощи, жарь 3 минуты.',
+   798→      'Смешай с собой и соевым соусом, посыпь кунжутом.',
+   799→    ],
+   800→  },
+   801→  {
+   802→    id: 'beef-burger',
+   803→    nameEn: 'Classic beef burger with melted cheese',
+   804→    nameRu: 'Классический бургер с говядиной',
+   805→    category: 'meat',
+   806→    kcal: 750,
+   807→    bju: { p: 76, f: 36, c: 31 },
+   808→    image: '/dishes/beef-burger.jpg',
+   809→    ingredients: [
+   810→      { name: 'Булочка бриошь', qty: 1, unit: 'шт' },
+   811→      { name: 'Котлета из говядины', qty: 150, unit: 'г' },
+   812→      { name: 'Чеддер', qty: 2, unit: 'ломтика' },
+   813→      { name: 'Помидор, маринованный огурец' },
+   814→      { name: 'Бургерный соус, салат' },
+   815→    ],
+   816→    steps: [
+   817→      'Сформируй котлету и посоли снаружи.',
+   818→      'Жарь по 3–4 минуты с каждой стороны, в конце накрой сыром.',
+   819→      'Подрумянь булочку на сковороде.',
+   820→      'Собери бургер с соусом и овощами.',
+   821→    ],
+   822→  },
+   823→  {
+   824→    id: 'spaghetti-bolognese',
+   825→    nameEn: 'Spaghetti Bolognese with parmesan',
+   826→    nameRu: 'Спагетти Болоньезе с пармезаном',
+   827→    category: 'meat',
+   828→    kcal: 640,
+   829→    bju: { p: 59, f: 27, c: 40 },
+   830→    image: '/dishes/spaghetti-bolognese.jpg',
+   831→    ingredients: [
+   832→      { name: 'Спагетти', qty: 120, unit: 'г' },
+   833→      { name: 'Фарш говяжий', qty: 250, unit: 'г' },
+   834→      { name: 'Томаты в соку', qty: 400, unit: 'г' },
+   835→      { name: 'Лук, морковь, сельдерей', qty: 1, unit: 'шт' },
+   836→      { name: 'Пармезан', qty: 30, unit: 'г' },
+   837→      { name: 'Базилик' },
+   838→    ],
+   839→    steps: [
+   840→      'Обжарь мелко нарезанные овощи 5 минут.',
+   841→      'Добавь фарш, разбивай комочки, жарь 7 минут.',
+   842→      'Влей томаты и туши соус 20–30 минут.',
+   843→      'Смешай со спагетти и посыпь пармезаном.',
+   844→    ],
+   845→  },
+   846→  {
+   847→    id: 'bbq-pork-ribs',
+   848→    nameEn: 'Pork ribs with BBQ glaze',
+   849→    nameRu: 'Свиные рёбрышки барбекю',
+   850→    category: 'meat',
+   851→    kcal: 820,
+   852→    bju: { p: 77, f: 36, c: 47 },
+   853→    image: '/dishes/bbq-pork-ribs.jpg',
+   854→    ingredients: [
+   855→      { name: 'Свиные рёбра', qty: 800, unit: 'г' },
+   856→      { name: 'Соус BBQ', qty: 6, unit: 'ст. л.' },
+   857→      { name: 'Паприка копчёная', qty: 1, unit: 'ст. л.' },
+   858→      { name: 'Чесночный порошок', qty: 1, unit: 'ч. л.' },
+   859→      { name: 'Мёд', qty: 1, unit: 'ст. л.' },
+   860→    ],
+   861→    steps: [
+   862→      'Натри рёбра специями и заверни в фольгу.',
+   863→      'Запекай при 160°C 2 часа.',
+   864→      'Разверни и обмажь BBQ-соусом.',
+   865→      'Верни в духовку на 200°C на 15 минут до глазури.',
+   866→    ],
+   867→  },
+   868→  {
+   869→    id: 'beef-stroganoff',
+   870→    nameEn: 'Beef Stroganoff with mashed potatoes',
+   871→    nameRu: 'Бефстроганов с картофельным пюре',
+   872→    category: 'meat',
+   873→    kcal: 620,
+   874→    bju: { p: 57, f: 26, c: 40 },
+   875→    image: '/dishes/beef-stroganoff.jpg',
+   876→    ingredients: [
+   877→      { name: 'Говяжья вырезка', qty: 300, unit: 'г' },
+   878→      { name: 'Шампиньоны', qty: 200, unit: 'г' },
+   879→      { name: 'Лук', qty: 1, unit: 'шт' },
+   880→      { name: 'Сметана', qty: 3, unit: 'ст. л.' },
+   881→      { name: 'Картофель', qty: 500, unit: 'г' },
+   882→      { name: 'Молоко, масло' },
+   883→    ],
+   884→    steps: [
+   885→      'Отвари картофель и сделай пюре с молоком.',
+   886→      'Обжарь полоски говядины на сильном огне 3 минуты.',
+   887→      'Добавь лук и грибы, жарь до мягкости.',
+   888→      'Влей сметану, туши 5 минут и подавай с пюре.',
+   889→    ],
+   890→  },
+   891→  {
+   892→    id: 'pork-chops',
+   893→    nameEn: 'Pork chops with roasted potatoes',
+   894→    nameRu: 'Свиная отбивная с запечённым картофелем',
+   895→    category: 'meat',
+   896→    kcal: 700,
+   897→    bju: { p: 64, f: 30, c: 44 },
+   898→    image: '/dishes/pork-chops.jpg',
+   899→    ingredients: [
+   900→      { name: 'Свиные отбивные', qty: 2, unit: 'шт' },
+   901→      { name: 'Картофель', qty: 400, unit: 'г' },
+   902→      { name: 'Розмарин', qty: 2, unit: 'веточки' },
+   903→      { name: 'Оливковое масло', qty: 2, unit: 'ст. л.' },
+   904→      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
+   905→    ],
+   906→    steps: [
+   907→      'Отбей отбивные, посоли и поперчи.',
+   908→      'Картофель нарежь дольками и запекай с розмарином 35 минут при 200°C.',
+   909→      'Жарь отбивные по 4 минуты с каждой стороны.',
+   910→      'Дай отдохнуть 3 минуты и подавай с картофелем.',
+   911→    ],
+   912→  },
+   913→  {
+   914→    id: 'meatballs-tomato',
+   915→    nameEn: 'Meatballs in tomato sauce',
+   916→    nameRu: 'Мясные тефтели в томатном соусе',
+   917→    category: 'meat',
+   918→    kcal: 540,
+   919→    bju: { p: 50, f: 23, c: 33 },
+   920→    image: '/dishes/meatballs-tomato.jpg',
+   921→    ingredients: [
+   922→      { name: 'Фарш смешанный', qty: 400, unit: 'г' },
+   923→      { name: 'Рис', qty: 60, unit: 'г' },
+   924→      { name: 'Лук', qty: 1, unit: 'шт' },
+   925→      { name: 'Томаты в соку', qty: 400, unit: 'г' },
+   926→      { name: 'Сметана', qty: 2, unit: 'ст. л.' },
+   927→      { name: 'Лавровый лист' },
+   928→    ],
+   929→    steps: [
+   930→      'Смешай фарш с полуготовым рисом и луком.',
+   931→      'Сформируй тефтели.',
+   932→      'Слегка обжарь и залей томатным соусом.',
+   933→      'Туши 25 минут под крышкой на медленном огне.',
+   934→    ],
+   935→  },
+   936→  {
+   937→    id: 'beef-tacos',
+   938→    nameEn: 'Beef tacos with fresh salsa',
+   939→    nameRu: 'Тако с говядиной и сальсой',
+   940→    category: 'meat',
+   941→    kcal: 560,
+   942→    bju: { p: 51, f: 24, c: 35 },
+   943→    image: '/dishes/beef-tacos.jpg',
+   944→    ingredients: [
+   945→      { name: 'Кукурузные тортильи', qty: 6, unit: 'шт' },
+   946→      { name: 'Говяжий фарш', qty: 300, unit: 'г' },
+   947→      { name: 'Помидоры', qty: 2, unit: 'шт' },
+   948→      { name: 'Лук красный', qty: 0.5, unit: 'шт' },
+   949→      { name: 'Кинза, лайм' },
+   950→      { name: 'Специи тако' },
+   951→    ],
+   952→    steps: [
+   953→      'Обжарь фарш со специями тако 7–8 минут.',
+   954→      'Сделай сальсу: помидоры, лук, кинза и сок лайма.',
+   955→      'Прогрей тортильи на сухой сковороде.',
+   956→      'Собери тако: фарш, сальса и долька лайма.',
+   957→    ],
+   958→  },
+   959→  {
+   960→    id: 'baked-salmon-quinoa',
+   961→    nameEn: 'Baked salmon with quinoa and lemon',
+   962→    nameRu: 'Запечённый лосось с киноа и лимоном',
+   963→    category: 'fish',
+   964→    kcal: 520,
+   965→    bju: { p: 53, f: 18, c: 37 },
+   966→    image: '/dishes/baked-salmon-quinoa.jpg',
+   967→    ingredients: [
+   968→      { name: 'Филе лосося', qty: 250, unit: 'г' },
+   969→      { name: 'Киноа', qty: 100, unit: 'г' },
+   970→      { name: 'Лимон', qty: 0.5, unit: 'шт' },
+   971→      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
+   972→      { name: 'Чеснок, укроп' },
+   973→      { name: 'Спаржа', qty: 100, unit: 'г' },
+   974→    ],
+   975→    steps: [
+   976→      'Отвари киноа 15 минут.',
+   977→      'Филе сбрызни маслом и лимоном, посыпь чесноком.',
+   978→      'Запекай лосося при 200°C 12–15 минут.',
+   979→      'Подавай с киноа и спаржей.',
+   980→    ],
+   981→  },
+   982→  {
+   983→    id: 'baked-dorado',
+   984→    nameEn: 'Baked Dorado fish with herbs and lemon',
+   985→    nameRu: 'Запечённая дорадо с травами',
+   986→    category: 'fish',
+   987→    kcal: 380,
+   988→    bju: { p: 40, f: 13, c: 26 },
+   989→    image: '/dishes/baked-dorado.jpg',
+   990→    ingredients: [
+   991→      { name: 'Дорадо', qty: 1, unit: 'шт', note: '400 г' },
+   992→      { name: 'Лимон', qty: 1, unit: 'шт' },
+   993→      { name: 'Тимьян и розмарин', qty: 2, unit: 'веточки' },
+   994→      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
+   995→      { name: 'Соль крупная' },
+   996→    ],
+   997→    steps: [
+   998→      'Почисти рыбу и сделай надрезы на коже.',
+   999→      'Нафаршируй лимоном и травами.',
+  1000→      'Сбрызни маслом и запекай при 200°C 20–25 минут.',
+  1001→      'Подавай целиком с запечённым лимоном.',
+  1002→    ],
+  1003→  },
+  1004→  {
+  1005→    id: 'shrimp-pasta',
+  1006→    nameEn: 'Shrimp pasta in garlic butter sauce',
+  1007→    nameRu: 'Паста с креветками в чесночном соусе',
+  1008→    category: 'fish',
+  1009→    kcal: 640,
+  1010→    bju: { p: 64, f: 21, c: 49 },
+  1011→    image: '/dishes/shrimp-pasta.jpg',
+  1012→    ingredients: [
+  1013→      { name: 'Паста', qty: 120, unit: 'г' },
+  1014→      { name: 'Креветки', qty: 200, unit: 'г' },
+  1015→      { name: 'Сливочное масло', qty: 40, unit: 'г' },
+  1016→      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
+  1017→      { name: 'Сливки', qty: 100, unit: 'мл' },
+  1018→      { name: 'Петрушка, лимон' },
+  1019→    ],
+  1020→    steps: [
+  1021→      'Отвари пасту до аль денте.',
+  1022→      'Растопи масло и обжарь чеснок 1 минуту.',
+  1023→      'Добавь креветки, жарь по 2 минуты с каждой стороны.',
+  1024→      'Влей сливки, смешай с пастой и петрушкой.',
+  1025→    ],
+  1026→  },
+  1027→  {
+  1028→    id: 'sushi-set',
+  1029→    nameEn: 'Assorted sushi rolls set',
+  1030→    nameRu: 'Сет суши-роллов',
+  1031→    category: 'fish',
+  1032→    kcal: 450,
+  1033→    bju: { p: 43, f: 14, c: 38 },
+  1034→    image: '/dishes/sushi-set.jpg',
+  1035→    ingredients: [
+  1036→      { name: 'Рис для суши', qty: 300, unit: 'г' },
+  1037→      { name: 'Нори', qty: 4, unit: 'листа' },
+  1038→      { name: 'Лосось', qty: 150, unit: 'г' },
+  1039→      { name: 'Огурец, авокадо' },
+  1040→      { name: 'Сливочный сыр', qty: 60, unit: 'г' },
+  1041→      { name: 'Соевый соус, васаби, имбирь' },
+  1042→    ],
+  1043→    steps: [
+  1044→      'Свари суши-рис и заправь уксусной смесью.',
+  1045→      'Распредели рис по нори и выложи начинку.',
+  1046→      'Скрути роллы с помощью бамбукового коврика.',
+  1047→      'Нарежь на 8 частей мокрым ножом.',
+  1048→    ],
+  1049→  },
+  1050→  {
+  1051→    id: 'poke-bowl',
+  1052→    nameEn: 'Poke bowl with fresh raw salmon',
+  1053→    nameRu: 'Поке-боул с лососем',
+  1054→    category: 'fish',
+  1055→    kcal: 480,
+  1056→    bju: { p: 51, f: 17, c: 31 },
+  1057→    image: '/dishes/poke-bowl.jpg',
+  1058→    ingredients: [
+  1059→      { name: 'Лосось суши-класса', qty: 150, unit: 'г' },
+  1060→      { name: 'Рис', qty: 150, unit: 'г' },
+  1061→      { name: 'Авокадо', qty: 0.5, unit: 'шт' },
+  1062→      { name: 'Эдамаме', qty: 50, unit: 'г' },
+  1063→      { name: 'Соевый соус, кунжутное масло' },
+  1064→      { name: 'Кунжут, нори' },
+  1065→    ],
+  1066→    steps: [
+  1067→      'Отвари рис и остуди.',
+  1068→      'Нарежь лосось кубиками и маринуй в соевом соусе с маслом 10 минут.',
+  1069→      'Выложи рис в боул, сверху — ингредиенты секторами.',
+  1070→      'Посыпь кунжутом и полей заправкой.',
+  1071→    ],
+  1072→  },
+  1073→  {
+  1074→    id: 'fried-calamari',
+  1075→    nameEn: 'Fried calamari rings with sauce',
+  1076→    nameRu: 'Жареные кольца кальмара с соусом',
+  1077→    category: 'fish',
+  1078→    kcal: 390,
+  1079→    bju: { p: 36, f: 12, c: 35 },
+  1080→    image: '/dishes/fried-calamari.jpg',
+  1081→    ingredients: [
+  1082→      { name: 'Кальмары', qty: 400, unit: 'г' },
+  1083→      { name: 'Мука', qty: 4, unit: 'ст. л.' },
+  1084→      { name: 'Крахмал', qty: 2, unit: 'ст. л.' },
+  1085→      { name: 'Масло для фритюра' },
+  1086→      { name: 'Лимон' },
+  1087→      { name: 'Чесночный соус' },
+  1088→    ],
+  1089→    steps: [
+  1090→      'Нарежь кальмаров кольцами и обсуши.',
+  1091→      'Смешай муку с крахмалом и солью.',
+  1092→      'Обваляй кольца и жарь во фритюре 1–2 минуты до золотистости.',
+  1093→      'Подавай с лимоном и соусом.',
+  1094→    ],
+  1095→  },
+  1096→  {
+  1097→    id: 'tuna-steak-sesame',
+  1098→    nameEn: 'Grilled tuna steak with sesame crust',
+  1099→    nameRu: 'Стейк тунца в кунжутной корочке',
+  1100→    category: 'fish',
+  1101→    kcal: 410,
+  1102→    bju: { p: 43, f: 14, c: 28 },
+  1103→    image: '/dishes/tuna-steak-sesame.jpg',
+  1104→    ingredients: [
+  1105→      { name: 'Стейк тунца', qty: 250, unit: 'г' },
+  1106→      { name: 'Кунжут белый и чёрный', qty: 3, unit: 'ст. л.' },
+  1107→      { name: 'Соевый соус', qty: 2, unit: 'ст. л.' },
+  1108→      { name: 'Кунжутное масло', qty: 1, unit: 'ч. л.' },
+  1109→      { name: 'Васаби-майонез' },
+  1110→    ],
+  1111→    steps: [
+  1112→      'Обмакни стейк в соевый соус.',
+  1113→      'Обваляй в смеси кунжута со всех сторон.',
+  1114→      'Жарь на сильном огне по 1–2 минуты с каждой стороны — внутри пусть остаётся розовым.',
+  1115→      'Подавай с васаби-майонезом.',
+  1116→    ],
+  1117→  },
+  1118→  {
+  1119→    id: 'mussels-cream',
+  1120→    nameEn: 'Mussels in creamy white wine sauce',
+  1121→    nameRu: 'Мидии в сливочном соусе с вином',
+  1122→    category: 'fish',
+  1123→    kcal: 380,
+  1124→    bju: { p: 40, f: 13, c: 26 },
+  1125→    image: '/dishes/mussels-cream.jpg',
+  1126→    ingredients: [
+  1127→      { name: 'Мидии', qty: 500, unit: 'г' },
+  1128→      { name: 'Белое сухое вино', qty: 150, unit: 'мл' },
+  1129→      { name: 'Сливки', qty: 150, unit: 'мл' },
+  1130→      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
+  1131→      { name: 'Шалот', qty: 1, unit: 'шт' },
+  1132→      { name: 'Петрушка' },
+  1133→    ],
+  1134→    steps: [
+  1135→      'Обжарь шалот и чеснок в масле.',
+  1136→      'Влей вино и доведи до кипения.',
+  1137→      'Добавь мидии, готовь под крышкой 5 минут до раскрытия створок.',
+  1138→      'Влей сливки и посыпь петрушкой. Нераскрывшиеся мидии выброси.',
+  1139→    ],
+  1140→  },
+  1141→  {
+  1142→    id: 'tom-yum',
+  1143→    nameEn: 'Tom Yum soup with shrimps',
+  1144→    nameRu: 'Суп Том Ям с креветками',
+  1145→    category: 'fish',
+  1146→    kcal: 350,
+  1147→    bju: { p: 33, f: 11, c: 30 },
+  1148→    image: '/dishes/tom-yum.jpg',
+  1149→    ingredients: [
+  1150→      { name: 'Креветки', qty: 200, unit: 'г' },
+  1151→      { name: 'Паста том ям', qty: 2, unit: 'ст. л.' },
+  1152→      { name: 'Кокосовое молоко', qty: 200, unit: 'мл' },
+  1153→      { name: 'Лемонграсс', qty: 1, unit: 'стебель' },
+  1154→      { name: 'Шампиньоны', qty: 100, unit: 'г' },
+  1155→      { name: 'Лайм, рыбный соус' },
+  1156→    ],
+  1157→    steps: [
+  1158→      'Вскипяти 500 мл воды с лемонграссом и пастой том ям.',
+  1159→      'Добавь грибы и вари 3 минуты.',
+  1160→      'Влей кокосовое молоко и добавь креветки.',
+  1161→      'Вари 2–3 минуты, заправь соком лайма и рыбным соусом.',
+  1162→    ],
+  1163→  },
+  1164→  {
+  1165→    id: 'fish-and-chips',
+  1166→    nameEn: 'Fish and chips with tartar sauce',
+  1167→    nameRu: 'Фиш-энд-чипс с тартаром',
+  1168→    category: 'fish',
+  1169→    kcal: 780,
+  1170→    bju: { p: 75, f: 25, c: 64 },
+  1171→    image: '/dishes/fish-and-chips.jpg',
+  1172→    ingredients: [
+  1173→      { name: 'Треска', qty: 300, unit: 'г' },
+  1174→      { name: 'Картофель', qty: 500, unit: 'г' },
+  1175→      { name: 'Мука', qty: 100, unit: 'г' },
+  1176→      { name: 'Пиво светлое', qty: 150, unit: 'мл' },
+  1177→      { name: 'Масло для фритюра' },
+  1178→      { name: 'Тартар: майонез, огурец, каперсы' },
+  1179→    ],
+  1180→    steps: [
+  1181→      'Нарежь картофель и обжарь во фритюре до золотистости.',
+  1182→      'Сделай кляр из муки и ледяного пива.',
+  1183→      'Обмакни филе в кляр и жарь 4–5 минут.',
+  1184→      'Подавай с домашним тартаром и долькой лимона.',
+  1185→    ],
+  1186→  },
+  1187→  {
+  1188→    id: 'crispy-tofu',
+  1189→    nameEn: 'Asian style crispy tofu with rice',
+  1190→    nameRu: 'Тофу в азиатском стиле с рисом',
+  1191→    category: 'veg',
+  1192→    kcal: 440,
+  1193→    bju: { p: 17, f: 18, c: 53 },
+  1194→    image: '/dishes/crispy-tofu.jpg',
+  1195→    ingredients: [
+  1196→      { name: 'Тофу плотный', qty: 300, unit: 'г' },
+  1197→      { name: 'Рис', qty: 150, unit: 'г' },
+  1198→      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
+  1199→      { name: 'Крахмал кукурузный', qty: 3, unit: 'ст. л.' },
+  1200→      { name: 'Кунжутное масло, чеснок' },
+  1201→      { name: 'Зелёный лук, кунжут' },
+  1202→    ],
+  1203→    steps: [
+  1204→      'Нарежь тофу кубиками и обваляй в крахмале.',
+  1205→      'Обжарь до хрустящей корочки со всех сторон.',
+  1206→      'Влей соус из сои, чеснока и кунжутного масла, перемешай 30 секунд.',
+  1207→      'Подавай с рисом, зелёным луком и кунжутом.',
+  1208→    ],
+  1209→  },
+  1210→  {
+  1211→    id: 'pumpkin-soup',
+  1212→    nameEn: 'Creamy pumpkin soup with pumpkin seeds',
+  1213→    nameRu: 'Крем-суп из тыквы с семечками',
+  1214→    category: 'veg',
+  1215→    kcal: 230,
+  1216→    bju: { p: 9, f: 9, c: 28 },
+  1217→    image: '/dishes/pumpkin-soup.jpg',
+  1218→    ingredients: [
+  1219→      { name: 'Тыква', qty: 600, unit: 'г' },
+  1220→      { name: 'Лук', qty: 1, unit: 'шт' },
+  1221→      { name: 'Сливки', qty: 100, unit: 'мл' },
+  1222→      { name: 'Овощной бульон', qty: 400, unit: 'мл' },
+  1223→      { name: 'Тыквенные семечки', qty: 2, unit: 'ст. л.' },
+  1224→      { name: 'Мускатный орех' },
+  1225→    ],
+  1226→    steps: [
+  1227→      'Обжарь лук, добавь кубики тыквы.',
+  1228→      'Влей бульон и вари 20 минут до мягкости.',
+  1229→      'Пробей блендером со сливками до кремовости.',
+  1230→      'Подавай с семечками и каплей сливок.',
+  1231→    ],
+  1232→  },
+  1233→  {
+  1234→    id: 'greek-salad',
+  1235→    nameEn: 'Greek salad with feta cheese and olives',
+  1236→    nameRu: 'Греческий салат с фетой',
+  1237→    category: 'veg',
+  1238→    kcal: 280,
+  1239→    bju: { p: 10, f: 10, c: 38 },
+  1240→    image: '/dishes/greek-salad.jpg',
+  1241→    ingredients: [
+  1242→      { name: 'Помидоры', qty: 3, unit: 'шт' },
+  1243→      { name: 'Огурец', qty: 1, unit: 'шт' },
+  1244→      { name: 'Фета', qty: 100, unit: 'г' },
+  1245→      { name: 'Оливки', note: 'горсть' },
+  1246→      { name: 'Красный лук', qty: 0.25, unit: 'шт' },
+  1247→      { name: 'Оливковое масло, орегано' },
+  1248→    ],
+  1249→    steps: [
+  1250→      'Нарежь помидоры и огурец крупными кусками.',
+  1251→      'Добавь лук полукольцами и оливки.',
+  1252→      'Полей оливковым маслом и посыпь орегано.',
+  1253→      'Сверху положи целый пласт феты.',
+  1254→    ],
+  1255→  },
+  1256→  {
+  1257→    id: 'margherita-pizza',
+  1258→    nameEn: 'Margherita pizza with fresh basil',
+  1259→    nameRu: 'Пицца Маргарита с базиликом',
+  1260→    category: 'veg',
+  1261→    kcal: 580,
+  1262→    bju: { p: 23, f: 24, c: 68 },
+  1263→    image: '/dishes/margherita-pizza.jpg',
+  1264→    ingredients: [
+  1265→      { name: 'Тесто для пиццы', qty: 250, unit: 'г' },
+  1266→      { name: 'Томаты в соку', qty: 150, unit: 'г' },
+  1267→      { name: 'Моцарелла', qty: 150, unit: 'г' },
+  1268→      { name: 'Базилик', note: 'пучок' },
+  1269→      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
+  1270→    ],
+  1271→    steps: [
+  1272→      'Разогрей духовку с противнем до 250°C.',
+  1273→      'Раскатай тесто и смажь томатным соусом.',
+  1274→      'Выложи моцареллу и запекай 8–10 минут.',
+  1275→      'Укрась базиликом и оливковым маслом.',
+  1276→    ],
+  1277→  },
+  1278→  {
+  1279→    id: 'falafel-wrap',
+  1280→    nameEn: 'Falafel wrap with fresh vegetables',
+  1281→    nameRu: 'Ролл с фалафелем и овощами',
+  1282→    category: 'veg',
+  1283→    kcal: 460,
+  1284→    bju: { p: 18, f: 19, c: 54 },
+  1285→    image: '/dishes/falafel-wrap.jpg',
+  1286→    ingredients: [
+  1287→      { name: 'Фалафель', qty: 6, unit: 'шт' },
+  1288→      { name: 'Лаваш или тортилья', qty: 2, unit: 'шт' },
+  1289→      { name: 'Хумус', qty: 3, unit: 'ст. л.' },
+  1290→      { name: 'Помидор, огурец, салат' },
+  1291→      { name: 'Тахини-соус', qty: 2, unit: 'ст. л.' },
+  1292→    ],
+  1293→    steps: [
+  1294→      'Разогрей фалафель в духовке 8 минут.',
+  1295→      'Смажь лаваш хумусом.',
+  1296→      'Выложи фалафель и нарезанные овощи.',
+  1297→      'Полей тахини-соусом и заверни ролл.',
+  1298→    ],
+  1299→  },
+  1300→  {
+  1301→    id: 'mushroom-risotto',
+  1302→    nameEn: 'Mushroom risotto with parmesan',
+  1303→    nameRu: 'Грибное ризотто с пармезаном',
+  1304→    category: 'veg',
+  1305→    kcal: 540,
+  1306→    bju: { p: 21, f: 22, c: 65 },
+  1307→    image: '/dishes/mushroom-risotto.jpg',
+  1308→    ingredients: [
+  1309→      { name: 'Рис арборио', qty: 150, unit: 'г' },
+  1310→      { name: 'Шампиньоны', qty: 250, unit: 'г' },
+  1311→      { name: 'Белое вино', qty: 80, unit: 'мл' },
+  1312→      { name: 'Овощной бульон', qty: 600, unit: 'мл' },
+  1313→      { name: 'Пармезан', qty: 30, unit: 'г' },
+  1314→      { name: 'Сливочное масло, шалот' },
+  1315→    ],
+  1316→    steps: [
+  1317→      'Обжарь грибы до золотистости и отложи.',
+  1318→      'Пассеруй шалот, добавь рис и обжарь 1 минуту.',
+  1319→      'Влей вино, затем добавляй бульон по половнику, помешивая, 18 минут.',
+  1320→      'Вмешай грибы, пармезан и кусочек масла.',
+  1321→    ],
+  1322→  },
+  1323→  {
+  1324→    id: 'roasted-roots',
+  1325→    nameEn: 'Roasted root vegetables with thyme',
+  1326→    nameRu: 'Запечённые корнеплоды с тимьяном',
+  1327→    category: 'veg',
+  1328→    kcal: 260,
+  1329→    bju: { p: 10, f: 11, c: 30 },
+  1330→    image: '/dishes/roasted-roots.jpg',
+  1331→    ingredients: [
+  1332→      { name: 'Морковь', qty: 3, unit: 'шт' },
+  1333→      { name: 'Свёкла', qty: 2, unit: 'шт' },
+  1334→      { name: 'Пастернак', qty: 2, unit: 'шт' },
+  1335→      { name: 'Оливковое масло', qty: 2, unit: 'ст. л.' },
+  1336→      { name: 'Тимьян', qty: 4, unit: 'веточки' },
+  1337→      { name: 'Мёд', qty: 1, unit: 'ч. л.' },
+  1338→    ],
+  1339→    steps: [
+  1340→      'Нарежь корнеплоды крупными брусками.',
+  1341→      'Смешай с маслом, тимьяном и солью.',
+  1342→      'Запекай при 200°C 35–40 минут.',
+  1343→      'Сбрызни мёдом перед подачей.',
+  1344→    ],
+  1345→  },
+  1346→  {
+  1347→    id: 'caprese-salad',
+  1348→    nameEn: 'Caprese salad with tomatoes and mozzarella',
+  1349→    nameRu: 'Салат Капрезе с моцареллой',
+  1350→    category: 'veg',
+  1351→    kcal: 300,
+  1352→    bju: { p: 11, f: 11, c: 39 },
+  1353→    image: '/dishes/caprese-salad.jpg',
+  1354→    ingredients: [
+  1355→      { name: 'Помидоры', qty: 3, unit: 'шт' },
+  1356→      { name: 'Моцарелла', qty: 200, unit: 'г' },
+  1357→      { name: 'Базилик свежий', note: 'пучок' },
+  1358→      { name: 'Оливковое масло', qty: 2, unit: 'ст. л.' },
+  1359→      { name: 'Бальзамический крем' },
+  1360→    ],
+  1361→    steps: [
+  1362→      'Нарежь помидоры и моцареллу кружками по 5 мм.',
+  1363→      'Выложи в шахматном порядке с листьями базилика.',
+  1364→      'Полей оливковым маслом первого отжима.',
+  1365→      'Укрась бальзамическим кремом.',
+  1366→    ],
+  1367→  },
+  1368→  {
+  1369→    id: 'eggplant-parmesan',
+  1370→    nameEn: 'Eggplant parmesan baked with cheese',
+  1371→    nameRu: 'Баклажаны пармиджано',
+  1372→    category: 'veg',
+  1373→    kcal: 420,
+  1374→    bju: { p: 16, f: 17, c: 51 },
+  1375→    image: '/dishes/eggplant-parmesan.jpg',
+  1376→    ingredients: [
+  1377→      { name: 'Баклажаны', qty: 2, unit: 'шт' },
+  1378→      { name: 'Томаты в соку', qty: 400, unit: 'г' },
+  1379→      { name: 'Моцарелла', qty: 150, unit: 'г' },
+  1380→      { name: 'Пармезан', qty: 40, unit: 'г' },
+  1381→      { name: 'Базилик, чеснок' },
+  1382→      { name: 'Мука для панировки' },
+  1383→    ],
+  1384→    steps: [
+  1385→      'Нарежь баклажаны пластами, посоли на 20 минут и обсуши.',
+  1386→      'Обваляй в муке и обжарь до румяности.',
+  1387→      'Выложи слоями с томатным соусом и сырами.',
+  1388→      'Запекай при 190°C 25 минут до корочки.',
+  1389→    ],
+  1390→  },
+  1391→  {
+  1392→    id: 'buddha-bowl',
+  1393→    nameEn: 'Buddha bowl with chickpeas and sweet potato',
+  1394→    nameRu: 'Боул с нутом и бататом',
+  1395→    category: 'veg',
+  1396→    kcal: 470,
+  1397→    bju: { p: 18, f: 18, c: 59 },
+  1398→    image: '/dishes/buddha-bowl.jpg',
+  1399→    ingredients: [
+  1400→      { name: 'Нут отварной', qty: 200, unit: 'г' },
+  1401→      { name: 'Батат', qty: 200, unit: 'г' },
+  1402→      { name: 'Киноа', qty: 80, unit: 'г' },
+  1403→      { name: 'Авокадо', qty: 0.5, unit: 'шт' },
+  1404→      { name: 'Шпинат', note: 'горсть' },
+  1405→      { name: 'Тахини-заправка, паприка' },
+  1406→    ],
+  1407→    steps: [
+  1408→      'Запеки кубики батата со специями 25 минут.',
+  1409→      'Отвари киноа.',
+  1410→      'Обжарь нут с паприкой 5 минут.',
+  1411→      'Собери боул секторами и полей тахини-заправкой.',
+  1412→    ],
+  1413→  },
+  1414→  // ==================== v3: +50 оригинальных домашних рецептов ====================
+  1415→  ...DISHES_MORE,
+  1416→  // ==================== v4: +300 блюд 9 кухонь мира ====================
+  1417→  ...DISHES_WORLD,
+  1418→];
+  1419→
+  1420→// ==================== Кухни: тип и подписи фильтра ====================
+  1421→
+  1422→export type CuisineId =
+  1423→  | 'russian'
+  1424→  | 'mediterranean'
+  1425→  | 'italian'
+  1426→  | 'thai'
+  1427→  | 'chinese'
+  1428→  | 'japanese'
+  1429→  | 'american'
+  1430→  | 'mexican'
+  1431→  | 'indian'
+  1432→  | 'korean';
+  1433→
+  1434→export const CUISINE_META: Record<CuisineId, { labelRu: string; emoji: string }> = {
+  1435→  russian: { labelRu: 'Русская', emoji: '🫕' },
+  1436→  mediterranean: { labelRu: 'Средиземноморская', emoji: '🫒' },
+  1437→  italian: { labelRu: 'Итальянская', emoji: '🍝' },
+  1438→  thai: { labelRu: 'Тайская', emoji: '🍜' },
+  1439→  chinese: { labelRu: 'Китайская', emoji: '🥡' },
+  1440→  japanese: { labelRu: 'Японская', emoji: '🍱' },
+  1441→  american: { labelRu: 'Американская', emoji: '🍔' },
+  1442→  mexican: { labelRu: 'Мексиканская', emoji: '🌮' },
+  1443→  indian: { labelRu: 'Индийская', emoji: '🍛' },
+  1444→  korean: { labelRu: 'Корейская', emoji: '🌶️' },
+  1445→};
+  1446→
+  1447→/** Кухни существующих 100 блюд (по умолчанию — русская) */
+  1448→const CUISINE_OVERRIDES: Partial<Record<CuisineId, string[]>> = {
+  1449→  mediterranean: ['shakshuka', 'greek-salad', 'falafel-wrap', 'baked-dorado', 'fried-calamari', 'mussels-cream', 'tuna-steak-sesame', 'pumpkin-soup', 'ratatouille', 'garlic-shrimp', 'croissant-salmon', 'lyulya-kebab', 'greek-yogurt-granola', 'baked-salmon-quinoa'],
+  1450→  italian: ['pasta-carbonara', 'spaghetti-bolognese', 'margherita-pizza', 'caprese-salad', 'mushroom-risotto', 'eggplant-parmesan', 'pepperoni-pizza', 'bruschetta', 'chicken-mushroom-pasta', 'shrimp-pasta'],
+  1451→  thai: ['tom-yum'],
+  1452→  japanese: ['sushi-set', 'poke-bowl', 'soba-beef', 'chicken-teriyaki'],
+  1453→  chinese: ['sweet-sour-chicken', 'chicken-stir-fry'],
+  1454→  american: ['beef-burger', 'bbq-pork-ribs', 'fish-and-chips', 'ny-cheesecake', 'brownies', 'bbq-chicken-wings', 'tuna-sandwich', 'blueberry-muffins', 'banana-bread', 'caesar-salad', 'avocado-toast', 'smoothie-bowl'],
+  1455→  mexican: ['beef-tacos', 'chicken-fajitas'],
+  1456→  indian: ['chicken-tikka-masala'],
+  1457→  korean: ['korean-carrot'],
+  1458→};
+  1459→
+  1460→const CUISINE_BY_ID: Map<string, CuisineId> = new Map(
+  1461→  Object.entries(CUISINE_OVERRIDES).flatMap(([c, ids]) =>
+  1462→    (ids ?? []).map((id) => [id, c as CuisineId]),
+  1463→  ),
+  1464→);
+  1465→
+  1466→// ============ Free (ЛАЙТ) / PRO: домашняя классика бесплатно, ресторанная коллекция + кухни мира — PRO ============
+  1467→
+  1468→/**
+  1469→ * Авторская коллекция PRO: блюда видны в каталоге (фото, название, ккал),
+  1470→ * но ингредиенты и шаги открываются по подписке PRO.
+  1471→ *
+  1472→ * Разделение ЛАЙТ/PRO по категориям и количеству (решение пользователя 2026-11-05):
+  1473→ *   ЛАЙТ (бесплатно) — повседневная домашняя кухня, ~60% каталога;
+  1474→ *   PRO — ресторанные хиты базовой коллекции по квотам ниже + КУХНИ МИРА ЦЕЛИКОМ
+  1475→ *   (WORLD_PRO_IDS), ~40% каталога. Квота на базовую коллекцию:
+  1476→ *     Завтраки 4 · Салаты/закуски 3 · Овощи 8 · Курица 6 · Мясо/гриль 7 ·
+  1477→ *     Рыба/морепродукты 14 · Выпечка/десерты 3  =  45 базовых + 54 мира.
+  1478→ * Правило отбора: PRO — «как в ресторане» (стейки, морепродукты, десерты кафе),
+  1479→ * ЛАЙТ — домашняя классика (пельмени, драники, супы, паста, котлеты).
+  1480→ */
+  1481→export const PRO_DISH_IDS: ReadonlySet<string> = new Set([
+  1482→  // Завтраки и перекусы (4): ресторанные завтраки и смузи
+  1483→  'avocado-toast',
+  1484→  'smoothie-bowl',
+  1485→  'croissant-salmon',
+  1486→  'spinach-cheese-pancake',
+  1487→  // Салаты и закуски (3): ресторанные закуски
+  1488→  'bruschetta',
+  1489→  'cobb-salad',
+  1490→  'salade-nicoise',
+  1491→  // Овощи и гарниры (8): ресторанные вегетарианские позиции
+  1492→  'julienne',
+  1493→  'ratatouille',
+  1494→  'mushroom-risotto',
+  1495→  'eggplant-parmesan',
+  1496→  'crispy-tofu',
+  1497→  'falafel-wrap',
+  1498→  'buddha-bowl',
+  1499→  'caprese-salad',
+  1500→  // Курица (6): кухни ресторанов и стритфуд
+  1501→  'chicken-tikka-masala',
+  1502→  'chicken-teriyaki',
+  1503→  'chicken-stir-fry',
+  1504→  'sweet-sour-chicken',
+  1505→  'chicken-fajitas',
+  1506→  'bbq-chicken-wings',
+  1507→  // Мясо и гриль (7): стейки и гриль — витрина PRO
+  1508→  'beef-steak',
+  1509→  'beef-burger',
+  1510→  'bbq-pork-ribs',
+  1511→  'pork-french',
+  1512→  'lyulya-kebab',
+  1513→  'beef-tacos',
+  1514→  'soba-beef',
+  1515→  // Рыба и морепродукты (14): морепродукты — главный премиум-раздел
+  1516→  'tom-yum',
+  1517→  'poke-bowl',
+  1518→  'sushi-set',
+  1519→  'mussels-cream',
+  1520→  'tuna-steak-sesame',
+  1521→  'fried-calamari',
+  1522→  'baked-dorado',
+  1523→  'baked-salmon-quinoa',
+  1524→  'shrimp-pasta',
+  1525→  'garlic-shrimp',
+  1526→  'fish-and-chips',
+  1527→  'cajun-shrimp-pasta',
+  1528→  'shrimp-saganaki',
+  1529→  'salt-pepper-shrimp',
+  1530→  // Выпечка и десерты (3): кондитерская и пицца
+  1531→  'pepperoni-pizza',
+  1532→  'adjarian-khachapuri',
+  1533→  'ny-cheesecake',
+  1534→  // Кухни мира: авторская коллекция целиком
+  1535→  ...WORLD_PRO_IDS,
+  1536→]);
+  1537→
+  1538→// Фото-манифест: карточки без фото скрыты (решение пользователя 2026-10-31),
+  1539→// появляются автоматически по мере добавления фото (манифест пересобирается prebuild'ом).
+  1540→import { PHOTO_IDS } from './photo-manifest';
+  1541→
+  1542→/** Блюда, фото которых ещё нет — ждут генерации, в каталоге не показываются */
+  1543→export const PENDING_PHOTO_IDS: ReadonlySet<string> = new Set(
+  1544→  ALL_DISHES.map((d) => d.id).filter((id) => !PHOTO_IDS.has(id)),
+  1545→);
+  1546→
+  1547→export const PRO_DISHES_COUNT = [...PRO_DISH_IDS].filter((id) => PHOTO_IDS.has(id)).length;
+  1548→export const FREE_DISHES_COUNT =
+  1549→  ALL_DISHES.filter((d) => !PRO_DISH_IDS.has(d.id) && PHOTO_IDS.has(d.id)).length;
+  1550→
+  1551→/** Итоговый каталог: каждому блюду присвоены тир free/pro, кухня и мета времени/сложности.
+  1552→ *  Без фото — скрыто (PHOTO_IDS собирает скрипт make-photo-manifest.mjs). */
+  1553→export const DISHES: Dish[] = ALL_DISHES.filter((d) => PHOTO_IDS.has(d.id)).map((d) => ({
+  1554→  ...d,
+  1555→  cuisine: (d.cuisine ?? CUISINE_BY_ID.get(d.id) ?? 'russian') as Dish['cuisine'],
+  1556→  tier: PRO_DISH_IDS.has(d.id) ? ('pro' as const) : undefined,
+  1557→  timeMin: DISH_META[d.id]?.timeMin,
+  1558→  difficulty: DISH_META[d.id]?.difficulty,
+  1559→}));
+  1560→
