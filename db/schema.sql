@@ -38,3 +38,24 @@ CREATE TABLE IF NOT EXISTS admin_log (
   detail     jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Этап 1.2 «Защита» (идемпотентно; те же таблицы сам поднимает ensureSchema):
+-- anon_usage — гостевая демо-квота (3 скана в неделю) по HMAC-хешу IP;
+-- сырые IP не хранятся. Окно той же недели, что у тарифов (Пн 00:00 МСК).
+CREATE TABLE IF NOT EXISTS anon_usage (
+  ip_hash    text NOT NULL,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (ip_hash, week_start)
+);
+
+-- signup_log — антифарм пробных ПРО: не больше 3 регистраций в сутки
+-- с одного адреса (иначе «новый email = ещё неделя PRO» без границ).
+CREATE TABLE IF NOT EXISTS signup_log (
+  id         bigserial PRIMARY KEY,
+  ip_hash    text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);

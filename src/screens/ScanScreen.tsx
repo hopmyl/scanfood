@@ -9,8 +9,6 @@ import {
   CookingPot,
   Crown,
   ImagePlus,
-  Zap,
-  Lock,
   Package,
   Pencil,
   Plus,
@@ -25,11 +23,12 @@ import {
 import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
 import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
 import DishCard from '../components/DishCard';
-import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
+import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 import { scanProducts } from '../lib/scan-client';
 
-type Phase = 'idle' | 'scanning' | 'result' | 'paywall';
+type Phase = 'idle' | 'scanning' | 'result';
 type ScanMode = 'products' | 'barcode' | 'receipt';
 type CamState = 'starting' | 'on' | 'denied';
 /** Ступень зума как в системной камере: 1x / 2x / 3x */
@@ -290,11 +289,17 @@ async function fileToDataUrl(file: File): Promise<string> {
 
 export default function ScanScreen() {
   const isPro = useAppStore((s) => s.userProfile.isPro);
-  const scansLeft = useAppStore((s) => s.userProfile.scansLeft);
-  const performScan = useAppStore((s) => s.performScan);
+  const countScan = useAppStore((s) => s.countScan);
   const addToPantry = useAppStore((s) => s.addToPantry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
   const pantry = useAppStore((s) => s.pantry);
+
+  // Этап 1.2: квоту ведёт сервер — статус, тариф и остаток гостя отсюда
+  const authStatus = useAuthStore((s) => s.status);
+  const authQuota = useAuthStore((s) => s.quota);
+  const anonQuota = useAuthStore((s) => s.anonQuota);
+  const setAnonQuota = useAuthStore((s) => s.setAnonQuota);
+  const refreshAuth = useAuthStore((s) => s.refresh);
 
   const [mode, setMode] = useState<ScanMode>('products');
   /** Сессия barcode-сканера: инкремент = перезапуск чтения кода
@@ -322,6 +327,8 @@ export default function ScanScreen() {
     limit: number;
     resetsAt: string;
     trialActive: boolean;
+    /** true — квоту исчерпал гость (нет аккаунта) — зовём регистрироваться */
+    anon: boolean;
   } | null>(null);
   /** Реальный аспект потока камеры — видоискатель подстраивается, ничего не обрезая */
   const [streamAR, setStreamAR] = useState<number | null>(null);
@@ -652,12 +659,6 @@ export default function ScanScreen() {
 
   // ================= Распознавание фото =================
   const runRecognition = async (dataUrl: string) => {
-    const result = performScan();
-    if (result === 'limit') {
-      setPhase('paywall');
-      return;
-    }
-
     setPhase('scanning');
     setScanFailed(null);
     setScanDetail(null);
@@ -671,21 +672,20 @@ export default function ScanScreen() {
       // GitHub Pages отвечает 405 на любой POST — раньше это выглядело как «scan api 405».
       const outcome = await scanProducts(dataUrl);
       if (!outcome.ok) {
-        // распознавание не дало результата — возвращаем списанный Лайт-скан
-        useAppStore.getState().refundScan();
         setPhase('idle');
         if (outcome.reason === 'unavailable') {
           setScanFailed('noprovider');
         } else if (outcome.reason === 'quota') {
-          // Серверная квота тарифа исчерпана: объясняем и ведём в PRO
+          // Серверная квота исчерпана: тарифная или гостевая — объясняем и ведём
+          // в аккаунт (гость) или в PRO (владелец Лайта)
           setQuotaFail({
             planLabel: outcome.planLabel,
             limit: outcome.limit,
             resetsAt: outcome.resetsAt,
             trialActive: outcome.trialActive,
+            anon: outcome.anon,
           });
           setScanFailed('quota');
-          setPhase('idle');
           return;
         } else {
           setScanFailed('generic');
@@ -693,6 +693,10 @@ export default function ScanScreen() {
         }
         return;
       }
+      // Статистика сканов и остаток гостевой демо-квоты с сервера
+      if (outcome.anon) setAnonQuota(outcome.anon);
+      countScan();
+      if (authStatus === 'authed') void refreshAuth();
       const byName = new Map<string, Confidence>();
       for (const p of outcome.products) {
         const name = mapToCanonical(p.name).trim();
@@ -939,11 +943,6 @@ export default function ScanScreen() {
     setAddedNames((prev) => [...prev, ingredient]);
   };
 
-  const activateTestPro = () => {
-    useAppStore.getState().togglePro();
-    setPhase('idle');
-  };
-
   const resetResult = () => {
     setPhase('idle');
     setScanFailed(null);
@@ -955,9 +954,15 @@ export default function ScanScreen() {
   const product = productState.kind === 'found' ? productState.product : null;
 
   const headerHint = useMemo(() => {
-    if (isPro) return `PRO: ${PRO_SCANS_LIMIT} сканов в неделю`;
-    return `Лайт: осталось ${scansLeft} из ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скана', 'сканов', 'сканов')} в неделю`;
-  }, [isPro, scansLeft]);
+    // Квоту ведёт сервер: тариф — из профиля аккаунта, гость — из ответа сканера
+    if (authStatus === 'authed' && authQuota) {
+      const label = authQuota.trial?.active ? 'Пробный PRO' : authQuota.planLabel;
+      return `${label}: осталось ${authQuota.left} из ${authQuota.limit} сканов в неделю`;
+    }
+    if (authStatus === 'authed') return 'Аккаунт: остаток сканов обновляется…';
+    const left = anonQuota ? anonQuota.left : 3;
+    return `Гость: осталось ${left} из 3 бесплатных сканов в неделю`;
+  }, [authStatus, authQuota, anonQuota]);
 
   /** Результат распознавания — общий для «Продуктов» и демо-чека */
   const scanResultBlock = (
@@ -994,7 +999,11 @@ export default function ScanScreen() {
           )}
         >
           <Crown size={13} className={cn(isPro && 'fill-current')} />
-          {isPro ? 'PRO' : 'Лайт'}
+          {authStatus === 'authed'
+            ? authQuota?.trial?.active
+              ? 'PRO · пробный'
+              : authQuota?.planLabel ?? 'Лайт'
+            : 'Гость'}
         </span>
       </header>
 
@@ -1044,44 +1053,7 @@ export default function ScanScreen() {
         </button>
       </div>
 
-      {phase === 'paywall' && mode === 'products' ? (
-        /* ---------- Paywall: сканы Лайта закончились ---------- */
-        <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
-          <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
-            <Lock size={26} />
-          </span>
-          <h2 className="text-lg font-bold text-ink">Сканы закончились</h2>
-          <p className="mt-1 mb-4 text-sm text-ink-2">
-            Ты использовал весь недельный лимит Лайта — {FREE_SCANS_LIMIT}{' '}
-            {pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} в неделю. PRO даёт {PRO_SCANS_LIMIT} сканов в неделю —
-            первые 7 дней бесплатны после регистрации.
-          </p>
-          <ul className="mb-5 space-y-2 text-left">
-            <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
-              <Zap size={16} className="shrink-0 text-accent" />
-              {PRO_SCANS_LIMIT} сканов в неделю: продукты и чек одним фото
-            </li>
-            <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
-              <Sparkles size={16} className="shrink-0 text-accent" />
-              КБЖУ без размытия и порции до 12 человек
-            </li>
-          </ul>
-          <button
-            type="button"
-            onClick={activateTestPro}
-            className="w-full rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
-          >
-            Включить PRO (тестовый режим)
-          </button>
-          <Link
-            to="/pro"
-            className="mt-2 flex w-full items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
-          >
-            Сравнить тарифы PRO
-          </Link>
-          <p className="mt-2 text-[11px] text-ink-3">Или переключи тумблер «Режим PRO» в профиле</p>
-        </div>
-      ) : mode === 'products' ? (
+      {mode === 'products' ? (
         <>
           {/* ================= РЕЖИМ: ПРОДУКТЫ ================= */}
           {phase === 'result' ? (
@@ -1335,6 +1307,23 @@ export default function ScanScreen() {
               />
 
               {scanFailed === 'quota' && quotaFail ? (
+                quotaFail.anon ? (
+                  <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
+                    <p className="text-xs font-semibold text-accent-ink">
+                      Бесплатные сканы гостя закончились ({quotaFail.limit} в неделю)
+                    </p>
+                    <p className="mt-1 text-[11px] text-accent-ink/80">
+                      Создай аккаунт — первая неделя PRO бесплатно: 5 сканов в неделю,
+                      скан чека одним фото и автоплан недели.
+                    </p>
+                    <Link
+                      to="/profile"
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+                    >
+                      Создать аккаунт
+                    </Link>
+                  </div>
+                ) : (
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-semibold text-accent-ink">
                     Недельный лимит сканов по тарифу «{quotaFail.planLabel}»{quotaFail.trialActive ? ' (пробный)' : ''} исчерпан
@@ -1354,6 +1343,7 @@ export default function ScanScreen() {
                     Аккаунт и тарифы
                   </Link>
                 </div>
+                )
               ) : scanFailed && (
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-medium text-accent-ink">
@@ -1622,19 +1612,18 @@ export default function ScanScreen() {
                   Сразу после чека — подборка «что приготовить из купленного»
                 </li>
               </ul>
-              <button
-                type="button"
-                onClick={activateTestPro}
+              <Link
+                to={authStatus === 'authed' ? '/pro' : '/profile'}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-pro py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
               >
                 <Crown size={16} className="fill-current" />
-                Включить PRO (тестовый режим)
-              </button>
+                {authStatus === 'authed' ? 'Сравнить тарифы PRO' : 'Создать аккаунт — неделя PRO бесплатно'}
+              </Link>
               <Link
                 to="/pro"
                 className="mt-2 flex w-full items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
               >
-                Сравнить тарифы PRO
+                Подробнее про PRO
               </Link>
             </div>
           ) : (

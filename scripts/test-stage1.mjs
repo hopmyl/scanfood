@@ -29,6 +29,14 @@ import {
   verifyPassword,
   verifyToken,
   bearerFromHeader,
+  ANON_SCANS_PER_WEEK,
+  SIGNUPS_PER_IP_PER_DAY,
+  SCAN_BURST,
+  AUTH_BURST,
+  ADMIN_BURST,
+  clientIp,
+  hashIp,
+  rateLimited,
 } from '../server/auth-core.ts';
 
 let passed = 0;
@@ -242,4 +250,60 @@ ok('SCHEMA_SQL содержит все три таблицы и колонку �
   assert.ok(SCHEMA_SQL.includes('ADD COLUMN IF NOT EXISTS trial_ends_at'), 'идемпотентная миграция');
 });
 
+/* ---------- Этап 1.2: защита (гость, всплески, фарм пробных) ---------- */
+
+ok('константы защиты: гость 3 скана/нед, 3 регистрации/IP/сутки, окна всплесков', () => {
+  assert.equal(ANON_SCANS_PER_WEEK, 3);
+  assert.equal(SIGNUPS_PER_IP_PER_DAY, 3);
+  assert.equal(SCAN_BURST.max, 8);
+  assert.equal(SCAN_BURST.windowMs, 5 * 60_000);
+  assert.equal(AUTH_BURST.max, 10);
+  assert.equal(ADMIN_BURST.max, 5);
+});
+
+ok('clientIp: первый hop x-forwarded-for, x-real-ip как запасной', () => {
+  assert.equal(clientIp({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1' }), '203.0.113.7');
+  assert.equal(clientIp({ 'x-forwarded-for': ['198.51.100.2', '10.0.0.2'] }), '198.51.100.2');
+  assert.equal(clientIp({ 'x-real-ip': '192.0.2.9' }), '192.0.2.9');
+  assert.equal(clientIp({}), 'unknown');
+});
+
+ok('hashIp: стабилен, зависит от секрета, сырой IP не восстанавливается', () => {
+  const a = hashIp('203.0.113.7', 'secret-secret-secret-secret');
+  const b = hashIp('203.0.113.7', 'secret-secret-secret-secret');
+  const c = hashIp('203.0.113.8', 'secret-secret-secret-secret');
+  const d = hashIp('203.0.113.7', 'другой-секрет-длинный-достаточно');
+  assert.equal(a, b, 'одинаковый вход → одинаковый хеш');
+  assert.notEqual(a, c, 'другой IP → другой хеш');
+  assert.notEqual(a, d, 'другой секрет → другой хеш');
+  assert.equal(a.length, 32, 'hex 32 символа');
+  assert.ok(!a.includes('203'), 'в хеше нет куска IP');
+});
+
+ok('rateLimited: пропускает до max, блокирует дальше, окно скользящее', () => {
+  const key = 'test:alpha';
+  const t0 = 1_000_000;
+  for (let i = 0; i < 3; i++) {
+    assert.equal(rateLimited(key, 3, 60_000, t0 + i), false, `попытка ${i + 1} проходит`);
+  }
+  assert.equal(rateLimited(key, 3, 60_000, t0 + 5_000), true, '4-я попытка блокируется');
+  assert.equal(rateLimited(key, 3, 60_000, t0 + 10_000), true, '5-я тоже');
+  // окно скользящее: первая попытка старше 60 с — место освобождается
+  assert.equal(rateLimited(key, 3, 60_000, t0 + 60_001), false, 'через окно снова проходит');
+});
+
+ok('rateLimited: ключи изолированы', () => {
+  assert.equal(rateLimited('test:beta', 1, 60_000, 5_000_000), false);
+  assert.equal(rateLimited('test:gamma', 1, 60_000, 5_000_000), false, 'другой ключ не задет');
+  assert.equal(rateLimited('test:beta', 1, 60_000, 5_000_001), true);
+});
+
+ok('SCHEMA_SQL содержит anon_usage и signup_log (этап 1.2)', () => {
+  assert.ok(SCHEMA_SQL.includes('CREATE TABLE IF NOT EXISTS anon_usage'));
+  assert.ok(SCHEMA_SQL.includes('CREATE TABLE IF NOT EXISTS signup_log'));
+  assert.ok(SCHEMA_SQL.includes('PRIMARY KEY (ip_hash, week_start)'));
+  assert.ok(SCHEMA_SQL.includes('signup_log_ip_time_idx'));
+});
+
 console.log(`\nПрошло тестов: ${passed}`);
+

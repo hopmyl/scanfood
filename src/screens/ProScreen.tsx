@@ -3,10 +3,11 @@
  *   Лайт 0 ₽ — 1 скан/нед · PRO 199 ₽/мес или 1 490 ₽/год — 5 скан/нед ·
  *   PRO Семья 890 ₽/мес или 8 900 ₽/год — 25 скан/нед, до 5 устройств.
  *
- * Приложение пока в тестовом режиме без биллинга: кнопка тарифа включает
- * PRO-режим локально (togglePro) — как только появится ЮKassa/СБП,
- * сюда же подключается checkout без изменения структуры экрана.
- * Фокус по стратегии — годовой тариф: главный акцент на экране оплаты.
+ * Этап 1.2 (защита): PRO включает ТОЛЬКО сервер — пробный при регистрации,
+ * платный тариф или оверрайд админа. Локального переключателя больше нет:
+ * кнопки тарифов честны — гостю ведут на регистрацию, авторизованному
+ * сообщают, что оплата (ЮKassa/СБП) появится позже. Checkout подключается
+ * сюда же без изменения структуры экрана.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -29,6 +30,7 @@ import {
 } from '../data/collections';
 import { FREE_DISHES_COUNT, PRO_DISHES_COUNT } from '../data/dishes';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 
 const PER_MONTH_PRICE = 199;
@@ -114,19 +116,31 @@ const FEATURES = [
 
 export default function ProScreen() {
   const isPro = useAppStore((s) => s.userProfile.isPro);
-  const togglePro = useAppStore((s) => s.togglePro);
   const cookedFromPantry = useAppStore((s) => s.cookedFromPantry);
   const scannedTotal = useAppStore((s) => s.userProfile.scannedTotal);
+  // Этап 1.2: источник правды — сервер (пробный/платный тариф), не localStorage
+  const authStatus = useAuthStore((s) => s.status);
+  const authQuota = useAuthStore((s) => s.quota);
 
   /** Выбранный тариф — только для подсветки кнопки (биллинга ещё нет) */
   const [chosen, setChosen] = useState<string | null>(null);
 
   const savedRub = cookedFromPantry * 180;
 
+  /** Биллинга ещё нет: выбор запоминаем и честно сообщаем статус */
   const activate = (tierId: string) => {
     setChosen(tierId);
-    if (!isPro) togglePro();
   };
+
+  /** Подпись бейджа в шапке: пробный PRO с остатком дней */
+  const badgeText =
+    authStatus === 'authed' && authQuota?.trial?.active
+      ? `PRO · пробный (${authQuota.trial.daysLeft} дн.)`
+      : isPro
+        ? 'PRO активен'
+        : authStatus === 'authed'
+          ? 'Лайт'
+          : 'Гость';
 
   return (
     <div>
@@ -146,7 +160,7 @@ export default function ProScreen() {
           )}
         >
           <Crown size={13} className={cn(isPro && 'fill-current')} />
-          {isPro ? 'PRO активен' : 'Лайт'}
+          {badgeText}
         </span>
       </div>
 
@@ -163,6 +177,26 @@ export default function ProScreen() {
           сканов в неделю, скан чека одним фото и автоматику против выброшенной еды.
         </p>
       </header>
+
+      {/* Этап 1.2: гостю — честный CTA на регистрацию (тумблера PRO больше нет) */}
+      {authStatus !== 'authed' && (
+        <section className="mb-6 rounded-3xl border border-pro/30 bg-card p-4 text-center shadow-sm">
+          <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-ink">
+            <Crown size={15} className="fill-current text-pro" />
+            Ты гость — первая неделя PRO бесплатно
+          </p>
+          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-2">
+            Аккаунт e-mail + пароль: 7 дней лимитов PRO (5 сканов в неделю,
+            скан чека, автоплан), потом — Лайт 1 скан/нед.
+          </p>
+          <Link
+            to="/profile"
+            className="mt-3 inline-flex items-center justify-center rounded-2xl bg-pro px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            Создать аккаунт
+          </Link>
+        </section>
+      )}
 
       {/* Калькулятор экономии — продаём цифрой, не словами */}
       <section className="mb-6 rounded-3xl border border-line bg-card p-4 shadow-sm" aria-label="Калькулятор экономии">
@@ -224,35 +258,60 @@ export default function ProScreen() {
                   <p className="mt-1 text-[11px] font-medium text-good">{t.perLine}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => activate(t.id)}
-                disabled={isPro}
-                className={cn(
-                  'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors disabled:opacity-60',
-                  t.hit
-                    ? 'bg-pro text-white hover:opacity-90'
-                    : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
-                )}
-              >
-                {isPro ? (
-                  <>
-                    <Check size={15} strokeWidth={3} />
-                    PRO уже активен
-                  </>
-                ) : (
-                  <>
-                    <Crown size={15} className="fill-current" />
-                    Выбрать {t.id === 'family' ? '«Семью»' : t.titleRu.replace('PRO ', '')}
-                  </>
-                )}
-              </button>
+              {isPro ? (
+                <button
+                  type="button"
+                  disabled
+                  className={cn(
+                    'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors disabled:opacity-60',
+                    t.hit
+                      ? 'bg-pro text-white hover:opacity-90'
+                      : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
+                  )}
+                >
+                  <Check size={15} strokeWidth={3} />
+                  PRO уже активен
+                </button>
+              ) : authStatus !== 'authed' ? (
+                <Link
+                  to="/profile"
+                  className={cn(
+                    'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors',
+                    t.hit
+                      ? 'bg-pro text-white hover:opacity-90'
+                      : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
+                  )}
+                >
+                  <Crown size={15} className="fill-current" />
+                  Создать аккаунт — неделя PRO бесплатно
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => activate(t.id)}
+                  className={cn(
+                    'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors',
+                    t.hit
+                      ? 'bg-pro text-white hover:opacity-90'
+                      : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
+                  )}
+                >
+                  <Crown size={15} className="fill-current" />
+                  Выбрать {t.id === 'family' ? '«Семью»' : t.titleRu.replace('PRO ', '')}
+                </button>
+              )}
             </div>
           ))}
         </div>
+        {chosen && !isPro && authStatus === 'authed' && (
+          <p className="mt-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-center text-[11px] font-medium text-accent-ink">
+            Выбор сохранён: «{TIERS.find((t) => t.id === chosen)?.titleRu ?? 'PRO'}». Оплата появится
+            позже — до этого тариф можно включить вручную у владельца.
+          </p>
+        )}
         <p className="mt-2.5 text-center text-[11px] leading-relaxed text-ink-3">
-          Тестовый режим: подписка включается без оплаты. Оплата картой и СБП (ЮKassa) появится
-          при публичном релизе — выбор тарифа сохранится.
+          Оплата картой и СБП (ЮKassa) появится при публичном релизе. Сейчас PRO включается
+          пробным периодом (неделя после регистрации) или вручную админом.
         </p>
       </section>
 

@@ -42,11 +42,20 @@ interface ScanErrBody {
   limit?: unknown;
   resetsAt?: unknown;
   trial?: { active?: unknown } | null;
+  anonLeft?: unknown;
+  anonLimit?: unknown;
+}
+
+/** Остаток гостевой демо-квоты из ответа сервера (этап 1.2) */
+export interface AnonQuotaInfo {
+  left: number;
+  limit: number;
+  resetsAt: string;
 }
 
 /** Итог цепочки: ok — список продуктов; иначе причина («демо», «ошибка» или квота) */
 export type ScanOutcome =
-  | { ok: true; products: DetectedProduct[]; via: string }
+  | { ok: true; products: DetectedProduct[]; via: string; anon: AnonQuotaInfo | null }
   | { ok: false; reason: 'unavailable' | 'failed'; detail: string | null }
   | {
       ok: false;
@@ -56,6 +65,8 @@ export type ScanOutcome =
       resetsAt: string;
       /** Лимит исчерпан в пробный ПРО (не платном тарифе) — для текста в UI */
       trialActive: boolean;
+      /** true — квоту исчерпал ГОСТЬ (нет аккаунта) — UI зовёт регистрироваться */
+      anon: boolean;
       detail: string | null;
     };
 
@@ -204,7 +215,9 @@ async function tryScanEndpoint(
       } catch {
         /* тело не JSON (например, html-заглушка хостинга) — остаётся статус */
       }
-      // Квота тарифа исчерпана — квитанция для UI (цепочку прервёт scanProducts)
+      // Квота исчерпана — квитанция для UI (цепочку прервёт scanProducts).
+      // Этап 1.2: anon_quota — гостевая демо-квота; оба варианта — ЖЁСТКИЙ стоп:
+      // браузерный ключ OpenRouter не должен обходить серверную квоту.
       if (r.status === 429 && code === 'quota') {
         return {
           ok: false,
@@ -213,7 +226,42 @@ async function tryScanEndpoint(
           limit: typeof parsed?.limit === 'number' ? parsed.limit : 1,
           resetsAt: typeof parsed?.resetsAt === 'string' ? parsed.resetsAt : '',
           trialActive: parsed?.trial?.active === true,
+          anon: false,
           detail: null,
+        };
+      }
+      if (r.status === 429 && code === 'anon_quota') {
+        return {
+          ok: false,
+          reason: 'quota',
+          planLabel: 'Гость',
+          limit: typeof parsed?.anonLimit === 'number' ? parsed.anonLimit : 3,
+          resetsAt: typeof parsed?.resetsAt === 'string' ? parsed.resetsAt : '',
+          trialActive: false,
+          anon: true,
+          detail: null,
+        };
+      }
+      // Всплеск запросов с одного адреса (защита сервера) — понятный текст
+      if (r.status === 429 && code === 'rate_limited') {
+        return {
+          ok: false,
+          reason: 'failed',
+          detail:
+            typeof parsed?.detail === 'string'
+              ? parsed.detail.slice(0, 160)
+              : 'слишком много запросов подряд — подождите пару минут',
+        };
+      }
+      // Гостю нельзя без БД (fail-closed) — не падаем в браузерный провайдер
+      if (r.status === 503 && code === 'db_unavailable') {
+        return {
+          ok: false,
+          reason: 'failed',
+          detail:
+            typeof parsed?.detail === 'string'
+              ? parsed.detail.slice(0, 160)
+              : 'сервис временно недоступен — попробуйте позже',
         };
       }
       // Токен истёк/неизвестен серверу: забываем и продолжаем как аноним
@@ -227,11 +275,28 @@ async function tryScanEndpoint(
       }
       return { ok: false, reason: 'failed', detail };
     }
-    const products = productsFromEndpoint(await r.json());
+    const data = (await r.json()) as {
+      products?: Array<{ name?: unknown; confidence?: unknown }>;
+      ingredients?: unknown[];
+      anon?: { left?: unknown; limit?: unknown; resetsAt?: unknown } | null;
+    };
+    const products = productsFromEndpoint(data);
     if (products.length === 0) {
       return { ok: false, reason: 'failed', detail: 'на фото не удалось найти продукты' };
     }
-    return { ok: true, products, via: label };
+    // Остаток гостевой демо-квоты (сервер присылает только гостям)
+    let anon: AnonQuotaInfo | null = null;
+    if (data?.anon && typeof data.anon === 'object') {
+      const a = data.anon;
+      if (
+        typeof a.left === 'number' &&
+        typeof a.limit === 'number' &&
+        typeof a.resetsAt === 'string'
+      ) {
+        anon = { left: Math.max(0, a.left), limit: a.limit, resetsAt: a.resetsAt };
+      }
+    }
+    return { ok: true, products, via: label, anon };
   } catch (e) {
     return {
       ok: false,
@@ -299,7 +364,7 @@ async function tryDirectOpenRouter(
     if (products.length === 0) {
       return { ok: false, reason: 'failed', detail: 'модель не вернула список продуктов' };
     }
-    return { ok: true, products, via: 'openrouter (браузер)' };
+    return { ok: true, products, via: 'openrouter (браузер)', anon: null };
   } catch (e) {
     return {
       ok: false,
@@ -324,8 +389,8 @@ export async function scanProducts(dataUrl: string): Promise<ScanOutcome> {
   // 1) тот же origin
   const sameOrigin = await tryScanEndpoint('/api/scan', dataUrl, 'scan api');
   if (sameOrigin.ok) return sameOrigin;
-  // Квота тарифа — финальный вердикт: дальше не идём (браузерный ключ
-  // OpenRouter не должен обходить серверную квоту)
+  // Квота тарифа ИЛИ гостевая демо-квота — финальный вердикт: дальше не идём
+  // (браузерный ключ OpenRouter не должен обходить серверную квоту)
   if (sameOrigin.reason === 'quota') return sameOrigin;
   attempts.push(sameOrigin);
 

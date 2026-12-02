@@ -262,7 +262,6 @@ export default function DiaryScreen() {
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
   const isPro = useAppStore((s) => s.userProfile.isPro);
-  const togglePro = useAppStore((s) => s.togglePro);
   const pantry = useAppStore((s) => s.pantry);
 
   const [tab, setTab] = useState<'diary' | 'plan'>('diary');
@@ -704,13 +703,13 @@ export default function DiaryScreen() {
                 кнопкой единый список покупок с вычетом того, что уже в Кладовой.
               </p>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={togglePro}
+                {/* Этап 1.2: PRO включает только сервер — ведём в тарифы, а не включаем */}
+                <Link
+                  to="/pro"
                   className="flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
-                  Включить PRO (тестовый режим)
-                </button>
+                  Как получить PRO
+                </Link>
                 <button
                   type="button"
                   onClick={() => setShowPlannerPitch(false)}

@@ -98,6 +98,33 @@ export async function lookupBarcode(code: string): Promise<BarcodeProduct | null
 }
 
 // ---------------------------------------------------------------------------
+// Всплесковый лимитер (этап 1.2): OFF — добрый бесплатный API, не хотим,
+// чтобы наш эндпоинт использовали как прокси для спама запросами к нему.
+// В памяти инстанса, скользящее окно — того же принципа, что в auth-core.
+// ---------------------------------------------------------------------------
+
+const bcBuckets = new Map<string, number[]>();
+
+function barcodeRateLimited(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  const fresh = (bcBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (fresh.length >= max) {
+    bcBuckets.set(key, fresh);
+    return true;
+  }
+  fresh.push(now);
+  bcBuckets.set(key, fresh);
+  if (bcBuckets.size > 10_000) bcBuckets.clear();
+  return false;
+}
+
+function bcClientIp(headers: Req['headers']): string {
+  const xff = headers['x-forwarded-for'];
+  const first = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof first === 'string' && first.trim()) return first.split(',')[0].trim().slice(0, 64);
+  return 'unknown';
+}
+
+// ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
 
@@ -116,6 +143,12 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
 
   if (!isValidBarcode(code)) {
     sendJson(400, { error: 'bad_code' });
+    return;
+  }
+
+  // 30 запросов в минуту с одного IP — хватит любому живому пользователю с запасом
+  if (barcodeRateLimited(`bc:${bcClientIp(req.headers)}`, 30, 60_000)) {
+    sendJson(429, { error: 'rate_limited', detail: 'слишком много запросов — подождите минуту' });
     return;
   }
 

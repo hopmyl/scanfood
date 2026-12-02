@@ -15,9 +15,9 @@ import {
   Timer,
   Users,
 } from 'lucide-react';
-import ProToggle from '../components/ProToggle';
 import AccountSection from '../components/AccountSection';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 
 const THEMES: Array<{ id: ThemeId; labelRu: string; bg: string; accent: string; ring: string }> = [
@@ -38,10 +38,17 @@ export default function ProfileScreen() {
   const setTheme = useAppStore((s) => s.setTheme);
   const resetProgress = useAppStore((s) => s.resetProgress);
   const cookedFromPantry = useAppStore((s) => s.cookedFromPantry);
+  // Этап 1.2: тариф и остаток — только с сервера (пробный/платный), не из localStorage
+  const authStatus = useAuthStore((s) => s.status);
+  const authQuota = useAuthStore((s) => s.quota);
+  const anonQuotaLeft = useAuthStore((s) => s.anonQuota?.left ?? 3);
+
+  /** Остаток сканов для плитки статистики: серверная квота или гостевая демо-квота */
+  const scansLeftDisplay = authStatus === 'authed' ? (authQuota?.left ?? 0) : anonQuotaLeft;
 
   const stats = [
     { label: 'Сканирований', value: String(scannedTotal), icon: ScanLine },
-    { label: 'Осталось сканов', value: String(scansLeft), icon: ScanLine },
+    { label: 'Осталось сканов', value: String(scansLeftDisplay), icon: ScanLine },
     { label: 'В избранном', value: String(favoritesCount), icon: Heart },
   ];
 
@@ -99,7 +106,13 @@ export default function ProfileScreen() {
             )}
           >
             <Crown size={12} className={cn(isPro && 'fill-current')} />
-            {isPro ? 'PRO-подписка' : 'Тариф Лайт'}
+            {authStatus === 'authed'
+              ? authQuota?.trial?.active
+                ? 'PRO · пробный'
+                : isPro
+                  ? 'PRO-подписка'
+                  : 'Тариф Лайт'
+              : 'Гость'}
           </span>
         </div>
       </div>
@@ -118,9 +131,9 @@ export default function ProfileScreen() {
       {/* ===== Аккаунт (этап 1): вход/регистрация, тариф, остаток недельных сканов ===== */}
       <AccountSection />
 
-      {/* ===== БЛОК «Режим PRO тест» — тот самый, с починенным тумблером ===== */}
+      {/* ===== Статус тарифа — только с сервера (этап 1.2), тумблера больше нет ===== */}
       <section
-        aria-label="Режим PRO тест"
+        aria-label="Статус тарифа"
         className="mb-4 rounded-2xl border border-line bg-card p-4 shadow-sm"
       >
         <div className="flex items-center justify-between gap-4">
@@ -130,16 +143,24 @@ export default function ProfileScreen() {
                 size={15}
                 className={cn(isPro ? 'text-pro' : 'text-ink-3', isPro && 'fill-current')}
               />
-              Режим PRO (тест)
+              {authStatus === 'authed' && authQuota?.trial?.active
+                ? `Пробный PRO · осталось ${authQuota.trial.daysLeft} дн.`
+                : isPro
+                  ? 'PRO активен'
+                  : 'Тариф Лайт'}
             </p>
             <p className="mt-0.5 text-xs text-ink-2">
-              {isPro
-                ? `PRO активен: ${PRO_SCANS_LIMIT} сканов в неделю, КБЖУ и порции до 12 человек`
-                : `Лайт: осталось ${scansLeft} из ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скана', 'сканов', 'сканов')} на этой неделе`}
+              {authStatus === 'authed' && authQuota
+                ? `Осталось ${authQuota.left} из ${authQuota.limit} сканов на этой неделе${authQuota.resetsAt ? ` · обновится ${new Date(authQuota.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : ''}`
+                : 'Гость: 3 бесплатных скана в неделю — аккаунт даёт неделю PRO бесплатно'}
             </p>
           </div>
-          {/* ✅ Тумблер вынесен в компонент ProToggle — см. src/components/ProToggle.tsx */}
-          <ProToggle />
+          <Link
+            to="/pro"
+            className="shrink-0 rounded-full bg-soft px-3.5 py-1.5 text-[11px] font-semibold text-ink transition-colors hover:text-accent"
+          >
+            Тарифы
+          </Link>
         </div>
       </section>
 

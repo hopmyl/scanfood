@@ -10,6 +10,12 @@
  * затем автоматически возвращается к сохранённому тарифу. user.plan в
  * ответах — тариф из БД, quota.plan — эффективный (с учётом пробного).
  *
+ * Этап 1.2 (защита): не больше AUTH_BURST попыток входа/регистрации в окно
+ * с одного IP (брутфорс паролей) и не больше SIGNUPS_PER_IP_PER_DAY
+ * регистраций в сутки с одного адреса (signup_log — ломает фарм пробных
+ * «новый email = ещё неделя ПРО»). GET профиля не лимитируется, чтобы
+ * всплеск не вылогинивал пользователя.
+ *
  * ⚠️ Файл самодостаточный: никаких относительных импортов (../server/…) —
  * см. урок в DEPLOY.md (FUNCTION_INVOCATION_FAILED). Каноник логики живёт в
  * server/auth-core.ts и продублирован ниже между SYNC-маркерами; после правок
@@ -188,8 +194,8 @@ export function validatePassword(raw: unknown): string | null {
  * подписки (этап 2). После истечения аккаунт автоматически возвращается к
  * сохранённому тарифу (по умолчанию Лайт) — без кронов: факт пробного
  * вычисляется на лету из trial_ends_at при каждом запросе.
- * Ограничение этапа 1: email не верифицируется, поэтому «новый email = новый
- * пробный»; жёсткая привязка к устройству/IP — этап 4.
+ * Защита от фарма пробных: не больше SIGNUPS_PER_IP_PER_DAY регистраций в
+ * сутки с одного адреса (signup_log, этап 1.2).
  */
 export const TRIAL_PLAN: Plan = 'pro';
 export const TRIAL_DAYS = 7;
@@ -226,6 +232,77 @@ export function effectivePlan(
 ): Plan {
   if (basePlan !== 'lite') return basePlan;
   return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
+}
+
+/* ==================== Гость, всплески и фарм пробных (этап 1.2) ==================== */
+
+/**
+ * Дыра, закрытая 2026-12-02: анонимный /api/scan не лимитировался вообще —
+ * без регистрации доступ был лучше платного ПРО. Теперь у гостя — демо-квота
+ * ANON_SCANS_PER_WEEK сканов в неделю по хешу IP (anon_usage, окно как у
+ * тарифов — Пн 00:00 МСК). Дальше — регистрация: неделя PRO бесплатно.
+ */
+export const ANON_SCANS_PER_WEEK = 3;
+
+/** Регистраций на один IP в сутки (signup_log) — ломает фарм пробных ПРО */
+export const SIGNUPS_PER_IP_PER_DAY = 3;
+
+/** Всплеск сканов с одного IP: защита ИИ-ключа от серийных прожигов */
+export const SCAN_BURST = { max: 8, windowMs: 5 * 60_000 } as const;
+
+/** Всплеск попыток входа/регистрации с одного IP (брутфорс паролей) */
+export const AUTH_BURST = { max: 10, windowMs: 5 * 60_000 } as const;
+
+/** Попыток неверного пароля админа с одного IP за окно */
+export const ADMIN_BURST = { max: 5, windowMs: 15 * 60_000 } as const;
+
+/**
+ * IP клиента из заголовков прокси (Vercel): первый hop x-forwarded-for,
+ * запасной x-real-ip, иначе 'unknown'. Сырой IP наружу не сохраняется —
+ * только HMAC-хеш (см. hashIp).
+ */
+export function clientIp(headers: {
+  'x-forwarded-for'?: string | string[] | undefined;
+  'x-real-ip'?: string | string[] | undefined;
+  [k: string]: string | string[] | undefined;
+}): string {
+  const xff = headers['x-forwarded-for'];
+  const first = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof first === 'string' && first.trim()) {
+    return first.split(',')[0].trim().slice(0, 64);
+  }
+  const real = headers['x-real-ip'];
+  const r = Array.isArray(real) ? real[0] : real;
+  if (typeof r === 'string' && r.trim()) return r.trim().slice(0, 64);
+  return 'unknown';
+}
+
+/** Стабильный анонимный хеш IP: HMAC-SHA256(secret, ip), 32 hex-символа.
+ *  Секрет нужен тот же, что и для токенов (SESSION_SECRET); сырые IP в БД
+ *  не хранятся. Смена секрета обнуляет счётчики гостей — это допустимо. */
+export function hashIp(ip: string, secret: string): string {
+  return createHmac('sha256', secret).update(ip).digest('hex').slice(0, 32);
+}
+
+/* Всплесковый лимитер (в памяти инстанса, скользящее окно). Serverless-инстансы
+ * эфемерны: это ВТОРОЙ рубеж (грубая отсечка всплесков), точный учёт квот — в БД. */
+const rateBuckets = new Map<string, number[]>();
+
+/** true — лимит превышен, запрос надо отклонить */
+export function rateLimited(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  const fresh = (rateBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (fresh.length >= max) {
+    rateBuckets.set(key, fresh);
+    return true;
+  }
+  fresh.push(now);
+  rateBuckets.set(key, fresh);
+  if (rateBuckets.size > 10_000) {
+    for (const [k, v] of rateBuckets) {
+      if (now - v[v.length - 1] >= windowMs) rateBuckets.delete(k);
+    }
+  }
+  return false;
 }
 
 /* ==================== Ответ квоты для клиента ==================== */
@@ -316,6 +393,23 @@ CREATE TABLE IF NOT EXISTS admin_log (
   detail     jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Гостевая демо-квота и антифарм регистраций (этап 1.2)
+CREATE TABLE IF NOT EXISTS anon_usage (
+  ip_hash    text NOT NULL,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (ip_hash, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS signup_log (
+  id         bigserial PRIMARY KEY,
+  ip_hash    text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);
 `;
 
 /**
@@ -432,6 +526,16 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     // ---------- POST: register / login ----------
     if (req.method !== 'POST') return sendJson(405, { error: 'method_not_allowed' });
 
+    // Этап 1.2: лимит попыток входа/регистрации с одного IP (брутфорс паролей).
+    // Только для POST — GET профиля не должен вылогинивать из-за всплеска.
+    const ipHash = hashIp(clientIp(req.headers), secret);
+    if (rateLimited(`auth:${ipHash}`, AUTH_BURST.max, AUTH_BURST.windowMs)) {
+      return sendJson(429, {
+        error: 'rate_limited',
+        detail: 'слишком много попыток — подождите несколько минут',
+      });
+    }
+
     let body: { action?: unknown; email?: unknown; password?: unknown };
     try {
       body = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as typeof body);
@@ -452,6 +556,19 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     if (!action) return sendJson(400, { error: 'bad_action' });
 
     if (action === 'register') {
+      // Этап 1.2: антифарм пробных — не больше SIGNUPS_PER_IP_PER_DAY
+      // регистраций в сутки с одного адреса (signup_log).
+      const dayAgoIso = new Date(Date.now() - 24 * 3600_000).toISOString();
+      const signedRows = await sql`
+        SELECT count(*) AS n FROM signup_log
+        WHERE ip_hash = ${ipHash} AND created_at > ${dayAgoIso}`;
+      const signed = Number((signedRows[0] as { n: string | number } | undefined)?.n ?? 0);
+      if (signed >= SIGNUPS_PER_IP_PER_DAY) {
+        return sendJson(429, {
+          error: 'signup_limit',
+          detail: 'с этого адреса сегодня уже создано несколько аккаунтов — попробуйте завтра',
+        });
+      }
       const exists = await sql`SELECT 1 FROM users WHERE email = ${email} LIMIT 1`;
       if (exists.length > 0) return sendJson(409, { error: 'email_taken' });
       const { salt, hash } = hashPassword(password);
@@ -461,6 +578,11 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         INSERT INTO users (email, password_hash, password_salt, trial_ends_at)
         VALUES (${email}, ${hash}, ${salt}, ${trialEnds})
         RETURNING id, email, plan, trial_ends_at`;
+      // Отмечаем успешную регистрацию в антифарм-журнале (сбой записи не мешает
+      // регистрации: лимитер и так считает попытки через AUTH_BURST)
+      await sql`INSERT INTO signup_log (ip_hash) VALUES (${ipHash})`.catch((e: unknown) => {
+        console.error('[auth] signup_log insert failed:', errMsg(e));
+      });
       const u = inserted[0] as {
         id: string;
         email: string;

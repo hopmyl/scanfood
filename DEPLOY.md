@@ -14,6 +14,11 @@
   недельные квоты сканов — шаги настройки в **STAGE1_SETUP.md**. Каноник
   логики — `server/auth-core.ts` (SYNC-блоки в api/auth.ts, api/scan.ts,
   api/admin.ts; сверка — `node scripts/check-api-sync.mjs`).
+- **Этап 1.2 (2026-12-02, защита ПРО)**: гость — 3 демо-скана/неделю по хешу IP
+  (`anon_usage`, fail-closed при сбое БД), лимит регистраций 3/IP/сутки
+  (`signup_log`), всплесковые лимитеры на scan/auth/admin/barcode, удалён
+  локальный тумблер PRO (isPro теперь только с сервера). Детали и таблица
+  «дыра → защита» — в STAGE1_SETUP.md, раздел «Защита ПРО».
 
 ## Провайдеры распознавания (`server.mjs` и `api/scan.ts`)
 

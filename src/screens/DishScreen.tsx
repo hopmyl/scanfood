@@ -36,7 +36,6 @@ export default function DishScreen() {
   const dish = DISHES.find((d) => d.id === id);
 
   const isPro = useAppStore((s) => s.userProfile.isPro);
-  const togglePro = useAppStore((s) => s.togglePro);
   const isFav = useAppStore((s) => (dish ? s.favorites.includes(dish.id) : false));
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
@@ -308,22 +307,21 @@ export default function DishScreen() {
               5 сканов в неделю и КБЖУ без размытия
             </li>
           </ul>
-          <button
-            type="button"
-            onClick={togglePro}
+          <Link
+            to="/pro"
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-pro py-3 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
           >
             <Crown size={16} className="fill-current" />
-            Открыть рецепт с PRO
-          </button>
+            Как получить PRO
+          </Link>
           <Link
-            to="/pro"
+            to="/profile"
             className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
           >
-            Сравнить тарифы PRO
+            Создать аккаунт — неделя PRO бесплатно
           </Link>
           <p className="mt-2 text-[11px] text-ink-3">
-            Тестовый режим: подписка включается без оплаты. Год — 1 490 ₽ (≈124 ₽/мес).
+            PRO включает сервер: пробный на неделю после регистрации, дальше — подписка.
           </p>
         </section>
       ) : (
@@ -358,13 +356,12 @@ export default function DishScreen() {
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-card/50">
               <Lock size={17} className="text-accent" />
               <p className="text-xs font-semibold text-ink">КБЖУ доступно в PRO</p>
-              <button
-                type="button"
-                onClick={togglePro}
+              <Link
+                to="/pro"
                 className="mt-0.5 rounded-full bg-accent px-3.5 py-1.5 text-[11px] font-semibold text-on-accent transition-colors hover:bg-accent-strong"
               >
-                Открыть КБЖУ
-              </button>
+                Как получить PRO
+              </Link>
             </div>
           )}
         </div>

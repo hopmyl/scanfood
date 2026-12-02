@@ -87,17 +87,15 @@ interface AppState {
   markCooked: (usedPantryNames: string[]) => void;
 
   /**
-   * ✅ ИСПРАВЛЕННЫЙ togglePro (причина бага «тумблер не нажимается»).
-   * Всегда создаём НОВЫЙ объект userProfile через spread — ссылка меняется,
-   * все подписчики честно перерисовываются. Никаких мутаций вложенных объектов.
+   * Этап 1.2: PRO включается ТОЛЬКО сервером (пробный при регистрации, платный
+   * тариф или оверрайд админа). syncProFromServer вызывается стором аккаунта
+   * после init/login/logout/refresh — localStorage-переключателя больше нет:
+   * ранее любой пользователь включал себе PRO бесплатно через тумблер.
    */
-  togglePro: () => void;
+  syncProFromServer: (isPro: boolean) => void;
 
-  /** Списать один скан. Возвращает результат: 'ok' | 'pro' | 'limit' */
-  performScan: () => 'ok' | 'pro' | 'limit';
-
-  /** Вернуть скан, списанный за неудавшееся распознавание (ошибка сети/нет сервера) */
-  refundScan: () => void;
+  /** Счётчик сканов для статистики (квоту ведёт сервер — он не блокирует) */
+  countScan: () => void;
 
   toggleFavorite: (dishId: string) => void;
 
@@ -143,49 +141,16 @@ export const useAppStore = create<AppState>()(
       kcalTarget: 2000,
       cookedFromPantry: 0,
 
-      togglePro: () =>
+      syncProFromServer: (isPro) =>
         set((state) => ({
-          // ✅ НОВЫЙ объект userProfile — неглубокая копия + инвертированное поле
-          userProfile: {
-            ...state.userProfile,
-            isPro: !state.userProfile.isPro,
-          },
+          // Новый объект userProfile — ссылка меняется, подписчики перерисуются
+          userProfile: { ...state.userProfile, isPro },
         })),
 
-      performScan: () => {
-        const { userProfile } = get();
-
-        // PRO-демо: локальный счётчик не списывается — реальную квоту ведёт сервер
-        if (userProfile.isPro) {
-          set({
-            userProfile: { ...userProfile, scannedTotal: userProfile.scannedTotal + 1 },
-          });
-          return 'pro';
-        }
-
-        // Лайт — лимит исчерпан
-        if (userProfile.scansLeft <= 0) return 'limit';
-
-        // Лайт — списываем один скан (опять новый объект, без мутаций!)
-        set({
-          userProfile: {
-            ...userProfile,
-            scansLeft: userProfile.scansLeft - 1,
-            scannedTotal: userProfile.scannedTotal + 1,
-          },
-        });
-        return 'ok';
-      },
-
-      refundScan: () => {
-        const { userProfile } = get();
-        // PRO-демо: локальный счётчик не списывается
-        if (userProfile.isPro) return;
-        if (userProfile.scansLeft >= FREE_SCANS_LIMIT) return;
-        set({
-          userProfile: { ...userProfile, scansLeft: userProfile.scansLeft + 1 },
-        });
-      },
+      countScan: () =>
+        set((state) => ({
+          userProfile: { ...state.userProfile, scannedTotal: state.userProfile.scannedTotal + 1 },
+        })),
 
       toggleFavorite: (dishId) =>
         set((state) => ({

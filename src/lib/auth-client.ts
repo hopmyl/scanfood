@@ -100,6 +100,10 @@ function errorText(status: number, code: string | null, detail: string | null): 
     case 'user_not_found':
       clearToken();
       return 'вход устарел — войдите заново';
+    case 'signup_limit':
+      return detail ?? 'с этого адреса сегодня уже создано несколько аккаунтов — попробуйте завтра';
+    case 'rate_limited':
+      return detail ?? 'слишком много попыток — подождите несколько минут';
     default:
       return status >= 500 ? 'сервер временно недоступен — попробуйте позже' : 'не получилось, попробуйте ещё раз';
   }

@@ -21,8 +21,11 @@
  * недельный лимит сканов по ЭФФЕКТИВНОМУ тарифу (пробный ПРО при регистрации
  * даёт лимиты PRO на 7 дней; Лайт 1 / PRO 5 / Семья 25 на аккаунт, окно
  * Пн 00:00 МСК) и при исчерпании отвечает 429 {error:'quota', …}.
- * Анонимные запросы пока не лимитируются (лимит по IP — этап 4). Скан без
- * настроенного DATABASE_URL не блокируется (мягкая деградация).
+ * Этап 1.2 (защита): ГОСТЯМ — демо-квота ANON_SCANS_PER_WEEK сканов в неделю
+ * по хешу IP (anon_usage); исчерпана → 429 {error:'anon_quota'}; БД недоступна
+ * → 503 (fail-closed — дыра «безлимит для анонимов» закрыта); всплеск с одного
+ * IP → 429 {error:'rate_limited'}. У владельца аккаунта сбой БД по-прежнему
+ * не ломает скан (мягкая деградация).
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -188,8 +191,8 @@ export function validatePassword(raw: unknown): string | null {
  * подписки (этап 2). После истечения аккаунт автоматически возвращается к
  * сохранённому тарифу (по умолчанию Лайт) — без кронов: факт пробного
  * вычисляется на лету из trial_ends_at при каждом запросе.
- * Ограничение этапа 1: email не верифицируется, поэтому «новый email = новый
- * пробный»; жёсткая привязка к устройству/IP — этап 4.
+ * Защита от фарма пробных: не больше SIGNUPS_PER_IP_PER_DAY регистраций в
+ * сутки с одного адреса (signup_log, этап 1.2).
  */
 export const TRIAL_PLAN: Plan = 'pro';
 export const TRIAL_DAYS = 7;
@@ -226,6 +229,77 @@ export function effectivePlan(
 ): Plan {
   if (basePlan !== 'lite') return basePlan;
   return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
+}
+
+/* ==================== Гость, всплески и фарм пробных (этап 1.2) ==================== */
+
+/**
+ * Дыра, закрытая 2026-12-02: анонимный /api/scan не лимитировался вообще —
+ * без регистрации доступ был лучше платного ПРО. Теперь у гостя — демо-квота
+ * ANON_SCANS_PER_WEEK сканов в неделю по хешу IP (anon_usage, окно как у
+ * тарифов — Пн 00:00 МСК). Дальше — регистрация: неделя PRO бесплатно.
+ */
+export const ANON_SCANS_PER_WEEK = 3;
+
+/** Регистраций на один IP в сутки (signup_log) — ломает фарм пробных ПРО */
+export const SIGNUPS_PER_IP_PER_DAY = 3;
+
+/** Всплеск сканов с одного IP: защита ИИ-ключа от серийных прожигов */
+export const SCAN_BURST = { max: 8, windowMs: 5 * 60_000 } as const;
+
+/** Всплеск попыток входа/регистрации с одного IP (брутфорс паролей) */
+export const AUTH_BURST = { max: 10, windowMs: 5 * 60_000 } as const;
+
+/** Попыток неверного пароля админа с одного IP за окно */
+export const ADMIN_BURST = { max: 5, windowMs: 15 * 60_000 } as const;
+
+/**
+ * IP клиента из заголовков прокси (Vercel): первый hop x-forwarded-for,
+ * запасной x-real-ip, иначе 'unknown'. Сырой IP наружу не сохраняется —
+ * только HMAC-хеш (см. hashIp).
+ */
+export function clientIp(headers: {
+  'x-forwarded-for'?: string | string[] | undefined;
+  'x-real-ip'?: string | string[] | undefined;
+  [k: string]: string | string[] | undefined;
+}): string {
+  const xff = headers['x-forwarded-for'];
+  const first = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof first === 'string' && first.trim()) {
+    return first.split(',')[0].trim().slice(0, 64);
+  }
+  const real = headers['x-real-ip'];
+  const r = Array.isArray(real) ? real[0] : real;
+  if (typeof r === 'string' && r.trim()) return r.trim().slice(0, 64);
+  return 'unknown';
+}
+
+/** Стабильный анонимный хеш IP: HMAC-SHA256(secret, ip), 32 hex-символа.
+ *  Секрет нужен тот же, что и для токенов (SESSION_SECRET); сырые IP в БД
+ *  не хранятся. Смена секрета обнуляет счётчики гостей — это допустимо. */
+export function hashIp(ip: string, secret: string): string {
+  return createHmac('sha256', secret).update(ip).digest('hex').slice(0, 32);
+}
+
+/* Всплесковый лимитер (в памяти инстанса, скользящее окно). Serverless-инстансы
+ * эфемерны: это ВТОРОЙ рубеж (грубая отсечка всплесков), точный учёт квот — в БД. */
+const rateBuckets = new Map<string, number[]>();
+
+/** true — лимит превышен, запрос надо отклонить */
+export function rateLimited(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  const fresh = (rateBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (fresh.length >= max) {
+    rateBuckets.set(key, fresh);
+    return true;
+  }
+  fresh.push(now);
+  rateBuckets.set(key, fresh);
+  if (rateBuckets.size > 10_000) {
+    for (const [k, v] of rateBuckets) {
+      if (now - v[v.length - 1] >= windowMs) rateBuckets.delete(k);
+    }
+  }
+  return false;
 }
 
 /* ==================== Ответ квоты для клиента ==================== */
@@ -316,6 +390,23 @@ CREATE TABLE IF NOT EXISTS admin_log (
   detail     jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Гостевая демо-квота и антифарм регистраций (этап 1.2)
+CREATE TABLE IF NOT EXISTS anon_usage (
+  ip_hash    text NOT NULL,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (ip_hash, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS signup_log (
+  id         bigserial PRIMARY KEY,
+  ip_hash    text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);
 `;
 
 /**
@@ -646,12 +737,25 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     return;
   }
 
-  // ---- Этап 1: недельная квота для владельцев аккаунта (Bearer-токен) ----
-  // Анонимные запросы (без Authorization) проходят как раньше — лимит по IP в этапе 4.
+  // ---- Этап 1.2: защита сканера ----
+  // 1) Всплеск с одного IP — грубая отсечка серийных запросов (защита ИИ-ключа).
+  // 2) Владелец аккаунта (Bearer) — недельная квота тарифа (users/scan_usage).
+  // 3) Гость — демо-квота ANON_SCANS_PER_WEEK по хешу IP (anon_usage), fail-closed.
+  const secret = process.env.SESSION_SECRET?.trim() ?? '';
+  const ipHash = hashIp(clientIp(req.headers), secret || 'scanrecipe-anon');
+
+  if (rateLimited(`scan:${ipHash}`, SCAN_BURST.max, SCAN_BURST.windowMs)) {
+    sendJson(429, {
+      error: 'rate_limited',
+      detail: 'слишком много сканов подряд — подождите несколько минут',
+    });
+    return;
+  }
+
   const bearer = bearerFromHeader(req.headers.authorization);
   let quotaCtx: { sql: postgres.Sql; uid: string } | null = null;
+  let anonCtx: { sql: postgres.Sql; ipHash: string } | null = null;
   if (bearer) {
-    const secret = process.env.SESSION_SECRET?.trim() ?? '';
     const uid = secret.length >= 32 ? verifyToken(bearer, secret) : null;
     if (!uid) {
       // Просроченный/чужой токен: НЕ проводим как анонима — клиент должен
@@ -704,6 +808,46 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         console.error('[scan] quota db error:', errMsg(err));
       }
     }
+  } else {
+    // Гость: честная демо-квота по хешу IP. Fail-closed: без БД счётчик не
+    // проверить — 503 вместо прежнего безлимита (закрытая дыра этапа 1).
+    const dbUrl = process.env.DATABASE_URL?.trim();
+    if (!dbUrl || !/^(postgres|postgresql):\/\//.test(dbUrl)) {
+      sendJson(503, {
+        error: 'db_unavailable',
+        detail: 'сервис распознавания временно недоступен — попробуйте позже',
+      });
+      return;
+    }
+    const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
+    try {
+      await ensureSchema(sql);
+      const week = mskWeekStart();
+      const rows = await sql`
+        SELECT count FROM anon_usage WHERE ip_hash = ${ipHash} AND week_start = ${week}
+        LIMIT 1`;
+      const used = Number((rows[0] as { count: number } | undefined)?.count ?? 0);
+      if (used >= ANON_SCANS_PER_WEEK) {
+        sql.end().catch(() => {});
+        sendJson(429, {
+          error: 'anon_quota',
+          anonLeft: 0,
+          anonLimit: ANON_SCANS_PER_WEEK,
+          resetsAt: nextWeekResetIso(),
+          detail: 'Бесплатные сканы гостя на эту неделю закончились — создайте аккаунт',
+        });
+        return;
+      }
+      anonCtx = { sql, ipHash };
+    } catch (err) {
+      sql.end().catch(() => {});
+      console.error('[scan] anon quota db error:', errMsg(err));
+      sendJson(503, {
+        error: 'db_unavailable',
+        detail: 'сервис распознавания временно недоступен — попробуйте позже',
+      });
+      return;
+    }
   }
 
   try {
@@ -723,8 +867,9 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       return;
     }
 
-    // Скан успешен — списываем один скан недельной квоты (после успеха,
-    // чтобы неудачные попытки ИИ не съедали лимит пользователя)
+    // Скан успешен — списываем один скан квоты (после успеха, чтобы неудачные
+    // попытки ИИ не съедали лимит): владельцу — scan_usage, гостю — anon_usage.
+    let anonLeftAfter: number | null = null;
     if (quotaCtx) {
       try {
         await quotaCtx.sql`
@@ -736,16 +881,42 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         // учёт не должен ломать скан
         console.error('[scan] quota increment failed:', errMsg(qerr));
       }
+    } else if (anonCtx) {
+      try {
+        const up = await anonCtx.sql`
+          INSERT INTO anon_usage (ip_hash, week_start, count)
+          VALUES (${anonCtx.ipHash}, ${mskWeekStart()}, 1)
+          ON CONFLICT (ip_hash, week_start)
+          DO UPDATE SET count = anon_usage.count + 1, updated_at = now()
+          RETURNING count`;
+        anonLeftAfter = Math.max(
+          0,
+          ANON_SCANS_PER_WEEK - Number((up[0] as { count: number }).count),
+        );
+      } catch (qerr) {
+        console.error('[scan] anon quota increment failed:', errMsg(qerr));
+      }
     }
 
     // ingredients — плоские имена (обратная совместимость), products — с уверенностью
     sendJson(200, {
       ingredients: products.map((p) => p.name),
       products,
+      // Гостю — остаток демо-квоты (UI показывает «осталось N бесплатных»)
+      ...(anonCtx
+        ? {
+            anon: {
+              left: anonLeftAfter ?? 0,
+              limit: ANON_SCANS_PER_WEEK,
+              resetsAt: nextWeekResetIso(),
+            },
+          }
+        : {}),
     });
   } catch (err) {
     sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
   } finally {
     quotaCtx?.sql.end().catch(() => {});
+    anonCtx?.sql.end().catch(() => {});
   }
 }
