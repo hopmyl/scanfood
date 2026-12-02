@@ -3276,5 +3276,41 @@
   "note": "Реалистичная тэмпура, естественный свет, нет артефактов",
   "mtime": 1795999339000,
   "at": "2026-12-01T00:13:27.830Z"
+ },
+ "japanese-potato-salad": {
+  "score": 6,
+  "steam": false,
+  "plastic": true,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Салат похож, но текстура восковая, пластилиновая",
+  "mtime": 1796084569000,
+  "at": "2026-12-02T00:13:34.009Z"
+ },
+ "nasu-dengaku": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": true,
+  "glamor": false,
+  "note": "Баклажаны есть, но вместо мисо-глазури фарш",
+  "mtime": 1796084434000,
+  "at": "2026-12-02T00:13:40.607Z"
+ },
+ "sunomono": {
+  "score": 7,
+  "steam": false,
+  "plastic": false,
+  "text": false,
+  "people": false,
+  "wrong": false,
+  "glamor": false,
+  "note": "Огуречный салат с кунжутом, чёрная миска, палочки — соответствует",
+  "mtime": 1796084054000,
+  "at": "2026-12-02T00:13:43.679Z"
  }
 }

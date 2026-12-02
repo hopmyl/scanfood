@@ -108,6 +108,7 @@ hummus-classic
 hush-puppies
 imam-bayildi
 jambalaya
+japanese-potato-salad
 jiaozi-pork
 kai-jeow
 karaage
@@ -141,6 +142,7 @@ moo-yang
 mushroom-risotto
 mussels-cream
 napa-tofu-soup
+nasu-dengaku
 ny-cheesecake
 oat-cookies
 oatmeal-bowl

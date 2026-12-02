@@ -274,3 +274,7 @@ hiyayakko
 sunomono
 nasu-dengaku
 japanese-potato-salad
+chawanmushi
+dashimaki
+japanese-cheesecake
+dorayaki
