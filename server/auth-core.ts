@@ -302,4 +302,23 @@ CREATE TABLE IF NOT EXISTS admin_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 `;
+
+/**
+ * Самоподъём схемы: при первом обращении на тёплом инстансе выполняет
+ * SCHEMA_SQL (идемпотентно — CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT
+ * EXISTS). Лечит «свежую» базу без ручного db-setup: таблицы создаются сами
+ * при первом запросе. Ошибка не кешируется — следующая попытка повторится.
+ */
+let schemaPromise: Promise<unknown> | null = null;
+export function ensureSchema(
+  sql: { unsafe: (query: string) => Promise<unknown> },
+): Promise<unknown> {
+  if (!schemaPromise) {
+    schemaPromise = sql.unsafe(SCHEMA_SQL).catch((err: unknown) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
+}
 //</SYNC:auth-core>

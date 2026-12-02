@@ -317,6 +317,25 @@ CREATE TABLE IF NOT EXISTS admin_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 `;
+
+/**
+ * Самоподъём схемы: при первом обращении на тёплом инстансе выполняет
+ * SCHEMA_SQL (идемпотентно — CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT
+ * EXISTS). Лечит «свежую» базу без ручного db-setup: таблицы создаются сами
+ * при первом запросе. Ошибка не кешируется — следующая попытка повторится.
+ */
+let schemaPromise: Promise<unknown> | null = null;
+export function ensureSchema(
+  sql: { unsafe: (query: string) => Promise<unknown> },
+): Promise<unknown> {
+  if (!schemaPromise) {
+    schemaPromise = sql.unsafe(SCHEMA_SQL).catch((err: unknown) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
+}
 //</SYNC:auth-core>
 
 export const config = {
@@ -644,6 +663,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     if (dbUrl && /^(postgres|postgresql):\/\//.test(dbUrl)) {
       const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 10 });
       try {
+        await ensureSchema(sql);
         const week = mskWeekStart();
         const rows = await sql`
           SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.trial_ends_at, s.count AS used
