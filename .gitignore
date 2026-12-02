@@ -10,3 +10,4 @@ public/*.zip
 # локальные артефакты сессий
 tool-results/
 tsconfig.tsbuildinfo
+scripts/tg-drafts/
