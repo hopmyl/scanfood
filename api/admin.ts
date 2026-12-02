@@ -425,6 +425,21 @@ CREATE TABLE IF NOT EXISTS admin_guard (
   failed  integer NOT NULL DEFAULT 0,
   last_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- OAuth-вход (Яндекс, этап 2): одноразовый код обмена на Bearer-токен —
+-- долгоживущий токен не светится в URL/истории браузера. Код живёт 5 минут,
+-- забирается атомарным DELETE (повторно использовать нельзя).
+CREATE TABLE IF NOT EXISTS oauth_handshake (
+  code       text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '5 minutes'
+);
+
+-- Способ создания аккаунта: 'email' (пароль) или 'yandex' (OAuth).
+-- Аккаунт по email, впервые вошедший через Яндекс, остаётся 'email' —
+-- это привязка, а не новый аккаунт.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'email';
 `;
 
 /**

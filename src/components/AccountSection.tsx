@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Crown, LogIn, LogOut, Mail, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
+import { yandexStartUrl } from '../lib/auth-client';
 import { cn } from '../lib/utils';
 
 /**
@@ -203,6 +204,26 @@ export default function AccountSection() {
                 ? 'Войти'
                 : 'Создать аккаунт — PRO на 7 дней бесплатно'}
           </button>
+
+          {/* Вход через Яндекс (этап 2 OAuth): переход верхнего уровня на api/auth-yandex-start,
+              возврат на /auth/finish — см. AuthFinishScreen */}
+          <div className="mt-3 flex items-center gap-2 text-[10px] uppercase tracking-wide text-ink-3">
+            <span className="h-px flex-1 bg-line" />
+            или
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <a
+            href={yandexStartUrl()}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#000] py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-85"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fc3f1d] text-[12px] font-bold leading-none text-white"
+            >
+              Я
+            </span>
+            Войти через Яндекс
+          </a>
         </>
       )}
     </section>

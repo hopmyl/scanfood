@@ -11,6 +11,7 @@ import DiaryScreen from './screens/DiaryScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import ProScreen from './screens/ProScreen';
 import LegalScreen from './screens/LegalScreen';
+import AuthFinishScreen from './screens/AuthFinishScreen';
 import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
 
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/pro" element={<ProScreen />} />
           <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
           <Route path="/offer" element={<LegalScreen doc="offer" />} />
+          <Route path="/auth/finish" element={<AuthFinishScreen />} />
           <Route path="*" element={<CatalogScreen />} />
         </Routes>
         <SiteFooter />

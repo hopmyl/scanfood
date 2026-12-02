@@ -106,6 +106,8 @@ function errorText(status: number, code: string | null, detail: string | null): 
       return detail ?? 'слишком много попыток — подождите несколько минут';
     case 'account_locked':
       return detail ?? 'слишком много неверных паролей — вход временно заблокирован';
+    case 'bad_code':
+      return detail ?? 'ссылка входа устарела — попробуйте войти заново';
     default:
       return status >= 500 ? 'сервер временно недоступен — попробуйте позже' : 'не получилось, попробуйте ещё раз';
   }
@@ -197,6 +199,26 @@ export async function login(email: string, password: string): Promise<AuthResult
   const res = parseMe(status, json);
   if (res.ok && typeof json.token === 'string') setToken(json.token);
   return res;
+}
+
+/**
+ * Вход через Яндекс (этап 2): обмен одноразового кода из URL /auth/finish?code=…
+ * на обычную сессию. Ответ совпадает с login/register — токен так же сохраняется.
+ */
+export async function exchangeOAuthCode(code: string): Promise<AuthResult> {
+  const { status, json } = await postJson('/api/auth-exchange', { code });
+  const res = parseMe(status, json);
+  if (res.ok && typeof json.token === 'string') setToken(json.token);
+  return res;
+}
+
+/**
+ * Старт входа через Яндекс: браузер уходит на oauth.yandex.ru, там
+ * подтверждает аккаунт и возвращается на /auth/finish?code=… (см. колбэк
+ * api/auth-yandex-callback.ts). Обычный <a>, не fetch — переход верхнего уровня.
+ */
+export function yandexStartUrl(): string {
+  return `${apiBase()}/api/auth-yandex-start`;
 }
 
 /** Текущий профиль по сохранённому токену (или null — не вошёл/токен истёк) */

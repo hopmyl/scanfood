@@ -144,3 +144,63 @@ OPENROUTER_KEY=ror_nnnnnnnn OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free \
 SCAN_PROVIDER=gemini
 GEMINI_API_KEY=твой-ключ
 ```
+
+## Вход через Яндекс (OAuth, этап 2)
+
+Кнопка «Войти через Яндекс» в Профиле. Поток: `GET /api/auth-yandex-start` →
+согласие на Яндексе → `GET /api/auth-yandex-callback` (обмен code → токен →
+профиль → находит/создаёт пользователя по email) → одноразовый код (5 минут,
+`oauth_handshake`) → `/auth/finish?code=…` → `POST /api/auth-exchange` →
+обычный Bearer-токен. Сам токен в URL не светится; аккаунт по email, впервые
+вошедший через Яндекс, — это тот же аккаунт (email — ключ); у новых
+«яндексовых» аккаунтов пароля нет (случайный хеш) и пробный PRO 7 дней, как при обычной регистрации.
+
+Подключение (10 минут):
+
+1. oauth.yandex.ru → «Зарегистрировать новое приложение» → платформа
+   **«Веб-сервисы»**, Redirect URI (точно до символа):
+   `https://api.scanrecipe.ru/api/auth-yandex-callback`
+2. Доступы: **Яндекс.Паспорт → email** (`login:email`) — больше ничего.
+3. Скопировать ClientID и ClientSecret.
+4. Vercel → Settings → Environment Variables → добавить (Production):
+   - `YANDEX_CLIENT_ID` = ClientID
+   - `YANDEX_CLIENT_SECRET` = ClientSecret
+   - (опционально) `SITE_URL` = `https://scanrecipe.ru` (дефолт и так такой)
+5. Redeploy. Проверка: открыть сайт → Профиль → «Войти через Яндекс».
+   Функции сами поднимут таблицу `oauth_handshake` и колонку `users.provider`
+   (см. SCHEMA_SQL в server/auth-core.ts — идемпотентно).
+
+Если env не заданы — кнопка ведёт на понятную страницу «вход ещё
+настраивается», ничего не ломается.
+
+## Переезд фронтенда на Cloudflare Pages (+ ящик support@scanrecipe.ru)
+
+Фронтенд сейчас на GitHub Pages (hopmyl.github.io, фолбэк через 404.html),
+API остаётся на Vercel (api.scanrecipe.ru). Cloudflare Pages даёт SPA-фолбэк
+со статусом 200 из коробки (`public/_redirects`), кеширование (`public/_headers`)
+и почту домена (Email Routing). Шаги:
+
+1. **Cloudflare → Pages → Create project → Connect to Git** → репозиторий проекта.
+   - Framework preset: **Vite**; Build command: `npm run build`; Output: `dist`.
+   - Variables: `NODE_VERSION=20`, `VITE_SCAN_API_URL=https://api.scanrecipe.ru/api/scan`
+     (адрес API для зеркала — как у deploy-pages.sh; ключи распознавания НЕ переносить:
+     сканер работает через api-домен).
+2. Первый деплой → `https://<project>.pages.dev` — проверить каталог и скан.
+3. **Домен**: Pages project → Custom domains → `scanrecipe.ru` (+ `www`, если нужен).
+4. **DNS**: добавить сайт в Cloudflare (Free) → регистратор сменит NS на
+   Cloudflare (время переключения — до нескольких часов, лучше не в пик).
+   Записи:
+   - `scanrecipe.ru` CNAME → `<project>.pages.dev` (Proxied; на apex CF сам делает flattening)
+   - `www` CNAME → `<project>.pages.dev` (Proxied)
+   - `api` CNAME → `cname.vercel-dns.com` (**DNS only / серое облако** — api остаётся на Vercel)
+5. **Ящик support@scanrecipe.ru** (входящая почта с переадресацией, бесплатно):
+   Cloudflare → Email → Email Routing → Enable → добавить целевой личный ящик
+   (подтвердить письмо) → Create address: `support@scanrecipe.ru` → forwarding на личный.
+   ⚠️ Email Routing — только приём/переадресация. Для ИСХОДЯЩИХ писем от имени
+   support@ позже подключить Yandex 360 на домене (SPF/DKIM) — ЮKassa письма шлёт сама.
+6. После стабильной проверки: GitHub Pages → Settings → Pages → None
+   (репозиторий остаётся источником кода), файл `public/CNAME` удалить в
+   следующем коммите. Откат = включить GH Pages обратно (файлы 404.html/CNAME
+   сохранены до шага 6).
+
+Крон-мониторинг и ТГ-инструменты живут на API/скриптах — переезд фронтенда их не трогает.

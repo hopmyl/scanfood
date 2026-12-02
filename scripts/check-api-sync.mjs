@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * check-api-sync: каноник server/auth-core.ts продублирован в api/*.ts
- * между маркерами //<SYNC:auth-core> … //</SYNC:auth-core> (см. урок
- * FUNCTION_INVOCATION_FAILED в DEPLOY.md — api-функции самодостаточные).
+ * check-api-sync: каноники server/auth-core.ts и server/oauth-core.ts
+ * продублированы в api/*.ts между маркерами //<SYNC:…> … //</SYNC:…>
+ * (см. урок FUNCTION_INVOCATION_FAILED в DEPLOY.md — api-функции
+ * самодостаточные).
  *
  * Нормализация при сравнении:
  *   - отбрасываются строки import … (в api-файлах блок содержит свой импорт crypto);
  *   - отбрасывается префикс "export " (в канонике экспортируем для тестов);
  *   - пустые строки и концевые пробелы не учитываются.
  *
- *   node scripts/check-api-sync.mjs          # сверка всех файлов
+ *   node scripts/check-api-sync.mjs          # сверка всех групп
  */
 
 import { readFileSync } from 'node:fs';
@@ -17,24 +18,38 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = [
-  'server/auth-core.ts', // каноник — первый
-  'api/auth.ts',
-  'api/scan.ts',
-  'api/admin.ts',
+
+const GROUPS = [
+  {
+    marker: 'auth-core',
+    canonical: 'server/auth-core.ts',
+    files: [
+      'api/auth.ts',
+      'api/scan.ts',
+      'api/admin.ts',
+      'api/auth-yandex-callback.ts',
+      'api/auth-exchange.ts',
+    ],
+  },
+  {
+    marker: 'oauth-core',
+    canonical: 'server/oauth-core.ts',
+    files: [
+      'api/auth-yandex-start.ts',
+      'api/auth-yandex-callback.ts',
+      'api/auth-exchange.ts',
+    ],
+  },
 ];
 
-const BEGIN = '//<SYNC:auth-core>';
-const END = '//</SYNC:auth-core>';
-
-function extractBlock(file) {
+function extractBlock(file, marker) {
   const src = readFileSync(path.join(root, file), 'utf8');
-  // Анкорим маркеры на начало строки: в докстринге каноника есть ТЕКСТОВЫЕ
+  // Анкорим маркеры на начало строки: в докстрингах каноников есть ТЕКСТОВЫЕ
   // упоминания "//<SYNC:auth-core> …", indexOf нашёл бы их по ошибке.
-  const start = src.search(/^\/\/<SYNC:auth-core>$/m);
-  const end = src.search(/^\/\/<\/SYNC:auth-core>$/m);
+  const start = src.search(new RegExp(`^//<SYNC:${marker}>$`, 'm'));
+  const end = src.search(new RegExp(`^//</SYNC:${marker}>$`, 'm'));
   if (start === -1 || end === -1 || end < start) {
-    throw new Error(`${file}: SYNC-маркеры не найдены`);
+    throw new Error(`SYNC-маркеры ${marker} не найдены`);
   }
   return src
     .slice(src.indexOf('\n', start), end) // содержимое после строки-маркера
@@ -49,38 +64,42 @@ function extractBlock(file) {
 }
 
 let failed = false;
-let canonical = null;
-for (const file of FILES) {
-  let block;
-  try {
-    block = extractBlock(file);
-  } catch (e) {
-    console.error(`X ${file}: ${e.message}`);
-    failed = true;
-    continue;
-  }
-  if (canonical === null) {
-    canonical = block;
-    console.log(`= ${file}: каноник, ${block.split('\n').length} строк`);
-    continue;
-  }
-  if (block === canonical) {
-    console.log(`= ${file}: синхронно с каноником`);
-  } else {
-    failed = true;
-    // Первый расходящийся блок — показать место расхождения
-    const a = canonical.split('\n');
-    const b = block.split('\n');
-    let i = 0;
-    while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
-    console.error(`X ${file}: РАСХОЖДЕНИЕ с каноником (первое на строке ${i + 1} блока):`);
-    console.error(`    каноник: ${JSON.stringify(a[i] ?? '(конец)')}`);
-    console.error(`    файл:    ${JSON.stringify(b[i] ?? '(конец)')}`);
+for (const group of GROUPS) {
+  let canonical = null;
+  for (const file of [group.canonical, ...group.files]) {
+    let block;
+    try {
+      block = extractBlock(file, group.marker);
+    } catch (e) {
+      console.error(`X ${file} [${group.marker}]: ${e.message}`);
+      failed = true;
+      continue;
+    }
+    if (canonical === null) {
+      canonical = block;
+      console.log(`= ${file} [${group.marker}]: каноник, ${block.split('\n').length} строк`);
+      continue;
+    }
+    if (block === canonical) {
+      console.log(`= ${file} [${group.marker}]: синхронно с каноником`);
+    } else {
+      failed = true;
+      // Первый расходящийся блок — показать место расхождения
+      const a = canonical.split('\n');
+      const b = block.split('\n');
+      let i = 0;
+      while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
+      console.error(
+        `X ${file} [${group.marker}]: РАСХОЖДЕНИЕ с каноником (первое на строке ${i + 1} блока):`,
+      );
+      console.error(`    каноник: ${JSON.stringify(a[i] ?? '(конец)')}`);
+      console.error(`    файл:    ${JSON.stringify(b[i] ?? '(конец)')}`);
+    }
   }
 }
 
 if (failed) {
-  console.error('\nСИНХРОНИЗАЦИЯ СЛОМАНА — приведи SYNC-блоки к канонику server/auth-core.ts.');
+  console.error('\nСИНХРОНИЗАЦИЯ СЛОМАНА — запусти node scripts/apply-sync.mjs.');
   process.exit(1);
 }
-console.log('\nOK: все SYNC-блоки соответствуют канонику.');
+console.log('\nOK: все SYNC-блоки соответствуют каноникам.');

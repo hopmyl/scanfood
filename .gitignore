@@ -11,3 +11,4 @@ public/*.zip
 tool-results/
 tsconfig.tsbuildinfo
 scripts/tg-drafts/
+.smoke-*

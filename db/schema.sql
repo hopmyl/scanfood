@@ -71,3 +71,17 @@ CREATE TABLE IF NOT EXISTS admin_guard (
   failed  integer NOT NULL DEFAULT 0,
   last_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Этап 2 «OAuth» (идемпотентно; те же таблицы сам поднимает ensureSchema):
+-- oauth_handshake — одноразовый код обмена на Bearer после входа через Яндекс
+-- (5 минут, атомарный DELETE при обмене: повторно использовать нельзя);
+-- provider — способ создания аккаунта ('email' или 'yandex'; вход аккаунта
+-- по email через Яндекс — это привязка, provider не меняется).
+CREATE TABLE IF NOT EXISTS oauth_handshake (
+  code       text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '5 minutes'
+);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'email';
