@@ -37,6 +37,8 @@ import {
   clientIp,
   hashIp,
   rateLimited,
+  LOGIN_MAX_FAILED,
+  LOGIN_LOCK_MINUTES,
 } from '../server/auth-core.ts';
 
 let passed = 0;
@@ -303,6 +305,14 @@ ok('SCHEMA_SQL содержит anon_usage и signup_log (этап 1.2)', () => 
   assert.ok(SCHEMA_SQL.includes('CREATE TABLE IF NOT EXISTS signup_log'));
   assert.ok(SCHEMA_SQL.includes('PRIMARY KEY (ip_hash, week_start)'));
   assert.ok(SCHEMA_SQL.includes('signup_log_ip_time_idx'));
+});
+
+ok('блокировка входа: константы и колонки схемы на месте (брутфорс)', () => {
+  assert.equal(LOGIN_MAX_FAILED, 8);
+  assert.equal(LOGIN_LOCK_MINUTES, 15);
+  assert.ok(SCHEMA_SQL.includes('failed_count integer NOT NULL DEFAULT 0'));
+  assert.ok(SCHEMA_SQL.includes('failed_until timestamptz'));
+  assert.ok(SCHEMA_SQL.includes('CREATE TABLE IF NOT EXISTS admin_guard'));
 });
 
 console.log(`\nПрошло тестов: ${passed}`);

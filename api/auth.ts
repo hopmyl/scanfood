@@ -253,8 +253,13 @@ export const SCAN_BURST = { max: 8, windowMs: 5 * 60_000 } as const;
 /** Всплеск попыток входа/регистрации с одного IP (брутфорс паролей) */
 export const AUTH_BURST = { max: 10, windowMs: 5 * 60_000 } as const;
 
-/** Попыток неверного пароля админа с одного IP за окно */
+/** Попыток неверного пароля админа с одного IP за окно (счётчик в БД) */
 export const ADMIN_BURST = { max: 5, windowMs: 15 * 60_000 } as const;
+
+/** Блокировка аккаунта после серии неверных паролей (брутфорс одного email):
+ *  после LOGIN_MAX_FAILED неудач подряд вход закрыт на LOGIN_LOCK_MINUTES минут */
+export const LOGIN_MAX_FAILED = 8;
+export const LOGIN_LOCK_MINUTES = 15;
 
 /**
  * IP клиента из заголовков прокси (Vercel): первый hop x-forwarded-for,
@@ -410,6 +415,18 @@ CREATE TABLE IF NOT EXISTS signup_log (
 );
 
 CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);
+
+-- Блокировка аккаунта после серии неверных паролей (вход закрыт на время).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_count integer NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_until timestamptz;
+
+-- Счётчик неверных паролей админки по IP (в БД — надёжен на serverless,
+-- где in-memory лимитеры размазаны по инстансам).
+CREATE TABLE IF NOT EXISTS admin_guard (
+  ip_hash text PRIMARY KEY,
+  failed  integer NOT NULL DEFAULT 0,
+  last_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 
 /**
@@ -443,6 +460,9 @@ interface UserRow {
   quota_override: number | null;
   is_blocked: boolean;
   trial_ends_at: string | Date | null;
+  /** Этап 1.2: счётчик неудачных входов и момент блокировки (брутфорс) */
+  failed_count?: number | null;
+  failed_until?: string | Date | null;
 }
 
 /** Подключение на вызов (serverless: max 1, короткий idle) */
@@ -599,13 +619,46 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
 
     // login
     const rows = await sql`
-      SELECT id, email, plan, password_hash, password_salt, quota_override, is_blocked, trial_ends_at
+      SELECT id, email, plan, password_hash, password_salt, quota_override, is_blocked, trial_ends_at,
+             failed_count, failed_until
       FROM users WHERE email = ${email} LIMIT 1`;
     const u = rows[0] as UserRow | undefined;
+
+    // Этап 1.2: блокировка аккаунта после серии неверных паролей. Счётчик в БД,
+    // поэтому работает и при размазывании запросов по serverless-инстансам.
+    const failedUntil = u?.failed_until ? new Date(u.failed_until).getTime() : 0;
+    if (u && failedUntil > Date.now()) {
+      const min = Math.max(1, Math.ceil((failedUntil - Date.now()) / 60_000));
+      return sendJson(429, {
+        error: 'account_locked',
+        detail: `аккаунт временно заблокирован после неверных паролей — попробуйте через ${min} мин`,
+      });
+    }
+
     if (!u || !verifyPassword(password, u.password_salt, u.password_hash)) {
+      // Неверный пароль для СУЩЕСТВУЮЩего аккаунта — считаем серию неудач
+      if (u) {
+        const nextFailed = Number(u.failed_count ?? 0) + 1;
+        try {
+          if (nextFailed >= LOGIN_MAX_FAILED) {
+            await sql`UPDATE users SET failed_count = 0, failed_until = now() + (${LOGIN_LOCK_MINUTES} * interval '1 minute') WHERE id = ${u.id}`;
+          } else {
+            await sql`UPDATE users SET failed_count = ${nextFailed} WHERE id = ${u.id}`;
+          }
+        } catch (e) {
+          console.error('[auth] failed_count update error:', errMsg(e));
+        }
+      }
       return sendJson(401, { error: 'bad_credentials' });
     }
     if (u.is_blocked) return sendJson(403, { error: 'blocked' });
+
+    // Успешный вход — сбрасываем счётчик неудач
+    if (Number(u.failed_count ?? 0) > 0 || u.failed_until) {
+      await sql`UPDATE users SET failed_count = 0, failed_until = NULL WHERE id = ${u.id}`.catch(
+        (e: unknown) => console.error('[auth] failed reset error:', errMsg(e)),
+      );
+    }
 
     const usedRows = await sql`
       SELECT count FROM scan_usage WHERE user_id = ${u.id} AND week_start = ${mskWeekStart()} LIMIT 1`;

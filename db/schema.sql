@@ -59,3 +59,15 @@ CREATE TABLE IF NOT EXISTS signup_log (
 );
 
 CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);
+
+-- Блокировка аккаунта после серии неверных паролей (8 неудач подряд —
+-- вход закрыт на 15 минут; счётчик в БД, поэтому serverless не мешает).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_count integer NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_until timestamptz;
+
+-- Счётчик неверных паролей админки по IP (в БД, не в памяти инстанса).
+CREATE TABLE IF NOT EXISTS admin_guard (
+  ip_hash text PRIMARY KEY,
+  failed  integer NOT NULL DEFAULT 0,
+  last_at timestamptz NOT NULL DEFAULT now()
+);

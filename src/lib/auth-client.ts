@@ -104,6 +104,8 @@ function errorText(status: number, code: string | null, detail: string | null): 
       return detail ?? 'с этого адреса сегодня уже создано несколько аккаунтов — попробуйте завтра';
     case 'rate_limited':
       return detail ?? 'слишком много попыток — подождите несколько минут';
+    case 'account_locked':
+      return detail ?? 'слишком много неверных паролей — вход временно заблокирован';
     default:
       return status >= 500 ? 'сервер временно недоступен — попробуйте позже' : 'не получилось, попробуйте ещё раз';
   }

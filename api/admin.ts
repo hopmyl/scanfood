@@ -247,8 +247,13 @@ export const SCAN_BURST = { max: 8, windowMs: 5 * 60_000 } as const;
 /** Всплеск попыток входа/регистрации с одного IP (брутфорс паролей) */
 export const AUTH_BURST = { max: 10, windowMs: 5 * 60_000 } as const;
 
-/** Попыток неверного пароля админа с одного IP за окно */
+/** Попыток неверного пароля админа с одного IP за окно (счётчик в БД) */
 export const ADMIN_BURST = { max: 5, windowMs: 15 * 60_000 } as const;
+
+/** Блокировка аккаунта после серии неверных паролей (брутфорс одного email):
+ *  после LOGIN_MAX_FAILED неудач подряд вход закрыт на LOGIN_LOCK_MINUTES минут */
+export const LOGIN_MAX_FAILED = 8;
+export const LOGIN_LOCK_MINUTES = 15;
 
 /**
  * IP клиента из заголовков прокси (Vercel): первый hop x-forwarded-for,
@@ -404,6 +409,18 @@ CREATE TABLE IF NOT EXISTS signup_log (
 );
 
 CREATE INDEX IF NOT EXISTS signup_log_ip_time_idx ON signup_log (ip_hash, created_at);
+
+-- Блокировка аккаунта после серии неверных паролей (вход закрыт на время).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_count integer NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_until timestamptz;
+
+-- Счётчик неверных паролей админки по IP (в БД — надёжен на serverless,
+-- где in-memory лимитеры размазаны по инстансам).
+CREATE TABLE IF NOT EXISTS admin_guard (
+  ip_hash text PRIMARY KEY,
+  failed  integer NOT NULL DEFAULT 0,
+  last_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 
 /**
@@ -647,25 +664,52 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
   if (!process.env.ADMIN_PASSWORD?.trim()) {
     return sendJson(res, 503, { error: 'admin_not_configured' });
   }
+
+  const sql = db();
+  if (!sql) return sendJson(res, 503, { error: 'db_not_configured' });
+
   if (!adminPasswordOk(pwGiven)) {
-    // Этап 1.2: перебор пароля админа — 5 неверных попыток за 15 минут с IP,
-    // дальше 429 вместо 401 (окно продлевается новыми неверными попытками —
-    // rateLimited считает каждую попытку до лимита)
+    // Этап 1.2: перебор пароля админки — счётчик в БД (надёжен на serverless,
+    // где in-memory лимитеры не накапливаются между инстансами): не больше
+    // ADMIN_BURST.max неверных попыток за окно с одного IP.
     const ipHash = hashIp(
       clientIp(req.headers),
       process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
     );
-    if (rateLimited(`admin:${ipHash}`, ADMIN_BURST.max, ADMIN_BURST.windowMs)) {
-      return sendJson(res, 429, {
-        error: 'rate_limited',
-        detail: 'слишком много неверных попыток — подождите 15 минут',
-      });
+    try {
+      await ensureSchema(sql);
+      const winIso = new Date(Date.now() - ADMIN_BURST.windowMs).toISOString();
+      const g = await sql`
+        INSERT INTO admin_guard (ip_hash, failed, last_at)
+        VALUES (${ipHash}, 1, now())
+        ON CONFLICT (ip_hash) DO UPDATE SET
+          failed = CASE WHEN admin_guard.last_at < ${winIso} THEN 1 ELSE admin_guard.failed + 1 END,
+          last_at = now()
+        RETURNING failed`;
+      const failed = Number((g[0] as { failed: number } | undefined)?.failed ?? 1);
+      if (failed > ADMIN_BURST.max) {
+        sql.end();
+        return sendJson(res, 429, {
+          error: 'rate_limited',
+          detail: 'слишком много неверных попыток — подождите 15 минут',
+        });
+      }
+    } catch (e) {
+      // сбой счётчика не должен блокировать вход владельцу — fail-open
+      console.error('[admin] guard error:', errMsg(e));
     }
     return sendJson(res, 401, { error: 'bad_admin_password' });
   }
-
-  const sql = db();
-  if (!sql) return sendJson(res, 503, { error: 'db_not_configured' });
+  // Верный пароль — сбрасываем счётчик неудач этого IP
+  try {
+    const ipHashOk = hashIp(
+      clientIp(req.headers),
+      process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
+    );
+    await sql`DELETE FROM admin_guard WHERE ip_hash = ${ipHashOk}`;
+  } catch {
+    /* не критично */
+  }
 
   let body: { action?: unknown; user_id?: unknown; plan?: unknown; quota?: unknown; blocked?: unknown; days?: unknown };
   try {
