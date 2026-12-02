@@ -6,7 +6,7 @@ import { cn } from '../lib/utils';
 
 const items = [
   { to: '/', label: 'Каталог', icon: Home },
-  { to: '/pantry', label: 'Запасы', icon: PackageOpen },
+  { to: '/pantry', label: 'Кладовая', icon: PackageOpen },
   { to: '/shopping', label: 'Покупки', icon: ShoppingCart, badge: true },
   { to: '/scan', label: 'Скан', icon: ScanLine, center: true },
   { to: '/diary', label: 'Дневник', icon: NotebookPen },

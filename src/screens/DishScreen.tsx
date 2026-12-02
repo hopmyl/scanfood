@@ -7,7 +7,6 @@ import {
   CookingPot,
   Crown,
   Heart,
-  Infinity as InfinityIcon,
   Lock,
   Minus,
   NotebookPen,
@@ -276,7 +275,7 @@ export default function DishScreen() {
       </div>
       {cookedInfo !== null && (
         <p className="mt-1.5 text-center text-[11px] font-medium text-good" role="status">
-          Ужин в дневнике · из Кладовой вычтено {cookedInfo}{' '}
+          Блюдо в дневнике · из Кладовой вычтено {cookedInfo}{' '}
           {pluralRu(cookedInfo, 'продукт', 'продукта', 'продуктов')}
         </p>
       )}
@@ -297,14 +296,16 @@ export default function DishScreen() {
           </p>
           <ul className="mt-4 space-y-2 text-left">
             <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
-              <InfinityIcon size={16} className="shrink-0 text-accent" />
-              Все {FREE_DISHES_COUNT + PRO_DISHES_COUNT} рецептов: {FREE_DISHES_COUNT}{' '}
-              {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} бесплатно, {PRO_DISHES_COUNT}{' '}
-              {pluralRu(PRO_DISHES_COUNT, 'авторское', 'авторских', 'авторских')} — с PRO
+              <Sparkles size={16} className="shrink-0 text-accent" />
+              Все {FREE_DISHES_COUNT + PRO_DISHES_COUNT}{' '}
+              {pluralRu(FREE_DISHES_COUNT + PRO_DISHES_COUNT, 'рецепт', 'рецепта', 'рецептов')}:{' '}
+              {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} бесплатно,{' '}
+              {PRO_DISHES_COUNT} {pluralRu(PRO_DISHES_COUNT, 'авторское', 'авторских', 'авторских')} —
+              с PRO
             </li>
             <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
               <Sparkles size={16} className="shrink-0 text-accent" />
-              Безлимитные сканы и КБЖУ без размытия
+              5 сканов в неделю и КБЖУ без размытия
             </li>
           </ul>
           <button
@@ -322,7 +323,7 @@ export default function DishScreen() {
             Сравнить тарифы PRO
           </Link>
           <p className="mt-2 text-[11px] text-ink-3">
-            Тестовый режим: подписка включается без оплаты. Год — 166 ₽/мес.
+            Тестовый режим: подписка включается без оплаты. Год — 1 490 ₽ (≈124 ₽/мес).
           </p>
         </section>
       ) : (
@@ -382,7 +383,7 @@ export default function DishScreen() {
           <div>
             <p className="text-sm font-semibold text-ink">Порции</p>
             <p className="mt-0.5 text-[11px] text-ink-2">
-              {isPro ? 'Ингредиенты пересчитаются автоматически' : 'В Лайте — до 2, в PRO — до 12'}
+              {isPro ? 'Ингредиенты пересчитаются автоматически' : 'В Лайте — до 2 человек, в PRO — до 12 человек'}
             </p>
           </div>
           <div className="flex items-center gap-3">

@@ -76,14 +76,14 @@ export default function AccountSection() {
           {/* Баннер пробного ПРО: активен / только что закончился */}
           {trial?.active ? (
             <p className="mt-2 rounded-xl bg-pro/10 px-3 py-2 text-[11px] leading-snug text-pro-ink">
-              ПРО открыт на неделю бесплатно — попробуйте всё. Активен до{' '}
+              PRO открыт на неделю бесплатно — попробуйте всё. Активен до{' '}
               <b>{trialEnd}</b>
               {trial.daysLeft > 0 ? ` · осталось ${trial.daysLeft} дн.` : ' · последний день'}, дальше — тариф Лайт
               (1 скан/нед), PRO можно оформить отдельно.
             </p>
           ) : trial && !trial.active ? (
             <p className="mt-2 rounded-xl bg-soft px-3 py-2 text-[11px] leading-snug text-ink-2">
-              Пробный ПРО закончился {trialEnd ? `(${trialEnd})` : ''} — сейчас тариф Лайт. PRO с 5 сканами в неделю
+              Пробный PRO закончился {trialEnd ? `(${trialEnd})` : ''} — сейчас тариф Лайт. PRO с 5 сканами в неделю
               можно оформить отдельно.
             </p>
           ) : null}
@@ -105,7 +105,7 @@ export default function AccountSection() {
               />
             </div>
             <p className="mt-1 text-[10px] leading-snug text-ink-3">
-              Лимит действует на аккаунт во всех устройствах: Лайт — 1/нед, PRO — 5/нед, «Семья» — 25/нед.
+              Лимит действует на аккаунт на всех устройствах: Лайт — 1/нед, PRO — 5/нед, «Семья» — 25/нед.
               При регистрации — PRO на 7 дней бесплатно.
             </p>
           </div>
@@ -136,7 +136,7 @@ export default function AccountSection() {
             {tab === 'register' ? (
               <>
                 {' '}
-                <b className="text-pro-ink">Регистрация сразу даёт ПРО на 7 дней бесплатно</b> — 5 сканов в неделю,
+                <b className="text-pro-ink">Регистрация сразу даёт PRO на 7 дней бесплатно</b> — 5 сканов в неделю,
                 чтобы попробовать всё до оформления подписки.
               </>
             ) : (
@@ -201,7 +201,7 @@ export default function AccountSection() {
               ? 'Секунду…'
               : tab === 'login'
                 ? 'Войти'
-                : 'Создать аккаунт — ПРО на 7 дней бесплатно'}
+                : 'Создать аккаунт — PRO на 7 дней бесплатно'}
           </button>
         </>
       )}

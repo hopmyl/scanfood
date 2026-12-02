@@ -9,7 +9,7 @@ import {
   CookingPot,
   Crown,
   ImagePlus,
-  Infinity as InfinityIcon,
+  Zap,
   Lock,
   Package,
   Pencil,
@@ -25,7 +25,7 @@ import {
 import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
 import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
 import DishCard from '../components/DishCard';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
 import { cn, pluralRu } from '../lib/utils';
 import { scanProducts } from '../lib/scan-client';
 
@@ -955,8 +955,8 @@ export default function ScanScreen() {
   const product = productState.kind === 'found' ? productState.product : null;
 
   const headerHint = useMemo(() => {
-    if (isPro) return 'PRO: безлимитные сканы';
-    return `Лайт: осталось ${scansLeft} из 5 сканов`;
+    if (isPro) return `PRO: ${PRO_SCANS_LIMIT} сканов в неделю`;
+    return `Лайт: осталось ${scansLeft} из ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скана', 'сканов', 'сканов')} в неделю`;
   }, [isPro, scansLeft]);
 
   /** Результат распознавания — общий для «Продуктов» и демо-чека */
@@ -1052,16 +1052,18 @@ export default function ScanScreen() {
           </span>
           <h2 className="text-lg font-bold text-ink">Сканы закончились</h2>
           <p className="mt-1 mb-4 text-sm text-ink-2">
-            Ты использовал все 5 сканов Лайт-версии. Переключись на PRO, чтобы продолжить.
+            Ты использовал весь недельный лимит Лайта — {FREE_SCANS_LIMIT}{' '}
+            {pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} в неделю. PRO даёт {PRO_SCANS_LIMIT} сканов в неделю —
+            первые 7 дней бесплатны после регистрации.
           </p>
           <ul className="mb-5 space-y-2 text-left">
             <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
-              <InfinityIcon size={16} className="shrink-0 text-accent" />
-              Безлимитные сканирования продуктов и чек одним фото
+              <Zap size={16} className="shrink-0 text-accent" />
+              {PRO_SCANS_LIMIT} сканов в неделю: продукты и чек одним фото
             </li>
             <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
               <Sparkles size={16} className="shrink-0 text-accent" />
-              КБЖУ без размытия и порции до 12
+              КБЖУ без размытия и порции до 12 человек
             </li>
           </ul>
           <button
@@ -1336,11 +1338,11 @@ export default function ScanScreen() {
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-semibold text-accent-ink">
                     Недельный лимит сканов по тарифу «{quotaFail.planLabel}»{quotaFail.trialActive ? ' (пробный)' : ''} исчерпан
-                    {' '}({quotaFail.limit} из {quotaFail.limit} в неделю)
+                    {' '}({quotaFail.limit} в неделю)
                   </p>
                   <p className="mt-1 text-[11px] text-accent-ink/80">
                     {quotaFail.trialActive
-                      ? 'Это бесплатный пробный ПРО — лимит обновится в понедельник. Дальше можно оформить PRO или «Семью».'
+                      ? 'Это бесплатный пробный PRO — лимит обновится в понедельник. Дальше можно оформить PRO или «Семью».'
                       : 'Обновится'}
                     {!quotaFail.trialActive &&
                       ` ${quotaFail.resetsAt ? new Date(quotaFail.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'в понедельник'} в 00:00 по Москве. PRO — 5 сканов в неделю, «Семья» — 25.`}
@@ -1651,7 +1653,7 @@ export default function ScanScreen() {
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
               >
                 <RefreshCw size={16} />
-                Демо-чек: 6–10 позиций в Кладовую
+                Демо-чек: 6–9 позиций в Кладовую
               </button>
               <p className="mt-2 text-[11px] text-ink-3">
                 Позиции можно снять галочками и переименовать — как после обычного скана
@@ -1913,7 +1915,7 @@ function ScanResult({
           Вся база рецептов →
         </Link>
         <Link to="/pantry" className="text-xs font-medium text-ink-3 hover:text-ink-2">
-          Мои запасы →
+          Моя Кладовая →
         </Link>
         <button
           type="button"

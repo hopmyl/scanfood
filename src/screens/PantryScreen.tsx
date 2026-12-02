@@ -157,7 +157,7 @@ export default function PantryScreen() {
   return (
     <div>
       <header className="mb-4">
-        <h1 className="text-xl font-bold tracking-tight text-ink">Запасы дома</h1>
+        <h1 className="text-xl font-bold tracking-tight text-ink">Кладовая</h1>
         <p className="text-xs text-ink-2">
           {pantry.length} {pluralRu(pantry.length, 'баночка', 'баночки', 'баночек')} в шкафчике —
           из них подбираются рецепты

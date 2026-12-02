@@ -120,7 +120,11 @@ interface AppState {
   resetProgress: () => void;
 }
 
-export const FREE_SCANS_LIMIT = 5;
+/** Лайт: 1 скан в неделю (окно — понедельник 00:00 МСК; для авторизованных квоту ведёт сервер) */
+export const FREE_SCANS_LIMIT = 1;
+/** PRO: 5 сканов в неделю, Семья: 25 */
+export const PRO_SCANS_LIMIT = 5;
+export const FAMILY_SCANS_LIMIT = 25;
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -151,7 +155,7 @@ export const useAppStore = create<AppState>()(
       performScan: () => {
         const { userProfile } = get();
 
-        // PRO — безлимит, но счётчик сканирований всё равно растёт
+        // PRO-демо: локальный счётчик не списывается — реальную квоту ведёт сервер
         if (userProfile.isPro) {
           set({
             userProfile: { ...userProfile, scannedTotal: userProfile.scannedTotal + 1 },
@@ -175,7 +179,7 @@ export const useAppStore = create<AppState>()(
 
       refundScan: () => {
         const { userProfile } = get();
-        // PRO — безлимит, возвращать нечего; выше лимита не поднимаем
+        // PRO-демо: локальный счётчик не списывается
         if (userProfile.isPro) return;
         if (userProfile.scansLeft >= FREE_SCANS_LIMIT) return;
         set({

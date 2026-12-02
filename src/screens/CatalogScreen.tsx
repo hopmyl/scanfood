@@ -157,7 +157,7 @@ export default function CatalogScreen() {
         />
       </div>
 
-      {/* Быстрые фильтры — раньше прятались среди 260 карточек */}
+      {/* Быстрые фильтры — раньше прятались среди 399 карточек */}
       <FilterRow label="Быстро">
         <button
           type="button"

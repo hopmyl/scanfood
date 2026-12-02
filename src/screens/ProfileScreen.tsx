@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import ProToggle from '../components/ProToggle';
 import AccountSection from '../components/AccountSection';
-import { useAppStore, FREE_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
+import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { cn, pluralRu } from '../lib/utils';
 
 const THEMES: Array<{ id: ThemeId; labelRu: string; bg: string; accent: string; ring: string }> = [
@@ -41,15 +41,15 @@ export default function ProfileScreen() {
 
   const stats = [
     { label: 'Сканирований', value: String(scannedTotal), icon: ScanLine },
-    { label: 'Осталось сканов', value: isPro ? '∞' : String(scansLeft), icon: InfinityIcon },
+    { label: 'Осталось сканов', value: String(scansLeft), icon: ScanLine },
     { label: 'В избранном', value: String(favoritesCount), icon: Heart },
   ];
 
   const proBenefits = [
     {
       icon: InfinityIcon,
-      title: 'Безлимитный ИИ-скан + чек',
-      text: `Лайт: ${FREE_SCANS_LIMIT} сканов. PRO: сканы без лимита и чек одним фото — 15–20 продуктов в Кладовую`,
+      title: 'ИИ-скан + чек одним фото',
+      text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} в неделю. PRO: ${PRO_SCANS_LIMIT} сканов в неделю и чек одним фото — 15–20 продуктов сразу в Кладовую`,
     },
     {
       icon: CookingPot,
@@ -68,8 +68,8 @@ export default function ProfileScreen() {
     },
     {
       icon: BarChart3,
-      title: 'КБЖУ и порции до 12',
-      text: 'КБЖУ без размытия, порции до 12 с автопересчётом ингредиентов',
+      title: 'КБЖУ и порции до 12 человек',
+      text: 'КБЖУ без размытия, порции до 12 человек с автопересчётом ингредиентов',
     },
     {
       icon: Timer,
@@ -79,7 +79,7 @@ export default function ProfileScreen() {
     {
       icon: Receipt,
       title: 'Семейный доступ (Семья)',
-      text: 'Общая Кладовая и синхронный список покупок до 4 человек',
+      text: `${FAMILY_SCANS_LIMIT} сканов в неделю · до 5 устройств: общая Кладовая и синхронный список покупок`,
     },
   ];
 
@@ -99,7 +99,7 @@ export default function ProfileScreen() {
             )}
           >
             <Crown size={12} className={cn(isPro && 'fill-current')} />
-            {isPro ? 'PRO-подписка' : 'Лайт версия'}
+            {isPro ? 'PRO-подписка' : 'Тариф Лайт'}
           </span>
         </div>
       </div>
@@ -134,8 +134,8 @@ export default function ProfileScreen() {
             </p>
             <p className="mt-0.5 text-xs text-ink-2">
               {isPro
-                ? 'PRO активен: сканы, КБЖУ и порции без ограничений'
-                : `Лайт: ${scansLeft} из ${FREE_SCANS_LIMIT} сканов осталось`}
+                ? `PRO активен: ${PRO_SCANS_LIMIT} сканов в неделю, КБЖУ и порции до 12 человек`
+                : `Лайт: осталось ${scansLeft} из ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скана', 'сканов', 'сканов')} на этой неделе`}
             </p>
           </div>
           {/* ✅ Тумблер вынесен в компонент ProToggle — см. src/components/ProToggle.tsx */}
@@ -153,7 +153,7 @@ export default function ProfileScreen() {
           <>
             <p className="mt-1 text-2xl font-bold text-good">
               ~{(cookedFromPantry * 180).toLocaleString('ru-RU')} ₽
-              <span className="ml-1 text-sm font-medium text-ink-3">спасено от порчи</span>
+              <span className="ml-1 text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
             </p>
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}

@@ -108,7 +108,7 @@ export default function ShoppingScreen() {
             Заказать в 1 клик
           </h2>
           <p className="mt-0.5 text-xs text-ink-2">
-            Зачеркнутого достаточно? Остальное довезут — выбери свою доставку
+            Зачёркнутого достаточно? Остальное довезут — выбери свою доставку
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {DELIVERY_SERVICES.map((s) => (

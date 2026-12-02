@@ -709,7 +709,7 @@ export default function DiaryScreen() {
                   onClick={togglePro}
                   className="flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
-                  Включить PRO (тест)
+                  Включить PRO (тестовый режим)
                 </button>
                 <button
                   type="button"

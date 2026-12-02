@@ -1,7 +1,7 @@
 /**
- * Тарифы PRO (стратегия монетизации 26.11):
- *   Lite 0 ₽ · PRO Месяц 299 ₽ · PRO Год 1 990 ₽ (хит, −45%) ·
- *   PRO Семья 2 990 ₽ (до 4 человек) · PRO Навсегда 4 990 ₽.
+ * Тарифы PRO (финал, 02.12):
+ *   Лайт 0 ₽ — 1 скан/нед · PRO 199 ₽/мес или 1 490 ₽/год — 5 скан/нед ·
+ *   PRO Семья 890 ₽/мес или 8 900 ₽/год — 25 скан/нед, до 5 устройств.
  *
  * Приложение пока в тестовом режиме без биллинга: кнопка тарифа включает
  * PRO-режим локально (togglePro) — как только появится ЮKassa/СБП,
@@ -28,10 +28,10 @@ import {
   COLLECTIONS,
 } from '../data/collections';
 import { FREE_DISHES_COUNT, PRO_DISHES_COUNT } from '../data/dishes';
-import { useAppStore, FREE_SCANS_LIMIT } from '../store/useAppStore';
+import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
 import { cn, pluralRu } from '../lib/utils';
 
-const PER_MONTH_PRICE = 299;
+const PER_MONTH_PRICE = 199;
 
 interface Tier {
   id: string;
@@ -54,8 +54,8 @@ const TIERS: Tier[] = [
   {
     id: 'year',
     titleRu: 'PRO Год',
-    priceRub: 1990,
-    perLine: '≈ 166 ₽ в месяц',
+    priceRub: 1490,
+    perLine: '≈ 124 ₽ в месяц',
     hit: true,
     oldPrice: PER_MONTH_PRICE * 12,
     noteRu: 'Дешевле одного выброшенного пучка зелени и йогурта',
@@ -63,24 +63,17 @@ const TIERS: Tier[] = [
   {
     id: 'family',
     titleRu: 'PRO Семья',
-    priceRub: 2990,
-    perLine: 'до 4 человек · ≈ 249 ₽ в месяц',
-    noteRu: 'Общая Кладовая и синхронный список покупок',
-  },
-  {
-    id: 'forever',
-    titleRu: 'PRO Навсегда',
-    priceRub: 4990,
-    perLine: 'Один платёж, без подписки',
-    noteRu: 'Для тех, кто ненавидит подписки',
+    priceRub: 890,
+    perLine: '25 сканов в неделю · до 5 устройств',
+    noteRu: '8 900 ₽ в год · общая Кладовая и синхронный список покупок',
   },
 ];
 
 const FEATURES = [
   {
     icon: InfinityIcon,
-    title: 'Безлимитный ИИ-скан',
-    text: `Лайт: ${FREE_SCANS_LIMIT} сканов. PRO: сколько угодно — холодильник, полка, готовая тарелка`,
+    title: 'ИИ-скан продуктов',
+    text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} в неделю. PRO: ${PRO_SCANS_LIMIT} — холодильник, полка, готовая тарелка`,
   },
   {
     icon: Receipt,
@@ -105,7 +98,7 @@ const FEATURES = [
   {
     icon: BarChart3,
     title: 'КБЖУ без размытия',
-    text: 'Порции до 12 с автопересчётом ингредиентов',
+    text: 'Порции до 12 человек с автопересчётом ингредиентов',
   },
   {
     icon: Timer,
@@ -165,9 +158,9 @@ export default function ProScreen() {
           PRO — окупается за первую неделю
         </h1>
         <p className="mx-auto mt-1 max-w-xs text-sm text-ink-2">
-          {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} бесплатны
-          всегда. PRO добавляет {PRO_DISHES_COUNT} авторских рецептов, безлимитный скан и
-          автоматику против выброшенной еды.
+          {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} каталога —
+          бесплатно всегда. PRO добавляет {PRO_DISHES_COUNT} авторских рецептов, {PRO_SCANS_LIMIT}{' '}
+          сканов в неделю, скан чека одним фото и автоматику против выброшенной еды.
         </p>
       </header>
 
@@ -178,7 +171,7 @@ export default function ProScreen() {
           <>
             <p className="mt-1.5 text-2xl font-bold text-good">
               ~{savedRub.toLocaleString('ru-RU')} ₽
-              <span className="ml-1 text-sm font-medium text-ink-3">спасено от порчи</span>
+              <span className="ml-1 text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
             </p>
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}
@@ -209,7 +202,7 @@ export default function ProScreen() {
             >
               {t.hit && (
                 <span className="absolute -top-2.5 left-4 rounded-full bg-pro px-3 py-0.5 text-[11px] font-bold text-white shadow-sm">
-                  ХИТ · выгода 44%
+                  ХИТ · выгода ≈38%
                 </span>
               )}
               <div className="flex items-start justify-between gap-3 pt-1">
@@ -250,7 +243,7 @@ export default function ProScreen() {
                 ) : (
                   <>
                     <Crown size={15} className="fill-current" />
-                    Выбрать {t.titleRu.replace('PRO ', '')}
+                    Выбрать {t.id === 'family' ? '«Семью»' : t.titleRu.replace('PRO ', '')}
                   </>
                 )}
               </button>
@@ -271,7 +264,7 @@ export default function ProScreen() {
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-ink-2">
           {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} домашней
-          классики, ручная Кладовая, {FREE_SCANS_LIMIT} сканов камеры, штрих-коды без лимита,
+          классики, ручная Кладовая, {FREE_SCANS_LIMIT} {pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} камеры, штрих-коды без лимита,
           список покупок и дневник калорий — всё это работает без подписки.
         </p>
       </section>
