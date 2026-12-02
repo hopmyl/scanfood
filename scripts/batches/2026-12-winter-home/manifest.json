@@ -1,0 +1,66 @@
+{
+  "batch": "2026-12-winter-home",
+  "titleRu": "Партия W01 «Зимняя домашняя классика»",
+  "dishes": [
+    {
+      "id": "uzbek-plov-beef",
+      "nameRu": "Плов с говядиной по-узбекски",
+      "category": "meat",
+      "subject": "Uzbek beef plov on a large shared platter: crumbly long-grain rice with caramel tint, tender broken chunks of stewed beef, golden julienned carrots, one whole baked garlic head pressed into the rice, scattered cumin and fresh dill"
+    },
+    {
+      "id": "golubtsy",
+      "nameRu": "Голубцы домашние с мясом и рисом",
+      "category": "meat",
+      "subject": "Russian stuffed cabbage rolls golubtsy: six soft pale-green cabbage parcels filled with minced meat and rice, simmered in pink tomato-sour-cream sauce in a deep matte pan, one roll cut open showing the filling"
+    },
+    {
+      "id": "beef-kotlety",
+      "nameRu": "Котлеты мясные домашние",
+      "category": "meat",
+      "subject": "Russian homemade meat cutlets: seven oval pan-fried mixed beef-pork patties with uneven golden-brown crust piled on a matte ceramic plate, mashed potatoes and a pickled cucumber beside, one cutlet broken showing juicy fibrous interior"
+    },
+    {
+      "id": "meatball-soup",
+      "nameRu": "Суп с фрикадельками",
+      "category": "soups",
+      "subject": "Russian meatball soup in a wide bowl: clear golden broth with six small round meatballs, soft potato cubes, thin vermicelli curls, orange carrot slices and fresh dill floating on top, simple metal spoon in the bowl"
+    },
+    {
+      "id": "mushroom-potato-soup",
+      "nameRu": "Грибной суп с картофелем",
+      "category": "soups",
+      "subject": "Rustic Russian mushroom and potato soup in a matte ceramic bowl: creamy pale broth with browned mushroom slices, soft potato cubes, golden fried onions on top, dill sprig, second plate with rye bread beside the bowl"
+    },
+    {
+      "id": "stewed-cabbage",
+      "nameRu": "Капуста тушёная с курицей",
+      "category": "veg",
+      "subject": "Russian stewed cabbage with chicken in a deep braising pan: soft translucent braised white cabbage with dark tomato tint, tender torn pieces of braised chicken thigh, bay leaf, uneven honest home cooking texture"
+    },
+    {
+      "id": "whole-roast-chicken",
+      "nameRu": "Курица в духовке целиком",
+      "category": "chicken",
+      "subject": "Whole roasted chicken on a home baking tray: golden-brown crispy uneven skin on a whole bird, roasted potato halves and garlic cloves in juices around it, lemon half, carving knife resting on the tray"
+    },
+    {
+      "id": "chicken-liver-smetana",
+      "nameRu": "Куриная печень в сметане",
+      "category": "chicken",
+      "subject": "Chicken liver in sour cream sauce in a small black frying pan: tender glossy chicken livers with soft golden onion half-rings in a pale creamy sauce, sprinkled with chopped dill, slice of bread beside the pan"
+    },
+    {
+      "id": "zucchini-fritters",
+      "nameRu": "Оладьи из кабачков",
+      "category": "breakfast",
+      "subject": "Russian zucchini fritters: a short stack of five uneven golden-green vegetable pancakes with visible green flecks and crispy edges on a small plate, white sour cream dollop melting on top, fresh dill, halved tomatoes beside"
+    },
+    {
+      "id": "fish-klyar",
+      "nameRu": "Рыба в кляре",
+      "category": "fish",
+      "subject": "Homemade fried white fish in batter: five irregular golden crispy battered fish fillet strips on a plate lined with a paper towel, lemon wedge, mashed potato portion, a few fallen batter crumbs on the plate"
+    }
+  ]
+}
