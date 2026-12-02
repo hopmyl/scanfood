@@ -2,28 +2,29 @@
 /**
  * Генератор дневного контент-пака СканРецепт для соцсетей.
  *
- * Собирает из базы блюд (только опубликованные, с фото) готовые тексты:
- *   — Телеграм: 3 поста (рецепт дня с фото, совет дня, вечерний опрос);
- *   — ВКонтакте, Дзен, Инстаграм: заготовки для владельца (копипаст).
+ * ВАЖНО (правило после инцидента 2026-12-02): тексты описывают только то,
+ * что реально есть в продукте: фото продуктов → распознавание → рецепты,
+ * каталог, запасы, список покупок, фильтры, PRO (БЖУ), дневник.
+ * Про «сканирование бумажных рецептов» писать НЕЛЬЗЯ — такой фичи нет.
+ * Автопроверка: scripts/tg-critic.mjs (запускается автоматически, FAIL = exit 3).
  *
  * Использование:
- *   node scripts/tg-content.mjs                        — сгенерировать пак на сегодня
+ *   node scripts/tg-content.mjs                        — пак на сегодня (dry-run + критик)
  *   node scripts/tg-content.mjs --date 2026-12-03      — пак на конкретную дату
  *   node scripts/tg-content.mjs --publish              — опубликовать ТГ-посты (нужен scripts/.env)
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
  *
- * Пак пишется в scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате:
- * один и тот же день всегда даёт один и тот же пак (можно перегенерировать).
+ * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sendText, sendPhoto, sendPoll } from './tg-post.mjs';
+import { validatePack, APPROVED_CTAS, SITE } from './tg-critic.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SITE = 'https://scanrecipe.ru';
 
 // ---------- 1. Загрузка базы блюд (esbuild-бандл TS во временный mjs) ----------
 async function loadDishes() {
@@ -37,22 +38,22 @@ async function loadDishes() {
   return { DISHES: mod.DISHES, CATEGORY_META: mod.CATEGORY_META };
 }
 
-// ---------- 2. Советы дня (ротация) ----------
+// ---------- 2. Советы дня — ТОЛЬКО про реальные фичи продукта ----------
 const TIPS = [
-  'Бабушкин блокнот с рецептами живёт в одном экземпляре. Отсканируйте его в СканРецепт — и рецепты семьи всегда под рукой, даже на даче.',
-  'Совет: сканируйте рецепты не по одному, а сразу пачкой. Пять минут с телефоном — и вся стопка вырезок из журналов стала аккуратной библиотекой.',
-  'Продукты лежат в холодильнике, а ideas нет? Сканер подскажет, что приготовить из того, что уже есть — без похода в магазин.',
-  'Записали рецепт от подруги на салфетке? Сфотографируйте его в СканРецепт — салфетка потеряется, рецепт останется.',
-  'Готовите по бумажному рецепту и постоянно теряете страницу? На телефоне рецепт всегда открыт на нужном шаге, руки остаются чистыми.',
-  'Список покупок собирается сам: выбрали рецепты на неделю — все ингредиенты уже в списке, осталось отметить, что дома есть.',
-  'Мамина тетрадка, тетрадь по кулинарии 1985 года, вырезки — сканер распознаёт рукописные рецепты и превращает их в аккуратные карточки.',
-  'Делите рецепт на порции: в карточке блюда можно пересчитать количество ингредиентов на любое число гостей.',
-  'Храните рецепты по категориям: завтраки, супы, выпечка. В СканРецепт всё само разложится по полкам каталога.',
-  'Планируете ужин на компанию? Смотрите время приготовления заранее — фильтр «до 30 минут» спасает в будни.',
-  'Учёные говорят, что 70% семейных рецептов теряется за одно поколение. Отсканируйте семейную тетрадь — это час дел, а память — навсегда.',
-  'Совет для ПП: в каждой карточке блюда есть калорийность, а в PRO — БЖУ. Отсканируйте свои рецепты и считайте без калькулятора.',
-  'Перед праздниками удобно открыть избранные рецепты заранее: жмите звёздочку в карточке — рецепт сохранится в «Избранном».',
-  'Рецепт на иностранном языке? Сканер распознаёт текст и переводит его в карточку — ингредиенты и шаги будут на русском.',
+  'Не знаешь, что приготовить на ужин? Открой раздел «Скан», сфотографируй продукты из холодильника — приложение распознает их и подберёт рецепты.',
+  'Список покупок собирается сам: выбрал рецепты на неделю — все ингредиенты уже в списке, осталось отметить, что дома есть.',
+  'В каждой карточке рецепта указано время готовки. Фильтр «до 30 минут» выручает в будни, когда времени мало.',
+  'Готовите на компанию? Ингредиенты рецепта пересчитываются на нужное число порций одним нажатием.',
+  'Следите за калорийностью? В каталоге есть фильтры «до 300», «300–500» и «500–700 ккал» — меню под вашу цель.',
+  'Нажмите звёздочку в карточке блюда — рецепт попадёт в «Избранное» и будет под рукой, когда решите его готовить.',
+  'Раздел «Запасы»: отметьте продукты, которые есть дома, — и получите подборку рецептов именно из них.',
+  'Дневник готовки показывает, какие блюда вы готовили: удобно планировать меню на неделю и не повторяться.',
+  'В каталоге — {count} рецептов по категориям: супы, курица, мясо, рыба, выпечка и другие. Выбирайте и готовьте.',
+  'PRO-подписка открывает БЖУ по каждому рецепту: белки, жиры и углеводы на порцию для тех, кто считает нутриенты.',
+  'Сложность указана в каждой карточке: «лёгкая», «средняя» или «высокая». Новичкам на кухне удобнее начинать с лёгких рецептов.',
+  'После регистрации новая неделя PRO бесплатно: БЖУ, пересчёт порций и всё остальное — без ограничений.',
+  'Рецепты со всего мира: итальянская паста, грузинские супы, азиатское карри — фильтр по кухне поможет выбрать направление.',
+  'Фото продуктов → готовые идеи ужина: так работает сканер СканРецепт. Попробуйте сегодня — это быстрее, чем листать каталог.',
 ];
 
 const DIFF_LABEL = { easy: 'лёгкая', medium: 'средняя', hard: 'высокая' };
@@ -78,32 +79,31 @@ function pickDishes(DISHES, dateKey) {
 }
 
 // ---------- 4. Тексты постов ----------
-function tgCaption(dish, cat) {
+function tgCaption(dish, cat, cta) {
   const meta = cat[dish.category] || {};
-  const parts = [
+  return [
     `<b>${esc(dish.nameRu)}</b> ${meta.emoji || '🍽'}`,
     `${meta.labelRu || dish.category} • ⏱ ${dish.timeMin ? dish.timeMin + ' мин' : 'время на сайте'} • 🔥 ${dish.kcal} ккал • сложность: ${DIFF_LABEL[dish.difficulty] || 'средняя'}`,
     '',
-    `Полный рецепт с шагами и фото — на сайте:`,
+    `Полный рецепт с шагами и фото:`,
     `<a href="${SITE}/dish/${dish.id}">${SITE}/dish/${dish.id}</a>`,
     '',
-    `📲 СканРецепт — сканируйте свои бумажные рецепты: они всегда будут с вами.`,
-  ];
-  return parts.join('\n');
+    cta,
+  ].join('\n');
 }
 
-function tipText(tip) {
+function tipText(tipRaw) {
   return [
     `💡 <b>Совет дня</b>`,
     '',
-    esc(tip),
+    esc(tipRaw),
     '',
-    `Все рецепты — в каталоге: <a href="${SITE}">${SITE.replace('https://', '')}</a>`,
+    `Каталог рецептов: <a href="${SITE}">${SITE.replace('https://', '')}</a>`,
   ].join('\n');
 }
 
 function pollText(dishOfDay) {
-  return `Готовим сегодня? Выберите, о каком рецепте рассказать завтра 👇 (сегодня был «${dishOfDay.nameRu}»)`;
+  return `Какой рецепт разобрать в завтрашнем посте? Голосуйте 👇 (сегодня был «${dishOfDay.nameRu}»)`;
 }
 
 function vkPost(dish, cat) {
@@ -113,13 +113,15 @@ function vkPost(dish, cat) {
     '',
     `Время: ~${dish.timeMin || '?'} мин • ${dish.kcal} ккал на порцию • сложность: ${DIFF_LABEL[dish.difficulty] || 'средняя'}`,
     '',
-    `Забыли, где лежит любимый рецепт из журнала? Отсканируйте его — и готовьте с телефона: ингредиенты, шаги, таймеры. Больше рецептов: scanrecipe.ru/dish/${dish.id}`,
+    `Полный рецепт: scanrecipe.ru/dish/${dish.id}`,
+    '',
+    `А если не знаете, что приготовить из продуктов в холодильнике, — сфотографируйте их на scanrecipe.ru, и сервис подберёт рецепты.`,
     '',
     `#сканрецепт #рецепты #готовимдома #вкусноибыстро`,
   ].join('\n');
 }
 
-function dzenNote(dish, cat) {
+function dzenNote(dish, cat, count) {
   const meta = cat[dish.category] || {};
   const ings = dish.ingredients
     .map((i) => {
@@ -131,7 +133,7 @@ function dzenNote(dish, cat) {
   return [
     `${dish.nameRu}: простой рецепт на каждый день`,
     '',
-    `${meta.emoji || '🍽'} ${meta.labelRu || ''} • ${dish.timeMin ? '~' + dish.timeMin + ' минут' : ''} • ${dish.kcal} ккал на порцию. Рассказываем, как приготовить ${dish.nameRu.toLowerCase()} дома: список ингредиентов и пошаговый рецепт. А если ваши рецепты живут в бумажных тетрадях — в конце расскажем, как оцифровать их за пару минут.`,
+    `${meta.emoji || '🍽'} ${meta.labelRu || ''} • ${dish.timeMin ? '~' + dish.timeMin + ' минут' : ''} • ${dish.kcal} ккал на порцию. Рассказываем, как приготовить ${dish.nameRu.toLowerCase()} дома: список ингредиентов и пошаговый рецепт.`,
     '',
     'Ингредиенты (на 1 порцию):',
     ings,
@@ -139,7 +141,7 @@ function dzenNote(dish, cat) {
     'Приготовление:',
     steps,
     '',
-    `Этот и ещё сотни рецептов — в каталоге СканРецепт (scanrecipe.ru/dish/${dish.id}). Сервис сканирует бумажные рецепты с фото и превращает их в удобные карточки: ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.`,
+    `Этот рецепт и ещё ${count - 1} других — в каталоге СканРецепт (scanrecipe.ru/dish/${dish.id}). Сервис не только показывает рецепты, но и подбирает их под ваши продукты: сфотографируйте содержимое холодильника — распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.`,
     '',
     'Подписывайтесь на канал, чтобы не пропустить рецепты дня.',
   ].join('\n');
@@ -153,7 +155,7 @@ function instaPost(dish, cat) {
     `Простой рецепт на каждый день:`,
     `⏱ ${dish.timeMin ? dish.timeMin + ' минут' : 'быстро'} • 🔥 ${dish.kcal} ккал • ${DIFF_LABEL[dish.difficulty] || 'средняя'} сложность`,
     '',
-    `Полный рецепт пошагово — по ссылке в шапке профиля. А ещё у нас умеют сканировать бумажные рецепты: бабушкина тетрадь станет аккуратной библиотекой 📲`,
+    `Полный рецепт пошагово — по ссылке в шапке профиля. А если не знаете, что приготовить из того, что в холодильнике, — сфотографируйте продукты, и мы подскажем рецепты 📲`,
     '',
     `Сохраняйте, чтобы не потерять!`,
     '',
@@ -162,22 +164,27 @@ function instaPost(dish, cat) {
 }
 
 // ---------- 5. Сборка пака ----------
-function buildPack(dateKey, { dishOfDay, poll }, cat) {
-  const tip = TIPS[/* dayNum */ Math.floor(Date.parse(dateKey + 'T00:00:00Z') / 86400000) % TIPS.length];
-  const cap = tgCaption(dishOfDay, cat);
+function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
+  const tipRaw = TIPS[dayNum % TIPS.length].replace('{count}', String(count));
+  const cta = APPROVED_CTAS[dayNum % APPROVED_CTAS.length];
+  const cap = tgCaption(dishOfDay, cat, cta);
   const tgMorning = { kind: 'photo', image: resolve(ROOT, 'public' + dishOfDay.image), text: cap };
-  const tgDay = { kind: 'text', text: tipText(tip) };
+  const tgDay = { kind: 'text', text: tipText(tipRaw) };
   const tgEvening = {
     kind: 'poll',
     question: pollText(dishOfDay),
     options: poll.map((d) => `${d.nameRu} (${d.timeMin ? d.timeMin + ' мин' : '? мин'})`),
+    dishIds: poll.map((d) => d.id),
   };
+  const vk = vkPost(dishOfDay, cat);
+  const dzen = dzenNote(dishOfDay, cat, count);
+  const insta = instaPost(dishOfDay, cat);
 
   const md = [
     `# Контент-пак СканРецепт — ${dateKey}`,
     '',
-    `Рецепт дня: **${dishOfDay.nameRu}** (${dishOfDay.id}), опрос: ${poll.map((d) => d.nameRu).join(', ')}.`,
-    `Фото: \`public${dishOfDay.image}\``,
+    `Рецепт дня: **${dishOfDay.nameRu}** (id \`${dishOfDay.id}\`, фото \`public${dishOfDay.image}\`).`,
+    `Опрос вечера — подписчики голосуют, какой рецепт разобрать в завтрашнем посте. Варианты: ${poll.map((d) => d.nameRu).join('; ')}.`,
     '',
     '## Телеграм — пост 1, утро (~10:00 МСК): рецепт дня с фото',
     '',
@@ -195,7 +202,7 @@ function buildPack(dateKey, { dishOfDay, poll }, cat) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot day\``,
     '',
-    '## Телеграм — пост 3, вечер (~20:00 МСК): опрос',
+    '## Телеграм — пост 3, вечер (~20:00 МСК): опрос (выбор завтрашнего рецепта)',
     '',
     `Вопрос: **${tgEvening.question}**`,
     '',
@@ -207,15 +214,15 @@ function buildPack(dateKey, { dishOfDay, poll }, cat) {
     '',
     '## Для владельца — ВКонтакте (копипаст)',
     '',
-    vkPost(dishOfDay, cat),
+    vk,
     '',
     '## Для владельца — Дзен (заметка)',
     '',
-    dzenNote(dishOfDay, cat),
+    dzen,
     '',
     '## Для владельца — Инстаграм (каption к фото блюда)',
     '',
-    instaPost(dishOfDay, cat),
+    insta,
     '',
     '_Фото для поста: публичная страница блюда или файл выше._',
     '',
@@ -223,7 +230,7 @@ function buildPack(dateKey, { dishOfDay, poll }, cat) {
     '',
   ].join('\n');
 
-  return { md, tgMorning, tgDay, tgEvening };
+  return { md, tgMorning, tgDay, tgEvening, vk, dzen, insta, dishOfDay };
 }
 
 // ---------- 6. Публикация в ТГ ----------
@@ -262,12 +269,41 @@ if (!DISHES?.length) {
   process.exit(2);
 }
 const picks = pickDishes(DISHES, dateKey);
-const pack = buildPack(dateKey, picks, CATEGORY_META);
+const pack = buildPack(dateKey, picks, CATEGORY_META, DISHES.length);
+
+// ---------- Критик: фактчек перед записью/публикацией ----------
+const issues = validatePack({
+  morning: pack.tgMorning,
+  day: pack.tgDay,
+  evening: pack.tgEvening,
+  vk: pack.vk,
+  dzen: pack.dzen,
+  insta: pack.insta,
+  dishOfDay: pack.dishOfDay,
+  dishes: DISHES,
+});
+
+let md = pack.md;
+if (issues.length) {
+  md += `## Отчёт критика: FAIL (${issues.length})\n\n${issues.map((s) => `- ❌ ${s}`).join('\n')}\n`;
+} else {
+  md += `## Отчёт критика: PASS\n\nПроверено: запрещённые темы, выдуманные факты, совпадение времени/ккал с базой, ссылки, лимиты ТГ, CTA-whitelist, дубли блюд.\n`;
+}
+md += `_Сгенерировано ${new Date().toISOString()}._\n`;
 
 const draftsDir = resolve(ROOT, 'scripts/tg-drafts');
 mkdirSync(draftsDir, { recursive: true });
 const packPath = resolve(draftsDir, `${dateKey}.md`);
-writeFileSync(packPath, pack.md, 'utf8');
+writeFileSync(packPath, md, 'utf8');
+
+if (issues.length) {
+  console.error(`КРИТИК: FAIL — ${issues.length} проблем:`);
+  for (const s of issues) console.error(' - ' + s);
+  console.error(`Пак записан с ошибками: scripts/tg-drafts/${dateKey}.md. Публикация ЗАПРЕЩЕНА.`);
+  process.exit(3);
+}
+
+console.log(`КРИТИК: PASS`);
 console.log(`Пак записан: scripts/tg-drafts/${dateKey}.md`);
 console.log(`Рецепт дня: ${picks.dishOfDay.nameRu} (${picks.dishOfDay.id})`);
 
