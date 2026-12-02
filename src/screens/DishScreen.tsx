@@ -193,6 +193,10 @@ export default function DishScreen() {
         </button>
       </div>
 
+      {/* Десктоп: две колонки — слева фото/название/кнопки, справа рецепт.
+          На мобильном гриды выключены (lg:) — линейный стек как раньше. */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,46%)_minmax(0,1fr)] lg:items-start lg:gap-10">
+      <div className="lg:sticky lg:top-4">
       {/* Фото */}
       <div className="relative overflow-hidden rounded-3xl shadow-sm">
         <DishImage dish={dish} className="aspect-[4/3] w-full" />
@@ -248,16 +252,28 @@ export default function DishScreen() {
         {diaryLogged ? 'Записано в дневник' : `Записать в дневник · ~${dish.kcal} ккал`}
       </button>
 
-      {/* Кухня: режим готовки + «Приготовил» с авто-вычитанием из запасов (анти-отходы) */}
+      {/* Кухня: режим готовки — только для открытых рецептов (пайволл: у PRO-блюд шаги закрыты,
+          кнопка ведёт на тарифы, а CookMode не рендерится вовсе — двойная защита) */}
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setCookOpen(true)}
-          className="flex items-center justify-center gap-1.5 rounded-2xl bg-ink py-2.5 text-xs font-semibold text-app transition-opacity hover:opacity-90"
-        >
-          <CookingPot size={15} />
-          Готовить на кухне
-        </button>
+        {locked ? (
+          <Link
+            to="/pro"
+            aria-label="Режим готовки откроется с PRO"
+            className="flex items-center justify-center gap-1.5 rounded-2xl bg-ink/85 py-2.5 text-xs font-semibold text-app transition-opacity hover:opacity-90"
+          >
+            <Crown size={15} className="fill-current" />
+            Готовить на кухне · PRO
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCookOpen(true)}
+            className="flex items-center justify-center gap-1.5 rounded-2xl bg-ink py-2.5 text-xs font-semibold text-app transition-opacity hover:opacity-90"
+          >
+            <CookingPot size={15} />
+            Готовить на кухне
+          </button>
+        )}
         <button
           type="button"
           onClick={markCookedNow}
@@ -279,6 +295,8 @@ export default function DishScreen() {
         </p>
       )}
 
+      </div>
+      <div className="min-w-0">
       {/* ===== КБЖУ, порции, ингредиенты и шаги — только вне замка ===== */}
       {locked ? (
         /* ---------- Витрина авторского блюда: рецепт — с PRO ---------- */
@@ -475,7 +493,7 @@ export default function DishScreen() {
         </button>
         <p className="mt-1.5 text-center text-[11px] text-ink-3">
           Количество добавится с учётом {portions}{' '}
-          {pluralRu(portions, 'порцию', 'порции', 'порций')}
+          {pluralRu(portions, 'порции', 'порций', 'порций')}
         </p>
       </section>
 
@@ -495,8 +513,11 @@ export default function DishScreen() {
       </section>
         </>
       )}
-      {/* Режим готовки: крупный шрифт, таймеры, экран не гаснет */}
-      {cookOpen && (
+      </div>
+      </div>{/* конец двухколоночного грида */}
+      {/* Режим готовки: крупный шрифт, таймеры, экран не гаснет.
+          Защита пайволла: для закрытых блюд не рендерится, даже если state остался. */}
+      {cookOpen && !locked && (
         <CookMode dish={dish} onClose={() => setCookOpen(false)} onCooked={handleCookedFromKitchen} />
       )}
     </div>

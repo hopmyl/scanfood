@@ -60,14 +60,23 @@ export function isoInDays(n: number): string {
  * Версия статики фото блюд. Увеличиваем при перегенерации фото —
  * меняющийся ?v= сбрасывает HTTP-кэш телефонов, иначе браузер показывает старьё.
  */
-export const DISH_IMG_V = 4;
+export const DISH_IMG_V = 5;
 
 /**
- * Путь к фото блюда с кэш-бастингом и учётом базы Vite:
- * '/dishes/x.jpg' → '/dishes/x.jpg?v=3' на Vercel (base '/'),
- * '/scanfood/dishes/x.jpg?v=3' на зеркале GitHub Pages (base '/scanfood/').
+ * Путь к фото блюда с кэш-бастингом и учётом базы Vite.
+ * С 2026-12-02 отдаём WebP (make-webp.mjs в prebuild, ~в 3 раза легче jpg):
+ * '/dishes/x.jpg' → '/dishes/x.webp?v=5'. Фолбэк на jpg — в DishImage (onError).
  */
 export function dishImgUrl(src: string): string {
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  const clean = (src.startsWith('/') ? src.slice(1) : src).replace(/\.(jpe?g|png)$/i, '.webp');
+  return `${base}${clean}?v=${DISH_IMG_V}`;
+}
+
+/** Фолбэк-URL исходного jpg, если webp не нашёлся */
+export function dishImgJpgUrl(src: string): string {
   const base = import.meta.env.BASE_URL.endsWith('/')
     ? import.meta.env.BASE_URL
     : `${import.meta.env.BASE_URL}/`;

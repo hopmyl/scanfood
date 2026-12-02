@@ -10,6 +10,8 @@ import FavoritesScreen from './screens/FavoritesScreen';
 import DiaryScreen from './screens/DiaryScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import ProScreen from './screens/ProScreen';
+import LegalScreen from './screens/LegalScreen';
+import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
 
 /** При переходе на новый экран скроллим окно наверх */
@@ -43,8 +45,11 @@ export default function App() {
           <Route path="/diary" element={<DiaryScreen />} />
           <Route path="/profile" element={<ProfileScreen />} />
           <Route path="/pro" element={<ProScreen />} />
+          <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
+          <Route path="/offer" element={<LegalScreen doc="offer" />} />
           <Route path="*" element={<CatalogScreen />} />
         </Routes>
+        <SiteFooter />
       </main>
       <BottomNav />
     </div>

@@ -9,7 +9,6 @@ import {
   Infinity as InfinityIcon,
   Palette,
   Receipt,
-  RotateCcw,
   ScanLine,
   Sparkles,
   Timer,
@@ -36,7 +35,6 @@ export default function ProfileScreen() {
   const favoritesCount = useAppStore((s) => s.favorites.length);
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
-  const resetProgress = useAppStore((s) => s.resetProgress);
   const cookedFromPantry = useAppStore((s) => s.cookedFromPantry);
   // Этап 1.2: тариф и остаток — только с сервера (пробный/платный), не из localStorage
   const authStatus = useAuthStore((s) => s.status);
@@ -207,7 +205,7 @@ export default function ProfileScreen() {
             <p className="mt-0.5 text-xs text-ink-2">
               {isPro
                 ? 'Подписка активна — всё уже открыто'
-                : 'Год — 1 990 ₽ (≈166 ₽/мес), месяц — 299 ₽, семья и «навсегда» тоже есть'}
+                : 'PRO — 199 ₽/мес · год — 1 490 ₽ (≈124 ₽/мес) · Семья — 890 ₽/мес'}
             </p>
           </div>
           <Link
@@ -304,15 +302,6 @@ export default function ProfileScreen() {
         </ul>
       </section>
 
-      {/* Сброс прогресса (для тестов) */}
-      <button
-        type="button"
-        onClick={resetProgress}
-        className="mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-ink-3 transition-colors hover:bg-red-500/10 hover:text-red-500"
-      >
-        <RotateCcw size={13} />
-        Сбросить прогресс (для тестов)
-      </button>
     </div>
   );
 }

@@ -4,16 +4,17 @@ import { Check, Clock, Crown, Heart } from 'lucide-react';
 import { CATEGORY_META, type Dish } from '../data/dishes';
 import { canCookFrom } from '../lib/match';
 import { useAppStore } from '../store/useAppStore';
-import { cn, dishImgUrl, formatKcal } from '../lib/utils';
+import { cn, dishImgUrl, dishImgJpgUrl, formatKcal } from '../lib/utils';
 
 /**
- * Фото блюда с graceful-fallback: если AI-фото не загрузилось —
- * показываем красивый градиент с эмодзи категории.
+ * Фото блюда с graceful-fallback: webp → jpg → красивый градиент с эмодзи категории.
  * Пока грузится — пульсирующий скелетон (карточки с lazy-фото не «мигают» пустотой).
  */
 export function DishImage({ dish, className }: { dish: Dish; className?: string }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // 0 — webp, 1 — фолбэк на исходный jpg (если webp ещё не сгенерён), 2 — градиент
+  const [attempt, setAttempt] = useState<0 | 1>(0);
 
   if (failed) {
     return (
@@ -39,12 +40,18 @@ export function DishImage({ dish, className }: { dish: Dish; className?: string 
         />
       )}
       <img
-        src={dishImgUrl(dish.image)}
+        src={attempt === 0 ? dishImgUrl(dish.image) : dishImgJpgUrl(dish.image)}
         alt={dish.nameRu}
         loading="lazy"
         decoding="async"
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onError={() => {
+          if (attempt === 0) {
+            setAttempt(1); // webp нет — пробуем исходный jpg
+          } else {
+            setFailed(true);
+          }
+        }}
         className={cn(
           'h-full w-full object-cover transition-opacity duration-300',
           loaded ? 'opacity-100' : 'opacity-0',

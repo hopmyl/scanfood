@@ -992,9 +992,12 @@ export default function ScanScreen() {
           <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
           <p className="text-xs text-ink-2">{headerHint}</p>
         </div>
-        <span
+        <Link
+          to="/pro"
+          aria-label="Текущий тариф — перейти к тарифам PRO"
+          title="Перейти к тарифам"
           className={cn(
-            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-80',
             isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
           )}
         >
@@ -1004,7 +1007,7 @@ export default function ScanScreen() {
               ? 'PRO · пробный'
               : authQuota?.planLabel ?? 'Лайт'
             : 'Гость'}
-        </span>
+        </Link>
       </header>
 
       {/* ---------- Переключатель режимов ---------- */}
@@ -1062,7 +1065,7 @@ export default function ScanScreen() {
             <>
               <div
                 className={cn(
-                  'relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-3xl',
+                  'relative mx-auto flex w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-lg',
                   liveCam && camState === 'on'
                     ? 'bg-stone-900'
                     : 'aspect-[3/4] border-2 border-dashed border-accent/40 bg-card',

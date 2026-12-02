@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChefHat, Clock, CookingPot, Crown, Flame, Globe, RotateCcw, Search } from 'lucide-react';
 import {
   CATEGORY_FILTERS,
@@ -134,15 +135,18 @@ export default function CatalogScreen() {
           <h1 className="text-xl font-bold tracking-tight text-ink">СканРецепт</h1>
           <p className="text-xs text-ink-2">Из того, что есть — в то, что вкусно</p>
         </div>
-        <span
+        <Link
+          to="/pro"
+          aria-label="Текущий тариф — перейти к тарифам PRO"
+          title="Перейти к тарифам"
           className={cn(
-            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-80',
             isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
           )}
         >
           <Crown size={13} className={cn(isPro && 'fill-current')} />
           {isPro ? 'PRO' : 'Лайт'}
-        </span>
+        </Link>
       </header>
 
       {/* Поиск */}

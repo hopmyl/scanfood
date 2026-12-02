@@ -1,0 +1,27 @@
+import { Link } from 'react-router-dom';
+
+/**
+ * Футер сайта (аудит 2026-12-02): ссылки на юрдокументы и контакт поддержки.
+ * Нужен для модерации ЮKassa и соответствия 152-ФЗ.
+ */
+export default function SiteFooter() {
+  return (
+    <footer className="mt-10 border-t border-line pt-4 text-center text-[11px] leading-relaxed text-ink-3">
+      <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <Link to="/offer" className="underline decoration-line underline-offset-2 transition-colors hover:text-ink">
+          Оферта
+        </Link>
+        <Link to="/privacy" className="underline decoration-line underline-offset-2 transition-colors hover:text-ink">
+          Политика конфиденциальности
+        </Link>
+        <a
+          href="mailto:support@scanrecipe.ru"
+          className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
+        >
+          support@scanrecipe.ru
+        </a>
+      </p>
+      <p className="mt-1">© 2026 СканРецепт — рецепты из твоих продуктов</p>
+    </footer>
+  );
+}
