@@ -960,8 +960,8 @@ export default function ScanScreen() {
       return `${label}: осталось ${authQuota.left} из ${authQuota.limit} сканов в неделю`;
     }
     if (authStatus === 'authed') return 'Аккаунт: остаток сканов обновляется…';
-    const left = anonQuota ? anonQuota.left : 3;
-    return `Гость: осталось ${left} из 3 бесплатных сканов в неделю`;
+    const left = anonQuota ? anonQuota.left : 1;
+    return `Гость: осталось ${left} из 1 бесплатного скана в неделю — зарегистрируйся и получи неделю PRO`;
   }, [authStatus, authQuota, anonQuota]);
 
   /** Результат распознавания — общий для «Продуктов» и демо-чека */

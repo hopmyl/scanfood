@@ -254,8 +254,8 @@ ok('SCHEMA_SQL содержит все три таблицы и колонку �
 
 /* ---------- Этап 1.2: защита (гость, всплески, фарм пробных) ---------- */
 
-ok('константы защиты: гость 3 скана/нед, 3 регистрации/IP/сутки, окна всплесков', () => {
-  assert.equal(ANON_SCANS_PER_WEEK, 3);
+ok('константы защиты: гость 1 скан/нед (решение 2026-12-02), 3 регистрации/IP/сутки, окна всплесков', () => {
+  assert.equal(ANON_SCANS_PER_WEEK, 1);
   assert.equal(SIGNUPS_PER_IP_PER_DAY, 3);
   assert.equal(SCAN_BURST.max, 8);
   assert.equal(SCAN_BURST.windowMs, 5 * 60_000);

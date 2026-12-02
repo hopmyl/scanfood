@@ -59,17 +59,25 @@ const BASE_MIN = {
 function explicitMinutes(text) {
   let sum = 0;
   // «3–5 минут», «3-4 мин» → берём верхнюю границу
-  for (const m of text.matchAll(/(\d+)\s*[–-]\s*(\d+)\s*(минут|мин|минуты)/gi)) {
+  const rangeRe = /(\d+)\s*[–-]\s*(\d+)\s*(минут|мин|минуты)/gi;
+  for (const m of text.matchAll(rangeRe)) {
     sum += Math.max(Number(m[1]), Number(m[2]));
   }
-  // одиночные «25 минут», «10 мин»
-  for (const m of text.matchAll(/(\d+)\s*(минут|мин|минуты)(?!\s*[–-]\s*\d)/gi)) {
-    // исключаем уже учтённые диапазоны: грубая проверка не нужна —
-    // одиночный паттерн с негативным lookahead не матчится внутри «3–5 минут»
+  // одиночные «25 минут», «10 мин».
+  // БАГ-ФИКС 2026-12-02: раньше «80–90 минут» считалось ДВАЖДЫ (диапазон +90
+  // и одиночное «90 минут» +90 — lookahead не защищал), из-за чего время было
+  // завышено у всех блюд с диапазонами («Курица в духовке» — 180 вместо 105).
+  // Теперь перед одиночным проходом вырезаем уже учтённые диапазоны из текста.
+  const withoutRanges = text.replace(rangeRe, ' ');
+  for (const m of withoutRanges.matchAll(/(\d+)\s*(минут|мин|минуты)/gi)) {
     sum += Number(m[1]);
   }
-  for (const m of text.matchAll(/(\d+)\s*(часа|часов|час)/gi)) sum += Number(m[1]) * 60;
+  // «1,5 часа», «полтора часа» → 90 минут. ВАЖНО: сначала убираем десятичные
+  // формы из текста, иначе «1,5 часа» одиночный (\d+)\s*час ловит «5 час» и
+  // добавляет 300 минут (баг времён borscht/solyanka — 180 мин вместо ~100).
   if (/полтора\s+часа|1,5\s+часа/i.test(text)) sum += 90;
+  const withoutDecimalHours = text.replace(/\d+,\d+\s*(часа|часов|час)/gi, ' ');
+  for (const m of withoutDecimalHours.matchAll(/(\d+)\s*(часа|часов|час)/gi)) sum += Number(m[1]) * 60;
   if (/полчаса/i.test(text)) sum += 30;
   return sum;
 }

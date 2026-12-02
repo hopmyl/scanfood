@@ -41,7 +41,7 @@ export default function ProfileScreen() {
   // Этап 1.2: тариф и остаток — только с сервера (пробный/платный), не из localStorage
   const authStatus = useAuthStore((s) => s.status);
   const authQuota = useAuthStore((s) => s.quota);
-  const anonQuotaLeft = useAuthStore((s) => s.anonQuota?.left ?? 3);
+  const anonQuotaLeft = useAuthStore((s) => s.anonQuota?.left ?? 1);
 
   /** Остаток сканов для плитки статистики: серверная квота или гостевая демо-квота */
   const scansLeftDisplay = authStatus === 'authed' ? (authQuota?.left ?? 0) : anonQuotaLeft;
@@ -152,7 +152,7 @@ export default function ProfileScreen() {
             <p className="mt-0.5 text-xs text-ink-2">
               {authStatus === 'authed' && authQuota
                 ? `Осталось ${authQuota.left} из ${authQuota.limit} сканов на этой неделе${authQuota.resetsAt ? ` · обновится ${new Date(authQuota.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : ''}`
-                : 'Гость: 3 бесплатных скана в неделю — аккаунт даёт неделю PRO бесплатно'}
+                : 'Гость: 1 бесплатный скан в неделю — аккаунт даёт неделю PRO бесплатно'}
             </p>
           </div>
           <Link
