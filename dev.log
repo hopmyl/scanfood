@@ -70,3 +70,8 @@
 1:00:18 PM [vite] (client) page reload skills/design/design-systems/brand-inspiration/vercel/components.html
 1:00:18 PM [vite] (client) page reload skills/design/design-systems/style-skills/default/components.html
 1:00:18 PM [vite] (client) page reload skills/gaokao-generate-report/templates/volunteer_report.html
+2:53:28 PM [vite] (client) hmr update /src/screens/LegalScreen.tsx, /src/index.css
+2:53:37 PM [vite] (client) hmr update /src/components/SiteFooter.tsx, /src/index.css
+2:53:49 PM [vite] (client) hmr update /src/screens/LegalScreen.tsx, /src/index.css
+2:53:55 PM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ProScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx
+2:54:06 PM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ProScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx
