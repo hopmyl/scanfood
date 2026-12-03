@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 /**
  * Футер сайта (аудит 2026-12-02): ссылки на юрдокументы и контакт поддержки.
  * Нужен для модерации ЮKassa и соответствия 152-ФЗ.
+ * Решение владельца 2026-12-03: в контактах — только почта (support@, не info@ — спам)
+ * и ссылка на Telegram-канал; личных данных в футере нет.
  */
 export default function SiteFooter() {
   return (
@@ -19,6 +21,14 @@ export default function SiteFooter() {
           className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
         >
           support@scanrecipe.ru
+        </a>
+        <a
+          href="https://t.me/scanrecipe_ru"
+          target="_blank"
+          rel="noreferrer"
+          className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
+        >
+          Telegram-канал
         </a>
       </p>
       <p className="mt-1">© 2026 СканРецепт — рецепты из твоих продуктов</p>
