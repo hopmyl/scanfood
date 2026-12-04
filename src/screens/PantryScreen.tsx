@@ -4,6 +4,7 @@ import { AlarmClock, Check, CookingPot, Plus, X } from 'lucide-react';
 import { SHELF_POOL } from '../data/dishes';
 import { emojiFor, matchDishes } from '../lib/match';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { cn, daysLeft, isoInDays, pluralRu } from '../lib/utils';
 
@@ -156,7 +157,9 @@ export default function PantryScreen() {
 
   return (
     <div>
-      <header className="mb-4">
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
+      <header className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-ink">Кладовая</h1>
         <p className="text-xs text-ink-2">
           {pantry.length} {pluralRu(pantry.length, 'баночка', 'баночки', 'баночек')} в шкафчике —

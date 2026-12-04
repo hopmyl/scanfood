@@ -75,3 +75,25 @@
 9:17:35 AM [vite] (client) page reload scripts/mockups/variant-c-fresh.html
 9:18:44 AM [vite] (client) page reload scripts/mockups/variant-a-editorial.html
 9:18:44 AM [vite] (client) page reload scripts/mockups/variant-b-dark.html
+9:32:24 AM [vite] (client) hmr update /src/screens/CatalogScreen.tsx, /src/index.css
+9:32:32 AM [vite] (client) hmr update /src/screens/CatalogScreen.tsx, /src/index.css
+9:32:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+9:32:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+9:32:58 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+9:32:58 AM [vite] (client) hmr update /src/screens/ShoppingScreen.tsx, /src/index.css
+9:33:09 AM [vite] (client) hmr update /src/screens/DiaryScreen.tsx, /src/index.css
+9:33:09 AM [vite] (client) hmr update /src/screens/FavoritesScreen.tsx, /src/index.css
+9:33:10 AM [vite] (client) hmr update /src/screens/ProfileScreen.tsx, /src/index.css
+9:33:34 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+9:33:34 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+9:33:34 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+9:33:35 AM [vite] (client) hmr update /src/index.css, /src/components/AccountSection.tsx
+9:33:35 AM [vite] (client) hmr update /src/index.css, /src/components/AccountSection.tsx
+9:33:42 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+9:33:42 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+9:34:00 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+9:34:21 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+9:34:42 AM [vite] (client) page reload .mirror/404.html
+9:34:42 AM [vite] (client) page reload .mirror/index.html
+9:34:42 AM [vite] (client) page reload .mirror/404.html
+9:34:42 AM [vite] (client) page reload .mirror/index.html

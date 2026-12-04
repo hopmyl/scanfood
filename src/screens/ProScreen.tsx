@@ -40,6 +40,8 @@ interface Tier {
   id: PayProduct;
   titleRu: string;
   priceRub: number;
+  /** Подпись периода у цены: «/мес», «/год» (баг-репорт 2026-12-04 №5) */
+  perShort: string;
   perLine: string;
   hit?: boolean;
   noteRu: string;
@@ -51,6 +53,7 @@ const TIERS: Tier[] = [
     id: 'pro_month',
     titleRu: 'PRO Месяц',
     priceRub: PER_MONTH_PRICE,
+    perShort: '/мес',
     perLine: `${PER_MONTH_PRICE} ₽ в месяц`,
     noteRu: 'Попробовать без обязательств',
   },
@@ -58,6 +61,7 @@ const TIERS: Tier[] = [
     id: 'pro_year',
     titleRu: 'PRO Год',
     priceRub: 1490,
+    perShort: '/год',
     perLine: '≈ 124 ₽ в месяц',
     hit: true,
     oldPrice: PER_MONTH_PRICE * 12,
@@ -67,6 +71,7 @@ const TIERS: Tier[] = [
     id: 'family_month',
     titleRu: 'PRO Семья',
     priceRub: 890,
+    perShort: '/мес',
     perLine: '25 сканов в неделю · до 5 устройств',
     noteRu: '8 900 ₽ в год · общая Кладовая и синхронный список покупок',
   },
@@ -95,8 +100,8 @@ const FEATURES = [
   },
   {
     icon: Sparkles,
-    title: 'PRO-подборки',
-    text: 'Без глютена, без лактозы, низкий ГИ, детское, высокобелковое, до 300 ₽',
+    title: 'Подборки под цели',
+    text: 'Без глютена, без лактозы, низкий ГИ, детское, высокобелковое, до 300 ₽ — открыты всем, авторские блюда внутри — с PRO',
   },
   {
     icon: BarChart3,
@@ -286,6 +291,7 @@ export default function ProScreen() {
                 <div className="shrink-0 text-right">
                   <p className="text-lg leading-none font-bold text-ink">
                     {t.priceRub.toLocaleString('ru-RU')} ₽
+                    <span className="ml-0.5 text-[11px] font-medium text-ink-3">{t.perShort}</span>
                   </p>
                   {t.oldPrice && (
                     <p className="mt-1 text-[11px] text-ink-3 line-through">
@@ -382,8 +388,8 @@ export default function ProScreen() {
         </ul>
       </section>
 
-      {/* PRO-подборки витриной */}
-      <section className="mt-6 mb-4" aria-label="PRO-подборки">
+      {/* Подборки под цели — витрина: открыты всем, замок только на авторских блюдах внутри */}
+      <section className="mt-6 mb-4" aria-label="Подборки под цели">
         <h2 className="mb-2 text-sm font-bold text-ink">Подборки под конкретные цели</h2>
         <div className="flex flex-wrap gap-1.5">
           {COLLECTIONS.map((c) => (

@@ -18,6 +18,7 @@ import {
 import { DISHES, type Dish } from '../data/dishes';
 import { coveredBy } from '../lib/match';
 import { useAppStore, type DiaryEntry, type MealSlot } from '../store/useAppStore';
+import SiteHeader from '../components/SiteHeader';
 import { cn, formatAmount, pluralRu } from '../lib/utils';
 
 // ============================================================================
@@ -403,7 +404,9 @@ export default function DiaryScreen() {
   return (
     <div>
       {/* Шапка */}
-      <header className="mb-4">
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
+      <header className="mb-3">
         <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
           <NotebookPen size={22} className="text-accent" />
           Дневник питания

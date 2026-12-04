@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Heart, ShoppingBasket } from 'lucide-react';
 import { DISHES } from '../data/dishes';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { pluralRu } from '../lib/utils';
 
@@ -12,7 +13,9 @@ export default function FavoritesScreen() {
 
   return (
     <div>
-      <header className="mb-4">
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
+      <header className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-ink">Избранное</h1>
         <p className="text-xs text-ink-2">
           {favDishes.length > 0

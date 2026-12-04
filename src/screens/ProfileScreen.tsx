@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import AccountSection from '../components/AccountSection';
+import SiteHeader from '../components/SiteHeader';
 import CabinetSection from '../components/CabinetSection';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -92,6 +93,8 @@ export default function ProfileScreen() {
   return (
     <div>
       {/* Шапка профиля */}
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
       <div className="mb-5 flex items-center gap-4">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-strong text-on-accent shadow-md shadow-accent/25">
           <ChefHat size={30} />

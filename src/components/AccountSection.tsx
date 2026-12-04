@@ -10,7 +10,7 @@ import { cn } from '../lib/utils';
  *   Лайт — 1 скан/нед, PRO — 5/нед, Семья — 25/нед.
  * Пробный PRO (этап 1.1): при регистрации аккаунт неделю работает с лимитами
  * PRO — чтобы пользователь увидел все возможности до оформления подписки
- * (оплата подключается на этапе 2, ЮKassa; пока тарифы переключает админ).
+ * (оплата — ЮKassa: карты, SberPay, T-Pay, СБП; подписка оформляется на /pro).
  */
 export default function AccountSection() {
   const status = useAuthStore((s) => s.status);
@@ -27,6 +27,8 @@ export default function AccountSection() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Панель «Забыли пароль?» — подсказка про support@ (баг-репорт 2026-12-04 №4) */
+  const [showForgot, setShowForgot] = useState(false);
 
   // Проверяем сохранённый токен один раз при появлении блока
   useEffect(() => {
@@ -141,7 +143,7 @@ export default function AccountSection() {
                 чтобы попробовать всё до оформления подписки.
               </>
             ) : (
-              <> Лайт — 1 скан/нед бесплатно; PRO и «Семья» — больше (подключает админ до запуска оплаты).</>
+              <> Лайт — 1 скан/нед бесплатно; PRO и «Семья» — по подписке: карты, SberPay, T-Pay или СБП через ЮKassa.</>
             )}
           </p>
 
@@ -188,6 +190,34 @@ export default function AccountSection() {
               />
             </label>
           </div>
+
+          {/* Забыли пароль? (баг-репорт 2026-12-04 №4): честный путь через support@ —
+              авто-рассылка появится вместе с SMTP-отправкой почты */}
+          {tab === 'login' && (
+            <div className="mt-2 text-right">
+              <button
+                type="button"
+                onClick={() => setShowForgot((v) => !v)}
+                aria-expanded={showForgot}
+                className="text-[11px] font-medium text-ink-2 underline underline-offset-2 transition-colors hover:text-accent"
+              >
+                Забыли пароль?
+              </button>
+            </div>
+          )}
+          {showForgot && tab === 'login' && (
+            <p className="mt-1 rounded-xl bg-soft px-3 py-2 text-[11px] leading-snug text-ink-2">
+              Напишите с адреса своего аккаунта на{' '}
+              <a
+                href="mailto:support@scanrecipe.ru"
+                className="font-semibold text-ink underline underline-offset-2"
+              >
+                support@scanrecipe.ru
+              </a>{' '}
+              — пришлём ссылку для сброса пароля. После входа пароль меняется в Профиле,
+              раздел «Личный кабинет».
+            </p>
+          )}
 
           {error && <p className="mt-2 text-[11px] font-medium text-red-500">{error}</p>}
 

@@ -288,12 +288,13 @@ const ALL_DISHES: Dish[] = [
     kcal: 380,
     bju: { p: 16, f: 13, c: 50 },
     image: '/dishes/cottage-cheese-pancakes.jpg',
+    /* Граммовка — на 1 порцию (баг-репорт 2026-12-04 №5): было «на всю сковороду» */
     ingredients: [
-      { name: 'Творог 9%', qty: 400, unit: 'г' },
+      { name: 'Творог 9%', qty: 150, unit: 'г' },
       { name: 'Яйцо', qty: 1, unit: 'шт' },
-      { name: 'Мука', qty: 3, unit: 'ст. л.' },
-      { name: 'Сахар', qty: 2, unit: 'ст. л.' },
-      { name: 'Сметана', qty: 2, unit: 'ст. л.' },
+      { name: 'Мука', qty: 2, unit: 'ст. л.' },
+      { name: 'Сахар', qty: 1, unit: 'ст. л.' },
+      { name: 'Сметана', qty: 1, unit: 'ст. л.' },
       { name: 'Свежие ягоды', note: 'горсть' },
     ],
     steps: [

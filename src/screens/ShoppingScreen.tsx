@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, Plus, ShoppingBasket, Truck, Trash2 } from 'lucide-react';
 import { DISHES } from '../data/dishes';
 import { useAppStore, type ShoppingItem } from '../store/useAppStore';
+import SiteHeader from '../components/SiteHeader';
 import { cn } from '../lib/utils';
 
 /**
@@ -52,6 +53,8 @@ export default function ShoppingScreen() {
 
   return (
     <div>
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
       <header className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-ink">Список покупок</h1>

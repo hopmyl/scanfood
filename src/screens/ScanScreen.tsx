@@ -23,6 +23,7 @@ import {
 import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
 import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
@@ -987,27 +988,11 @@ export default function ScanScreen() {
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
-          <p className="text-xs text-ink-2">{headerHint}</p>
-        </div>
-        <Link
-          to="/pro"
-          aria-label="Текущий тариф — перейти к тарифам PRO"
-          title="Перейти к тарифам"
-          className={cn(
-            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-80',
-            isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
-          )}
-        >
-          <Crown size={13} className={cn(isPro && 'fill-current')} />
-          {authStatus === 'authed'
-            ? authQuota?.trial?.active
-              ? 'PRO · пробный'
-              : authQuota?.planLabel ?? 'Лайт'
-            : 'Гость'}
-        </Link>
+      {/* Единая шапка (логотип + статус тарифа) + заголовок экрана — баг-репорт 2026-12-04 №3 */}
+      <SiteHeader />
+      <header className="mb-4">
+        <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
+        <p className="text-xs text-ink-2">{headerHint}</p>
       </header>
 
       {/* ---------- Переключатель режимов ---------- */}
@@ -1475,11 +1460,16 @@ export default function ScanScreen() {
             </div>
           ) : (
             <>
+              {/* Видоискатель: ограничен по ширине (как в режиме «Продукты») и
+                  по высоте — иначе на десктопе aspect-[3/4] от всей ширины
+                  контейнера давал окно ~1400 px и уносил контент вниз
+                  (баг-репорт 2026-12-04 №1) */}
               <div
                 className={cn(
-                  'relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-3xl',
+                  'relative mx-auto flex aspect-[3/4] w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-lg',
                   camState === 'on' ? 'bg-stone-900' : 'border-2 border-dashed border-accent/40 bg-card',
                 )}
+                style={{ maxHeight: '62vh' }}
               >
                 <video
                   ref={videoRef}

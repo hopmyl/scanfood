@@ -13,6 +13,7 @@ import {
 } from '../data/dishes';
 import { COLLECTIONS, COLLECTION_BY_ID } from '../data/collections';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { canCookFrom } from '../lib/match';
 import { useAppStore } from '../store/useAppStore';
 import { cn, pluralRu } from '../lib/utils';
@@ -45,7 +46,6 @@ const chipClass = (active: boolean, dark: boolean = true) =>
   );
 
 export default function CatalogScreen() {
-  const isPro = useAppStore((s) => s.userProfile.isPro);
   const pantry = useAppStore((s) => s.pantry);
 
   const [category, setCategory] = useState<DishCategory | 'all'>('all');
@@ -129,25 +129,8 @@ export default function CatalogScreen() {
 
   return (
     <div>
-      {/* Шапка */}
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">СканРецепт</h1>
-          <p className="text-xs text-ink-2">Из того, что есть — в то, что вкусно</p>
-        </div>
-        <Link
-          to="/pro"
-          aria-label="Текущий тариф — перейти к тарифам PRO"
-          title="Перейти к тарифам"
-          className={cn(
-            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-80',
-            isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
-          )}
-        >
-          <Crown size={13} className={cn(isPro && 'fill-current')} />
-          {isPro ? 'PRO' : 'Лайт'}
-        </Link>
-      </header>
+      {/* Шапка: логотип + единый бейдж тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader tagline="Из того, что есть — в то, что вкусно" />
 
       {/* Поиск */}
       <div className="relative mb-3">
