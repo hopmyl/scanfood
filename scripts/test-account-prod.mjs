@@ -46,8 +46,14 @@ let tokenA = null;
 let tokenB = null;
 
 try {
-  // 1. Регистрация A
+  // 1. Регистрация A (если с этого IP за сутки уже было 3 регистрации —
+  // антифарм SIGNUPS_PER_IP_PER_DAY вернёт 429; это фича, не поломка)
   const reg = await post('/api/auth', { action: 'register', email: emailA, password: PASS1 });
+  if (reg.status === 429 && (reg.json.error === 'signup_limit' || reg.json.error === 'rate_limited')) {
+    console.log('! антифарм: с этого IP за сутки уже создано 3 аккаунта (SIGNUPS_PER_IP_PER_DAY) —');
+    console.log('  полный прогон невозможен, это ожидаемая защита. Повторите завтра или с другого IP.');
+    process.exit(2);
+  }
   check('регистрация A', reg.status === 200 && typeof reg.json.token === 'string', emailA);
   tokenA = reg.json.token;
 
@@ -103,29 +109,43 @@ try {
   const weakChange = await post('/api/account', { action: 'password-change', currentPassword: PASS2, newPassword: '12345678' }, tokenA);
   check('слабый пароль → 400', weakChange.status === 400 && weakChange.json.error === 'bad_request');
 
-  // 9. Регистрация B (для проверки защиты токена после удаления A)
+  // 9. Регистрация B (для проверки того, что удаление A не задело других).
+  // Может упереться в тот же антифарм-лимит — тогда честно пропускаем.
   const regB = await post('/api/auth', { action: 'register', email: emailB, password: PASS1 });
-  check('регистрация B', regB.status === 200 && typeof regB.json.token === 'string');
-  tokenB = regB.json.token;
+  if (regB.status === 200) {
+    check('регистрация B', true);
+    tokenB = regB.json.token;
 
-  // 10. Удаление аккаунта A: неверный пароль → отказ, верный → удаление
-  const badDelete = await post('/api/account', { action: 'delete', password: 'wrong-pass-999' }, tokenA);
-  check('удаление: неверный пароль → 401', badDelete.status === 401 && badDelete.json.error === 'wrong_password');
-  const del = await post('/api/account', { action: 'delete', password: PASS2 }, tokenA);
-  check('удаление аккаунта → ok', del.status === 200 && del.json.deleted === true);
+    // 10. Удаление аккаунта A: неверный пароль → отказ, верный → удаление
+    const badDelete = await post('/api/account', { action: 'delete', password: 'wrong-pass-999' }, tokenA);
+    check('удаление: неверный пароль → 401', badDelete.status === 401 && badDelete.json.error === 'wrong_password');
+    const del = await post('/api/account', { action: 'delete', password: PASS2 }, tokenA);
+    check('удаление аккаунта → ok', del.status === 200 && del.json.deleted === true);
 
-  // 11. После удаления: профиль A недоступен, токен мёртв
-  const meAfter = await get('/api/auth', tokenA);
-  check('после удаления: токен недействителен', meAfter.status === 401 && meAfter.json.error === 'user_not_found');
-  const cabAfter = await get('/api/account', tokenA);
-  check('после удаления: кабинет недоступен', cabAfter.status === 401);
+    // 11. После удаления: профиль A недоступен, токен мёртв
+    const meAfter = await get('/api/auth', tokenA);
+    check('после удаления: токен недействителен', meAfter.status === 401 && meAfter.json.error === 'user_not_found');
+    const cabAfter = await get('/api/account', tokenA);
+    check('после удаления: кабинет недоступен', cabAfter.status === 401);
 
-  // 12. B остаётся жив и без семьи (CASCADE не задел чужие данные)
-  const cabB = await get('/api/account', tokenB);
-  check('аккаунт B не пострадал', cabB.status === 200 && cabB.json.family?.role === null);
-  // Прибрать за собой тестовый B
-  await post('/api/account', { action: 'delete', password: PASS1 }, tokenB);
-  console.log('(тестовый аккаунт B удалён)');
+    // 12. B остаётся жив и без семьи (CASCADE не задел чужие данные)
+    const cabB = await get('/api/account', tokenB);
+    check('аккаунт B не пострадал', cabB.status === 200 && cabB.json.family?.role === null);
+    // Прибрать за собой тестовый B
+    await post('/api/account', { action: 'delete', password: PASS1 }, tokenB);
+    console.log('(тестовый аккаунт B удалён)');
+  } else {
+    check(
+      'регистрация B (антифарм)',
+      regB.status === 429 && regB.json.error === 'signup_limit',
+      `пропущено — защита регистраций сработала (${regB.status})`,
+    );
+    // Удаляем A напрямую (проверка CASCADE с B невозможна)
+    const del = await post('/api/account', { action: 'delete', password: PASS2 }, tokenA);
+    check('удаление аккаунта → ok', del.status === 200 && del.json.deleted === true);
+    const cabAfter = await get('/api/account', tokenA);
+    check('после удаления: кабинет недоступен', cabAfter.status === 401);
+  }
 } catch (e) {
   check('тест не упал с исключением', false, String(e));
 }
