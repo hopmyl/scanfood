@@ -1,5 +1,7 @@
-# Порядок важен: сначала API-функции Netlify, потом SPA-фолбэк.
-# На GH Pages и Vercel этот файл игнорируется.
-/api/scan    /.netlify/functions/scan     200
-/api/barcode /.netlify/functions/barcode  200
-/*           /index.html                  200
+# SPA-фолбэк Cloudflare Pages (и Netlify): несуществующие пути отдают index.html
+# со статусом 200 — ссылки вида /dish/…, /profile, /auth/finish работают при
+# переходе из соцсетей и обновлении страницы. Реальные файлы (index.html, /assets/*,
+# /dishes/*, sw.js, 404.html) Pages отдаёт как есть — перезапись их не трогает.
+#
+# На GitHub Pages файл игнорируется (там фолбэк — копия index.html в 404.html).
+/*    /index.html    200
