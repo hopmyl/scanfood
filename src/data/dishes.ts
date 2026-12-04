@@ -285,10 +285,10 @@ const ALL_DISHES: Dish[] = [
     nameEn: 'Cottage cheese pancakes with berries',
     nameRu: 'Домашние сырники с ягодами',
     category: 'breakfast',
-    kcal: 380,
-    bju: { p: 16, f: 13, c: 50 },
+    kcal: 560,
+    bju: { p: 34, f: 26, c: 46 },
     image: '/dishes/cottage-cheese-pancakes.jpg',
-    /* Граммовка — на 1 порцию (баг-репорт 2026-12-04 №5): было «на всю сковороду» */
+    /* Граммовка — на 1 порцию; КБЖУ пересчитаны по граммовке (аудит 2026-12-04) */
     ingredients: [
       { name: 'Творог 9%', qty: 150, unit: 'г' },
       { name: 'Яйцо', qty: 1, unit: 'шт' },
@@ -309,15 +309,17 @@ const ALL_DISHES: Dish[] = [
     nameEn: 'Shakshuka with eggs and feta',
     nameRu: 'Шакшука с фетой',
     category: 'breakfast',
-    kcal: 350,
-    bju: { p: 16, f: 13, c: 42 },
+    kcal: 450,
+    bju: { p: 26, f: 24, c: 27 },
     image: '/dishes/shakshuka.jpg',
+    /* Граммовка и КБЖУ согласованы (аудит 2026-12-04): было 3 яйца + 400 г томатов
+       + 80 г феты при «350 ккал» — реальная калорийность была ~600 */
     ingredients: [
-      { name: 'Яйца', qty: 3, unit: 'шт' },
-      { name: 'Томаты в собственном соку', qty: 400, unit: 'г' },
+      { name: 'Яйца', qty: 2, unit: 'шт' },
+      { name: 'Томаты в собственном соку', qty: 300, unit: 'г' },
       { name: 'Болгарский перец', qty: 1, unit: 'шт' },
       { name: 'Лук', qty: 1, unit: 'шт' },
-      { name: 'Фета', qty: 80, unit: 'г' },
+      { name: 'Фета', qty: 50, unit: 'г' },
       { name: 'Зира и паприка', qty: 0.5, unit: 'ч. л.' },
     ],
     steps: [
@@ -354,11 +356,13 @@ const ALL_DISHES: Dish[] = [
     nameEn: 'Oatmeal bowl with fresh fruits and nuts',
     nameRu: 'Овсяная каша с фруктами и орехами',
     category: 'breakfast',
-    kcal: 340,
-    bju: { p: 15, f: 12, c: 43 },
+    kcal: 690,
+    bju: { p: 19, f: 22, c: 104 },
     image: '/dishes/oatmeal-bowl.jpg',
+    /* КБЖУ пересчитаны по граммовке (аудит 2026-12-04): банан + яблоко + орехи
+       и мёд — это честные ~700 ккал, а не 340 */
     ingredients: [
-      { name: 'Овсяные хлопья', qty: 60, unit: 'г' },
+      { name: 'Овсяные хлопья', qty: 50, unit: 'г' },
       { name: 'Молоко или вода', qty: 250, unit: 'мл' },
       { name: 'Банан', qty: 1, unit: 'шт' },
       { name: 'Яблоко', qty: 1, unit: 'шт' },
@@ -624,12 +628,14 @@ const ALL_DISHES: Dish[] = [
     nameEn: 'Chicken noodle soup',
     nameRu: 'Куриный суп с лапшой',
     category: 'chicken',
-    kcal: 350,
-    bju: { p: 33, f: 13, c: 25 },
+    kcal: 520,
+    bju: { p: 30, f: 20, c: 54 },
     image: '/dishes/chicken-noodle-soup.jpg',
+    /* Граммовка и КБЖУ согласованы (аудит 2026-12-04): было 300 г бёдер + 80 г
+       сухой лапши при «350 ккал» — реальная калорийность была ~720 */
     ingredients: [
-      { name: 'Куриные бёдра', qty: 300, unit: 'г' },
-      { name: 'Лапша', qty: 80, unit: 'г' },
+      { name: 'Куриные бёдра', qty: 200, unit: 'г' },
+      { name: 'Лапша', qty: 60, unit: 'г' },
       { name: 'Морковь', qty: 1, unit: 'шт' },
       { name: 'Лук', qty: 1, unit: 'шт' },
       { name: 'Лавровый лист, зелень' },

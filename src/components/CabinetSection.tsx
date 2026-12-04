@@ -570,7 +570,7 @@ function SecurityCard({ data }: { data: CabinetData }) {
         </>
       ) : (
         <p className="mt-2 text-xs text-ink-2">
-          Вход через Яндекс — пароль не нужен, вы всегда входите через аккаунт Яндекса.
+          Смена пароля доступна для аккаунтов с входом по email. По вопросам входа — support@scanrecipe.ru.
         </p>
       )}
 

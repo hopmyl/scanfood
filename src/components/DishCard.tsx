@@ -65,9 +65,6 @@ export default function DishCard({ dish }: { dish: Dish }) {
   const isFav = useAppStore((s) => s.favorites.includes(dish.id));
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const pantry = useAppStore((s) => s.pantry);
-  const isPro = useAppStore((s) => s.userProfile.isPro);
-  /** Авторское блюдо, ещё не открытое подпиской — видно в списке, рецепт с PRO */
-  const proLocked = dish.tier === 'pro' && !isPro;
 
   // Блюдо целиком готовится из текущих запасов — показываем зелёный бейдж
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
@@ -116,21 +113,14 @@ export default function DishCard({ dish }: { dish: Dish }) {
         </button>
       </div>
       <div className="p-3">
-        {/* RU — основное название, EN — подзаголовок */}
+        {/* Только русское название — английские дубли убраны (аудит 2026-12-04) */}
         <p className="text-sm leading-snug font-semibold text-ink">{dish.nameRu}</p>
-        <p className="mt-0.5 truncate text-xs text-ink-3">{dish.nameEn}</p>
         {/* Время переехало из оверлея фото: узкие карточки (2 колонки на 390px)
             раньше наезжали бейджами на сердечко и обрезались */}
         {dish.timeMin !== undefined && (
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-ink-2">
             <Clock size={11} aria-hidden />
             {dish.timeMin} мин
-            {proLocked && (
-              <span className="ml-auto flex items-center gap-0.5 text-[10px] font-bold text-pro-ink">
-                <Crown size={10} className="fill-current" />
-                PRO-рецепт
-              </span>
-            )}
           </p>
         )}
       </div>

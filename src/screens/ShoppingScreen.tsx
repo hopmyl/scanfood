@@ -60,8 +60,8 @@ export default function ShoppingScreen() {
           <h1 className="text-xl font-bold tracking-tight text-ink">Список покупок</h1>
           <p className="text-xs text-ink-2">
             {shoppingList.length > 0
-              ? `Куплено ${doneCount} из ${shoppingList.length} · в магазине просто зачёркивай позиции`
-              : 'Добавляй ингредиенты из рецептов — одним нажатием'}
+              ? `Куплено ${doneCount} из ${shoppingList.length} — отмечайте купленное по ходу закупки`
+              : 'Добавляйте ингредиенты из рецептов — одним нажатием'}
           </p>
         </div>
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
@@ -104,14 +104,14 @@ export default function ShoppingScreen() {
       {shoppingList.some((i) => !i.done) && (
         <section
           className="mt-5 rounded-3xl border border-line bg-card p-4 shadow-sm"
-          aria-label="Заказать в 1 клик"
+          aria-label="Доставка недостающего"
         >
           <h2 className="flex items-center gap-1.5 text-sm font-bold text-ink">
             <Truck size={16} className="text-accent" />
-            Заказать в 1 клик
+            Доставка недостающего
           </h2>
           <p className="mt-0.5 text-xs text-ink-2">
-            Зачёркнутого достаточно? Остальное довезут — выбери свою доставку
+            Отметьте, что уже купили, — остальное закажите на сайте магазина
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {DELIVERY_SERVICES.map((s) => (
@@ -148,8 +148,7 @@ export default function ShoppingScreen() {
                       to={`/dish/${dish.id}`}
                       className="mb-1.5 flex items-baseline gap-2 text-xs font-semibold text-accent hover:underline"
                     >
-                      Для: {dish.nameRu}
-                      <span className="font-normal text-ink-3">из «{dish.nameEn}» →</span>
+                      Для: {dish.nameRu} →
                     </Link>
                   ) : (
                     <p className="mb-1.5 text-xs font-semibold text-ink-2">Отдельные позиции</p>
@@ -227,7 +226,7 @@ export default function ShoppingScreen() {
           </span>
           <p className="text-sm font-medium text-ink">Список пуст</p>
           <p className="mt-1 mb-4 max-w-56 text-xs text-ink-2">
-            Открой рецепт и жми «Всё в список покупок» — количества подставятся по порциям
+            Откройте рецепт и нажмите «Всё в список покупок» — количества подставятся по порциям
           </p>
           <div className="flex gap-2">
             <Link

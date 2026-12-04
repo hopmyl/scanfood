@@ -3,7 +3,7 @@
  *  — крупный шрифт: шаг виден с расстояния вытянутой руки;
  *  — Wake Lock: экран не гаснет, пока готовишь (с фолбэком, если API нет);
  *  — таймеры прямо в шагах: «Варить 12 минут» → чип «▶ 12:00» с бипом;
- *  — финал: «Готово — съел» → запись в дневник + авто-вычитание из запасов.
+ *  — финал: «Готово» → запись в дневник + авто-вычитание из запасов.
  * Без внешних зависимостей: интервалы + WebAudio-бип.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -68,7 +68,7 @@ export default function CookMode({
 }: {
   dish: Dish;
   onClose: () => void;
-  /** Нажали «Готово — съел»: экран блюда запишет в дневник и вычтет запасы */
+  /** Нажали «Готово»: экран блюда запишет в дневник и вычтет запасы */
   onCooked: () => void;
 }) {
   const [stepIdx, setStepIdx] = useState(0);
@@ -140,7 +140,7 @@ export default function CookMode({
     setRunning(true);
   };
 
-  /** «Готово — съел»: экран блюда запишет в дневник и вычтет продукты из запасов */
+  /** «Готово»: экран блюда запишет в дневник и вычтет продукты из запасов */
   const finish = () => {
     onCooked();
     onClose();
@@ -265,7 +265,7 @@ export default function CookMode({
           onClick={finish}
           className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-lg shadow-good/25 transition-opacity hover:opacity-95"
         >
-          Готово — съел
+          Готово
         </button>
         <p className="mt-1.5 text-center text-[11px] text-ink-3">
           Экран не погаснет, пока открыта готовка · «Готово» запишет блюдо в дневник и вычтет продукты из запасов

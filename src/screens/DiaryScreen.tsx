@@ -213,7 +213,7 @@ function DishPicker({
           ))}
           {results.length === 0 && (
             <li className="rounded-xl bg-soft px-3 py-2 text-xs text-ink-2">
-              В каталоге ничего не нашлось — добавь вручную ниже
+              В каталоге ничего не нашлось — добавьте вручную ниже
             </li>
           )}
         </ul>
@@ -361,8 +361,8 @@ export default function DiaryScreen() {
     }
     setPlanInfo(
       added > 0
-        ? `Неделя заполнена: +${added} ${pluralRu(added, 'блюдо', 'блюда', 'блюд')} под цель ${kcalTarget} ккал. Проверь и поправь руками — план не догма`
-        : 'Все слоты недели уже заполнены — сначала очисти то, что не нужно',
+        ? `Неделя заполнена: +${added} ${pluralRu(added, 'блюдо', 'блюда', 'блюд')} под цель ${kcalTarget} ккал. Проверьте и поправьте руками — план не догма`
+        : 'Все слоты недели уже заполнены — сначала очистите то, что не нужно',
     );
     window.setTimeout(() => setPlanInfo(null), 6000);
   };
@@ -562,7 +562,7 @@ export default function DiaryScreen() {
           <section className="mt-4 rounded-3xl border border-line bg-card p-4 shadow-sm" aria-label="Калории за неделю">
             <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-ink">
               <Flame size={15} className="text-accent" />
-              Неделя: съеденные ккал
+              Калории за неделю
             </h2>
             <div className="relative flex h-24 items-end gap-1.5">
               <div
@@ -616,7 +616,7 @@ export default function DiaryScreen() {
                 </div>
                 {items.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line px-3 py-2.5 text-xs text-ink-3">
-                    Пусто — запиши блюдо кнопкой ниже
+                    Пусто — запишите блюдо кнопкой ниже
                   </p>
                 ) : (
                   <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">

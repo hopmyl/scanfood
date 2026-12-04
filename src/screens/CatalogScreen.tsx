@@ -307,7 +307,7 @@ export default function CatalogScreen() {
             🍳
           </span>
           <p className="text-sm font-medium text-ink">Ничего не нашлось</p>
-          <p className="mt-1 mb-4 text-xs text-ink-2">Попробуй изменить фильтры или запрос</p>
+          <p className="mt-1 mb-4 text-xs text-ink-2">Попробуйте изменить фильтры или запрос</p>
           <button
             type="button"
             onClick={reset}

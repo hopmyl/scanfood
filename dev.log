@@ -112,3 +112,51 @@
 9:44:30 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx, /src/components/SiteHeader.tsx
 9:44:37 AM [vite] (client) page reload .mirror/404.html
 9:44:37 AM [vite] (client) page reload .mirror/index.html
+10:01:22 AM [vite] (client) hmr update /src/screens/ShoppingScreen.tsx, /src/index.css
+10:01:22 AM [vite] (client) hmr update /src/screens/ShoppingScreen.tsx, /src/index.css
+10:01:22 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+10:01:23 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+10:01:23 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+10:01:23 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+10:01:23 AM [vite] (client) hmr update /src/screens/PantryScreen.tsx, /src/index.css
+10:01:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:43 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:01:44 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:02:21 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+10:02:21 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+10:02:21 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+10:02:21 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+10:02:33 AM [vite] (client) hmr update /src/index.css, /src/components/DishCard.tsx
+10:02:34 AM [vite] (client) hmr update /src/index.css, /src/components/CookMode.tsx
+10:02:34 AM [vite] (client) hmr update /src/index.css, /src/components/CookMode.tsx
+10:02:45 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+10:02:45 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+10:02:45 AM [vite] (client) hmr update /src/screens/ProScreen.tsx, /src/index.css
+10:02:45 AM [vite] (client) hmr update /src/screens/ProfileScreen.tsx, /src/index.css
+10:02:45 AM [vite] (client) hmr update /src/screens/ProfileScreen.tsx, /src/index.css
+10:03:00 AM [vite] (client) hmr update /src/screens/DiaryScreen.tsx, /src/index.css
+10:03:00 AM [vite] (client) hmr update /src/screens/DiaryScreen.tsx, /src/index.css
+10:03:00 AM [vite] (client) hmr update /src/screens/CatalogScreen.tsx, /src/index.css
+10:03:01 AM [vite] (client) hmr update /src/screens/FavoritesScreen.tsx, /src/index.css
+10:03:07 AM [vite] (client) hmr update /src/components/SiteFooter.tsx, /src/index.css
+10:03:07 AM [vite] (client) hmr update /src/screens/CatalogScreen.tsx, /src/index.css
+10:03:38 AM [vite] (client) hmr update /src/index.css, /src/components/AccountSection.tsx
+10:03:38 AM [vite] (client) hmr update /src/index.css, /src/components/AccountSection.tsx
+10:06:30 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx, /src/components/SiteHeader.tsx
+10:06:30 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx, /src/components/SiteHeader.tsx
+10:06:31 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx, /src/components/SiteHeader.tsx
+10:06:50 AM [vite] (client) hmr update /src/screens/LegalScreen.tsx, /src/index.css
+10:06:50 AM [vite] (client) hmr update /src/screens/LegalScreen.tsx, /src/index.css
+10:06:50 AM [vite] (client) hmr update /src/screens/LegalScreen.tsx, /src/index.css
+10:07:04 AM [vite] (client) hmr update /src/index.css, /src/components/CabinetSection.tsx
+10:07:16 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+10:07:17 AM [vite] (client) hmr update /src/screens/ScanScreen.tsx, /src/index.css
+10:07:34 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/ProScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ProfileScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx, /src/components/SiteHeader.tsx

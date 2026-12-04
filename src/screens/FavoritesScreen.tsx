@@ -20,7 +20,7 @@ export default function FavoritesScreen() {
         <p className="text-xs text-ink-2">
           {favDishes.length > 0
             ? `${favDishes.length} ${pluralRu(favDishes.length, 'рецепт', 'рецепта', 'рецептов')} в избранном`
-            : 'Сохраняй рецепты одним нажатием'}
+            : 'Сохраняйте рецепты одним нажатием'}
         </p>
       </header>
 
@@ -37,7 +37,7 @@ export default function FavoritesScreen() {
             <Heart size={24} />
           </span>
           <p className="text-sm font-medium text-ink">Пока пусто</p>
-          <p className="mt-1 text-xs text-ink-2">Жми на сердечко на карточке блюда</p>
+          <p className="mt-1 text-xs text-ink-2">Нажмите на сердечко на карточке блюда</p>
         </div>
       )}
 

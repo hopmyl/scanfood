@@ -65,7 +65,7 @@ const TIERS: Tier[] = [
     perLine: '≈ 124 ₽ в месяц',
     hit: true,
     oldPrice: PER_MONTH_PRICE * 12,
-    noteRu: 'Дешевле одного выброшенного пучка зелени и йогурта',
+    noteRu: 'Один платёж за год — без ежемесячных списаний',
   },
   {
     id: 'family_month',
@@ -91,7 +91,7 @@ const FEATURES = [
   {
     icon: Bell,
     title: 'Анти-отходы',
-    text: 'Подсказки «испортится завтра — вот 3 ужина» и автосписание «Приготовил»',
+    text: 'Подсказки «испортится завтра — вот 3 ужина» и «Приготовлено», которое само вычитает продукты из запасов',
   },
   {
     icon: CookingPot,
@@ -111,7 +111,7 @@ const FEATURES = [
   {
     icon: Timer,
     title: 'Режим готовки',
-    text: 'Крупный шрифт, экран не гаснет, таймеры прямо в шагах',
+    text: 'Крупный шрифт, экран не гаснет, таймеры прямо в шагах — доступен на всех открытых рецептах',
   },
   {
     icon: Users,
@@ -225,7 +225,7 @@ export default function ProScreen() {
         <section className="mb-6 rounded-3xl border border-pro/30 bg-card p-4 text-center shadow-sm">
           <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-ink">
             <Crown size={15} className="fill-current text-pro" />
-            Ты гость — первая неделя PRO бесплатно
+            Вы гость — первая неделя PRO бесплатно
           </p>
           <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-2">
             Аккаунт e-mail + пароль: 7 дней лимитов PRO (5 сканов в неделю,
@@ -242,7 +242,7 @@ export default function ProScreen() {
 
       {/* Калькулятор экономии — продаём цифрой, не словами */}
       <section className="mb-6 rounded-3xl border border-line bg-card p-4 shadow-sm" aria-label="Калькулятор экономии">
-        <h2 className="text-sm font-bold text-ink">Сколько ты уже экономишь</h2>
+        <h2 className="text-sm font-bold text-ink">Сколько вы уже экономите</h2>
         {cookedFromPantry > 0 ? (
           <>
             <p className="mt-1.5 text-2xl font-bold text-good">
@@ -258,8 +258,8 @@ export default function ProScreen() {
           </>
         ) : (
           <p className="mt-1.5 text-xs text-ink-2">
-            Приготовь первое блюдо «из запасов» и нажми «Готово» — посчитаем, сколько еды и денег
-            ты спас от мусорки.
+            Приготовьте первое блюдо «из запасов» и нажмите «Приготовлено» — посчитаем, сколько
+            еды и денег вы спасли от выбрасывания.
           </p>
         )}
       </section>

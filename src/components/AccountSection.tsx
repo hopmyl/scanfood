@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crown, LogIn, LogOut, Mail, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
-import { yandexStartUrl } from '../lib/auth-client';
 import { cn } from '../lib/utils';
 
 /**
@@ -11,6 +10,12 @@ import { cn } from '../lib/utils';
  * Пробный PRO (этап 1.1): при регистрации аккаунт неделю работает с лимитами
  * PRO — чтобы пользователь увидел все возможности до оформления подписки
  * (оплата — ЮKassa: карты, SberPay, T-Pay, СБП; подписка оформляется на /pro).
+ *
+ * Аудит 2026-12-04: кнопка «Войти через Яндекс» убрана — OAuth на сервере ещё
+ * не настроен (api/auth-yandex-start отвечает error=oauth_not_configured).
+ * Вернём вместе с настройкой OAuth; роут /auth/finish остаётся как фолбэк.
+ * «Забыли пароль?» — рабочая мини-форма: собирает готовое письмо в почтовом
+ * приложении (авто-рассылка появится вместе с SMTP-отправкой почты).
  */
 export default function AccountSection() {
   const status = useAuthStore((s) => s.status);
@@ -27,8 +32,16 @@ export default function AccountSection() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  /** Панель «Забыли пароль?» — подсказка про support@ (баг-репорт 2026-12-04 №4) */
+  /** Панель «Забыли пароль?» (баг-репорт 2026-12-04 №4) — email для письма о сбросе */
   const [showForgot, setShowForgot] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+
+  /** Готовое письмо о сбросе пароля: тема + текст, открывается в почтовом приложении */
+  const forgotMailto = `mailto:support@scanrecipe.ru?subject=${encodeURIComponent(
+    'Сброс пароля — СканРецепт',
+  )}&body=${encodeURIComponent(
+    `Здравствуйте!\nПрошу сбросить пароль для аккаунта ${forgotEmail.trim() || email.trim() || '(укажите ваш email)'}.\n`,
+  )}`;
 
   // Проверяем сохранённый токен один раз при появлении блока
   useEffect(() => {
@@ -191,8 +204,9 @@ export default function AccountSection() {
             </label>
           </div>
 
-          {/* Забыли пароль? (баг-репорт 2026-12-04 №4): честный путь через support@ —
-              авто-рассылка появится вместе с SMTP-отправкой почты */}
+          {/* Забыли пароль? (баг-репорт 2026-12-04 №4): рабочая мини-форма —
+              подставляем email и открываем почтовое приложение с готовым письмом.
+              Авто-сброс по ссылке появится вместе с SMTP-отправкой почты */}
           {tab === 'login' && (
             <div className="mt-2 text-right">
               <button
@@ -206,17 +220,32 @@ export default function AccountSection() {
             </div>
           )}
           {showForgot && tab === 'login' && (
-            <p className="mt-1 rounded-xl bg-soft px-3 py-2 text-[11px] leading-snug text-ink-2">
-              Напишите с адреса своего аккаунта на{' '}
-              <a
-                href="mailto:support@scanrecipe.ru"
-                className="font-semibold text-ink underline underline-offset-2"
-              >
-                support@scanrecipe.ru
-              </a>{' '}
-              — пришлём ссылку для сброса пароля. После входа пароль меняется в Профиле,
-              раздел «Личный кабинет».
-            </p>
+            <div className="mt-1 rounded-xl bg-soft px-3 py-2.5 text-[11px] leading-snug text-ink-2">
+              <p>
+                Укажите email аккаунта — откроем почтовое приложение с готовым письмом о сбросе.
+              </p>
+              <div className="mt-1.5 flex gap-1.5">
+                <input
+                  type="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && (window.location.href = forgotMailto)}
+                  placeholder="email аккаунта"
+                  autoComplete="email"
+                  className="w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs text-ink outline-none placeholder:text-ink-3 focus:border-accent"
+                />
+                <a
+                  href={forgotMailto}
+                  className="shrink-0 self-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-opacity hover:opacity-90"
+                >
+                  Составить письмо
+                </a>
+              </div>
+              <p className="mt-1.5">
+                Отправьте письмо с адреса своего аккаунта — пришлём ссылку для сброса пароля.
+                После входа пароль меняется в Профиле, раздел «Личный кабинет».
+              </p>
+            </div>
           )}
 
           {error && <p className="mt-2 text-[11px] font-medium text-red-500">{error}</p>}
@@ -234,26 +263,6 @@ export default function AccountSection() {
                 ? 'Войти'
                 : 'Создать аккаунт — PRO на 7 дней бесплатно'}
           </button>
-
-          {/* Вход через Яндекс (этап 2 OAuth): переход верхнего уровня на api/auth-yandex-start,
-              возврат на /auth/finish — см. AuthFinishScreen */}
-          <div className="mt-3 flex items-center gap-2 text-[10px] uppercase tracking-wide text-ink-3">
-            <span className="h-px flex-1 bg-line" />
-            или
-            <span className="h-px flex-1 bg-line" />
-          </div>
-          <a
-            href={yandexStartUrl()}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#000] py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-85"
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fc3f1d] text-[12px] font-bold leading-none text-white"
-            >
-              Я
-            </span>
-            Войти через Яндекс
-          </a>
         </>
       )}
     </section>
