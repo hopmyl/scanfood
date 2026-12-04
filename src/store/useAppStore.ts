@@ -136,7 +136,7 @@ export const useAppStore = create<AppState>()(
       shoppingList: [],
       pantry: DEFAULT_PANTRY,
       pantryExpiry: {},
-      theme: 'light',
+      theme: 'dark',
       diary: [],
       kcalTarget: 2000,
       cookedFromPantry: 0,
@@ -268,7 +268,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'skan-recept-store', // ключ в localStorage
-      version: 5,
+      version: 6,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<AppState>;
         return {
@@ -281,7 +281,12 @@ export const useAppStore = create<AppState>()(
           shoppingList: state.shoppingList ?? [],
           pantry: state.pantry ?? DEFAULT_PANTRY,
           pantryExpiry: state.pantryExpiry ?? {},
-          theme: state.theme ?? 'light',
+          // v6: дизайн «Тёмный шеф» — старый дефолт «light» переезжает на тёмную тему;
+          // явно выбранные тёмные темы (dark/burgundy/forest/ocean) сохраняются
+          theme:
+            !state.theme || state.theme === 'light'
+              ? 'dark'
+              : state.theme,
           diary: state.diary ?? [],
           kcalTarget: state.kcalTarget ?? 2000,
           cookedFromPantry: state.cookedFromPantry ?? 0,

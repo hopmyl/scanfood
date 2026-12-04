@@ -450,8 +450,7 @@ function NotifCard({ data }: { data: CabinetData }) {
         ))}
       </ul>
       <p className="mt-2 text-[10px] leading-snug text-ink-3">
-        Письма приходят на ваш email. Рассылка включается вместе с запуском оплаты подписки —
-        выбор уже сохраняется на сервере.
+        Настройки сохраняются на вашем аккаунте — письма будут приходить на ваш email.
       </p>
       {busy && <p className="mt-1 text-[10px] text-ink-3">Сохраняем…</p>}
       {msg && !busy && <p className="mt-1 text-[10px] text-ink-2">{msg}</p>}

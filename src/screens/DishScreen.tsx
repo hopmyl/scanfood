@@ -65,7 +65,7 @@ export default function DishScreen() {
         <span className="mb-3 text-5xl" aria-hidden>
           🥲
         </span>
-        <h1 className="mb-1 text-lg font-bold text-ink">Рецепт не найден</h1>
+        <h1 className="mb-1 font-sans text-lg font-bold text-ink">Рецепт не найден</h1>
         <p className="mb-5 text-sm text-ink-2">Возможно, ссылка устарела</p>
         <Link
           to="/"
@@ -207,7 +207,7 @@ export default function DishScreen() {
 
       {/* Заголовок: RU — основное, EN — подзаголовок */}
       <div className="mt-4 mb-1">
-        <h1 className="text-xl leading-tight font-bold text-ink">{dish.nameRu}</h1>
+        <h1 className="font-sans text-xl leading-tight font-bold text-ink">{dish.nameRu}</h1>
         <p className="mt-1 text-sm text-ink-2">{dish.nameEn}</p>
       </div>
       {/* Теги: категория, время, сложность и кухня — раньше были только фильтрами каталога */}
@@ -427,7 +427,7 @@ export default function DishScreen() {
         {portionHint && (
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-accent-ink">
             <Crown size={12} className="fill-current" />
-            Больше 2 порций — в PRO. Включи в профиле или кнопкой «Открыть КБЖУ»
+            Больше 2 порций — в PRO: пересчёт ингредиентов и КБЖУ без размытия
           </p>
         )}
       </section>

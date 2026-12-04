@@ -7,9 +7,9 @@ import SiteHeader from '../components/SiteHeader';
 import { cn } from '../lib/utils';
 
 /**
- * Партнёрские доставки (CPA/RevShare — стратегия монетизации 26.11):
- * обычные ссылки на сервисы. Как только появятся партнёрские офферы,
- * в ссылки добавляются метки — структура блока не изменится.
+ * Доставка недостающего в 1 клик: обычные ссылки на сервисы доставки.
+ * Если когда-нибудь появятся партнёрские офферы — в ссылки добавляются метки,
+ * структура блока не изменится.
  */
 const DELIVERY_SERVICES: Array<{ id: string; name: string; url: string; hint: string; bg: string }> = [
   { id: 'lavka', name: 'Яндекс Лавка', url: 'https://lavka.yandex.ru/', hint: 'быстрая доставка за 15 минут', bg: '#FCE147' },
@@ -100,7 +100,7 @@ export default function ShoppingScreen() {
         </button>
       </div>
 
-      {/* Заказать недостающее в 1 клик — партнёрские доставки (монетизация всей базы) */}
+      {/* Заказать недостающее в 1 клик — ссылки на сервисы доставки */}
       {shoppingList.some((i) => !i.done) && (
         <section
           className="mt-5 rounded-3xl border border-line bg-card p-4 shadow-sm"
@@ -119,7 +119,7 @@ export default function ShoppingScreen() {
                 key={s.id}
                 href={s.url}
                 target="_blank"
-                rel="sponsored noopener noreferrer"
+                rel="noopener noreferrer"
                 title={s.hint}
                 className="flex items-center gap-1.5 rounded-full border border-line bg-soft px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
               >
@@ -132,10 +132,6 @@ export default function ShoppingScreen() {
               </a>
             ))}
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-            Партнёрские ссылки: сервис может заплатить нам процент от заказа — цена для тебя не
-            меняется.
-          </p>
         </section>
       )}
 

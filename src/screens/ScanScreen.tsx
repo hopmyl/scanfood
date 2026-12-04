@@ -56,7 +56,7 @@ type ScanFail = null | 'generic' | 'noprovider' | 'quota';
  */
 function failHeadline(fail: ScanFail, detail: string | null): string {
   if (fail === 'noprovider') {
-    return 'Распознавание фото ещё не включено: нужен бесплатный ключ OpenRouter (сервис открыт без VPN). Штрих-коды и демо-скан работают уже сейчас.';
+    return 'Распознавание фото ещё не подключено. Штрих-коды и демо-скан уже работают — попробуй их.';
   }
   if (detail && detail.includes('перегружен')) {
     return 'Сервис распознавания сейчас занят — попробуй ещё раз через минуту.';

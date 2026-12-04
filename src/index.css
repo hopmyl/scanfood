@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
+@import './fonts/fonts.css';
 
 /*
  * Семантические токены темы. Значения — CSS-переменные, которые
@@ -8,7 +8,8 @@
  * Tailwind ссылаться на переменные (bg-app → background-color: var(--app)).
  */
 @theme inline {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Unbounded', 'Onest', ui-sans-serif, system-ui, sans-serif;
 
   --color-app: var(--app);
   --color-card: var(--card);
@@ -48,24 +49,24 @@
   --pro-ink: #15803d;
 }
 
-/* ---------- Тёмная ---------- */
+/* ---------- Тёмная — основной дизайн «Тёмный шеф» (вариант B) ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --app: #14110e;
-  --card: #1e1a16;
-  --soft: #272019;
-  --ink: #f4f0ea;
-  --ink-2: #a89f94;
-  --ink-3: #6e675e;
-  --line: #332b23;
-  --accent: #f97316;
-  --accent-strong: #fb8a3c;
+  --app: #141110;
+  --card: #1d1917;
+  --soft: #26211d;
+  --ink: #f2ead9;
+  --ink-2: #a79e8f;
+  --ink-3: #7a7166;
+  --line: #302a24;
+  --accent: #ea580c;
+  --accent-strong: #f97316;
   --accent-soft: #2f1d10;
   --accent-ink: #fdba74;
   --on-accent: #ffffff;
   --good: #22c55e;
-  --pro: #22c55e;
-  --pro-ink: #4ade80;
+  --pro: #f59e0b;
+  --pro-ink: #fbbf24;
 }
 
 /* ---------- Бордо ---------- */
@@ -135,6 +136,24 @@ html {
 body {
   @apply bg-app text-ink antialiased;
   font-family: var(--font-sans);
+}
+
+/* ---------- Дизайн «Тёмный шеф» (вариант B): заголовки и фон ---------- */
+
+/* Заголовки и логотип — Unbounded; карточные названия блюд остаются Onest (font-sans) */
+h1 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Тёплое свечение + точечная сетка на фоне (подпись дизайна B) */
+html[data-theme='dark'] body {
+  background-image:
+    radial-gradient(900px 520px at 12% -8%, rgba(234, 88, 12, 0.14), transparent 60%),
+    radial-gradient(760px 480px at 96% 4%, rgba(245, 158, 11, 0.06), transparent 60%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1.3px);
+  background-size: auto, auto, 24px 24px;
+  background-attachment: fixed;
 }
 
 /* Скрываем скроллбар у горизонтальных лент чипсов */
