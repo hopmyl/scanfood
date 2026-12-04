@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import AccountSection from '../components/AccountSection';
+import CabinetSection from '../components/CabinetSection';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
@@ -128,6 +129,9 @@ export default function ProfileScreen() {
 
       {/* ===== Аккаунт (этап 1): вход/регистрация, тариф, остаток недельных сканов ===== */}
       <AccountSection />
+
+      {/* ===== Личный кабинет (этап 3): Семья, Уведомления, Безопасность — только вошедшим ===== */}
+      <CabinetSection />
 
       {/* ===== Статус тарифа — только с сервера (этап 1.2), тумблера больше нет ===== */}
       <section

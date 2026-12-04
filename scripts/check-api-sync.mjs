@@ -29,6 +29,7 @@ const GROUPS = [
       'api/admin.ts',
       'api/auth-yandex-callback.ts',
       'api/auth-exchange.ts',
+      'api/account.ts',
     ],
   },
   {

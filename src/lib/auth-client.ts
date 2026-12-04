@@ -108,6 +108,26 @@ function errorText(status: number, code: string | null, detail: string | null): 
       return detail ?? 'слишком много неверных паролей — вход временно заблокирован';
     case 'bad_code':
       return detail ?? 'ссылка входа устарела — попробуйте войти заново';
+    case 'wrong_password':
+      return 'неверный пароль';
+    case 'confirm_required':
+      return 'подтвердите удаление галочкой';
+    case 'yandex_no_password':
+      return 'вход через Яндекс — пароля у этого аккаунта нет';
+    case 'family_required':
+      return detail ?? 'нужен тариф PRO Семья';
+    case 'family_full':
+      return detail ?? 'в семье уже максимум участников';
+    case 'invite_used':
+      return detail ?? 'код уже использован';
+    case 'invite_invalid':
+      return detail ?? 'код недействителен или устарел — попросите новый';
+    case 'in_family':
+      return detail ?? 'вы уже состоите в семье';
+    case 'in_family_owner':
+      return 'это код вашей собственной семьи';
+    case 'not_in_family':
+      return 'вы не состоите в семье';
     default:
       return status >= 500 ? 'сервер временно недоступен — попробуйте позже' : 'не получилось, попробуйте ещё раз';
   }
@@ -249,4 +269,163 @@ export async function fetchMe(): Promise<{ user: AuthUser; quota: QuotaInfo } | 
 /** Выход: токен stateless — просто забываем его на клиенте */
 export function logout(): void {
   clearToken();
+}
+
+/* ==================== Личный кабинет (/api/account) ==================== */
+
+export interface NotifSettings {
+  /** Подсказки о запасах (что скоро испортится) */
+  pantry: boolean;
+  /** Изменения списка покупок */
+  shopping: boolean;
+  /** Статус подписки и новости сервиса */
+  pro: boolean;
+}
+
+export interface FamilyMember {
+  /** id пользователя (нужен владельцу для family-remove) */
+  userId: string;
+  /** Маскированный email: d***@example.com */
+  email: string;
+  joinedAt: string;
+}
+
+export interface FamilyInfo {
+  role: 'owner' | 'member' | null;
+  /** Активный код приглашения (только для владельца) */
+  invite: { code: string; expiresAt: string } | null;
+  members: FamilyMember[];
+  max: number;
+}
+
+export interface CabinetData {
+  user: { id: string; email: string; provider: 'email' | 'yandex'; createdAt: string };
+  quota: QuotaInfo;
+  notif: NotifSettings;
+  family: FamilyInfo;
+}
+
+/** POST с Bearer-токеном (действия кабинета) */
+async function postAuth(
+  path: string,
+  body: unknown,
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const token = getToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const r = await fetch(`${apiBase()}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const json = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: r.status, json };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseFamily(v: unknown): FamilyInfo {
+  const def: FamilyInfo = { role: null, invite: null, members: [], max: 4 };
+  if (!v || typeof v !== 'object') return def;
+  const o = v as Record<string, unknown>;
+  const role = o.role === 'owner' || o.role === 'member' ? o.role : null;
+  const members = Array.isArray(o.members)
+    ? o.members
+        .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
+        .map((m) => ({
+          userId: typeof m.userId === 'string' ? m.userId : '',
+          email: typeof m.email === 'string' ? m.email : '***',
+          joinedAt: typeof m.joinedAt === 'string' ? m.joinedAt : '',
+        }))
+    : [];
+  let invite: FamilyInfo['invite'] = null;
+  if (o.invite && typeof o.invite === 'object') {
+    const iv = o.invite as Record<string, unknown>;
+    if (typeof iv.code === 'string' && typeof iv.expiresAt === 'string') {
+      invite = { code: iv.code, expiresAt: iv.expiresAt };
+    }
+  }
+  return {
+    role,
+    invite,
+    members,
+    max: typeof o.max === 'number' && Number.isFinite(o.max) ? o.max : 4,
+  };
+}
+
+function parseCabinet(status: number, json: Record<string, unknown>): CabinetData | string {
+  if (status !== 200) {
+    const code = typeof json.error === 'string' ? json.error : null;
+    const detail = typeof json.detail === 'string' ? json.detail : null;
+    if (status === 401) clearToken();
+    return errorText(status, code, detail);
+  }
+  const user = json.user as Record<string, unknown> | undefined;
+  if (!user || typeof user.id !== 'string' || typeof user.email !== 'string') {
+    return 'сервер вернул неожиданный ответ';
+  }
+  const me = parseMe(status, json); // переиспользуем разбор quota
+  if (!me.ok) return me.error;
+  return {
+    user: {
+      id: user.id,
+      email: user.email,
+      provider: user.provider === 'yandex' ? 'yandex' : 'email',
+      createdAt: typeof user.createdAt === 'string' ? user.createdAt : '',
+    },
+    quota: me.quota,
+    notif: parseNotif(json.notif),
+    family: parseFamily(json.family),
+  };
+}
+
+function parseNotif(v: unknown): NotifSettings {
+  const def = { pantry: true, shopping: true, pro: true };
+  if (!v || typeof v !== 'object') return def;
+  const o = v as Record<string, unknown>;
+  return {
+    pantry: typeof o.pantry === 'boolean' ? o.pantry : true,
+    shopping: typeof o.shopping === 'boolean' ? o.shopping : true,
+    pro: typeof o.pro === 'boolean' ? o.pro : true,
+  };
+}
+
+/** Данные кабинета по сохранённому токену; null — не вошёл/сеть недоступна */
+export async function fetchCabinet(): Promise<{ data: CabinetData } | { error: string } | null> {
+  const token = getToken();
+  if (!token) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const r = await fetch(`${apiBase()}/api/account`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    const json = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsed = parseCabinet(r.status, json);
+    if (typeof parsed === 'string') return { error: parsed };
+    return { data: parsed };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Действие кабинета: смена пароля, удаление аккаунта, уведомления, семья */
+export async function accountAction(
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; error?: string; json: Record<string, unknown> }> {
+  const { status, json } = await postAuth('/api/account', body);
+  if (status === 200) return { ok: true, json };
+  const code = typeof json.error === 'string' ? json.error : null;
+  const detail = typeof json.detail === 'string' ? json.detail : null;
+  if (status === 401 && (code === 'bad_token' || code === 'user_not_found')) clearToken();
+  return { ok: false, error: errorText(status, code, detail), json };
 }

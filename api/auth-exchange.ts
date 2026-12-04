@@ -245,6 +245,19 @@ export const AUTH_BURST = { max: 10, windowMs: 5 * 60_000 } as const;
 /** Попыток неверного пароля админа с одного IP за окно (счётчик в БД) */
 export const ADMIN_BURST = { max: 5, windowMs: 15 * 60_000 } as const;
 
+/* ==================== Семейный доступ (личный кабинет) ==================== */
+
+/**
+ * Личный кабинет (решение владельца 2026-12-03): тариф PRO Семья даёт право
+ * пригласить до FAMILY_MAX_MEMBERS членов семьи (владелец + 4 участника =
+ * «до 5 устройств» в Оферте). Приглашение — одноразовый код, участник вводит
+ * его в своём профиле. Код живёт INVITE_TTL_DAYS дней. В лимиты сканов
+ * участников семья включается при запуске оплат (этап 2, ЮKassa) — scan.ts
+ * будет считать эффективный тариф по семье; сама модель готова уже сейчас.
+ */
+export const FAMILY_MAX_MEMBERS = 4;
+export const INVITE_TTL_DAYS = 7;
+
 /** Блокировка аккаунта после серии неверных паролей (брутфорс одного email):
  *  после LOGIN_MAX_FAILED неудач подряд вход закрыт на LOGIN_LOCK_MINUTES минут */
 export const LOGIN_MAX_FAILED = 8;
@@ -431,6 +444,38 @@ CREATE TABLE IF NOT EXISTS oauth_handshake (
 -- Аккаунт по email, впервые вошедший через Яндекс, остаётся 'email' —
 -- это привязка, а не новый аккаунт.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'email';
+
+-- Личный кабинет (этап 3): настройки уведомлений (какие письма разрешены).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_settings jsonb;
+
+-- Семья: владелец подписки PRO Семья. owner_id UNIQUE — не больше одной
+-- семьи у владельца (создаётся автоматически при первом обращении).
+CREATE TABLE IF NOT EXISTS family (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id   uuid NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Участники семьи: только приглашённые; владелец учитывается через
+-- family.owner_id. user_id UNIQUE — человек не может состоять в двух семьях.
+CREATE TABLE IF NOT EXISTS family_members (
+  family_id  uuid NOT NULL REFERENCES family(id) ON DELETE CASCADE,
+  user_id    uuid NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  joined_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (family_id, user_id)
+);
+
+-- Приглашения: одноразовый код, живёт INVITE_TTL_DAYS дней; вступивший
+-- фиксируется в used_by (повторно код не работает).
+CREATE TABLE IF NOT EXISTS family_invites (
+  code       text PRIMARY KEY,
+  family_id  uuid NOT NULL REFERENCES family(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '7 days',
+  used_by    uuid REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS family_invites_family_idx ON family_invites (family_id, created_at);
 `;
 
 /**

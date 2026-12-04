@@ -4,7 +4,8 @@
  * их SYNC-блоков. Парный инструмент к check-api-sync.mjs (тот только сверяет).
  *
  *   auth-core  (server/auth-core.ts)  → api/auth.ts, api/scan.ts, api/admin.ts,
- *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts
+ *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts,
+ *                                       api/account.ts
  *   oauth-core (server/oauth-core.ts) → api/auth-yandex-start.ts,
  *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts
  *
@@ -36,6 +37,7 @@ const CANONICS = [
       'api/admin.ts',
       'api/auth-yandex-callback.ts',
       'api/auth-exchange.ts',
+      'api/account.ts',
     ],
   },
   {
