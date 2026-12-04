@@ -550,15 +550,24 @@ function maskEmail(email: string): string {
   return `${email.slice(0, 1)}***${email.slice(at)}`;
 }
 
-/** Настройки уведомлений из jsonb (битое/чужое — дефолт: всё включено) */
+/** Настройки уведомлений из jsonb (битое/чужое — дефолт: всё включено).
+ *  Строку тоже принимаем: некоторые драйверы возвращают jsonb как текст. */
 function parseNotif(raw: unknown): { pantry: boolean; shopping: boolean; pro: boolean } {
   const def = { pantry: true, shopping: true, pro: true };
-  if (!raw || typeof raw !== 'object') return def;
-  const o = raw as Record<string, unknown>;
+  let o: unknown = raw;
+  if (typeof o === 'string') {
+    try {
+      o = JSON.parse(o);
+    } catch {
+      return def;
+    }
+  }
+  if (!o || typeof o !== 'object') return def;
+  const obj = o as Record<string, unknown>;
   return {
-    pantry: typeof o.pantry === 'boolean' ? o.pantry : true,
-    shopping: typeof o.shopping === 'boolean' ? o.shopping : true,
-    pro: typeof o.pro === 'boolean' ? o.pro : true,
+    pantry: typeof obj.pantry === 'boolean' ? obj.pantry : true,
+    shopping: typeof obj.shopping === 'boolean' ? obj.shopping : true,
+    pro: typeof obj.pro === 'boolean' ? obj.pro : true,
   };
 }
 
@@ -802,12 +811,21 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       // ---------- Настройки уведомлений ----------
       case 'notif': {
         const saved = parseNotif(body.settings);
-        await sql`UPDATE users SET notif_settings = ${JSON.stringify({
-          pantry: saved.pantry,
-          shopping: saved.shopping,
-          pro: saved.pro,
-        })}::jsonb WHERE id = ${u.id}`;
-        return sendJson(200, { ok: true, notif: saved });
+        // sql.json — канонический способ писать в jsonb через postgres.js:
+        // строка с ::jsonb-кастом здесь молча не персистилась (регресс 2026-12-04).
+        const upd = await sql`
+          UPDATE users SET notif_settings = ${sql.json({
+            pantry: saved.pantry,
+            shopping: saved.shopping,
+            pro: saved.pro,
+          })}
+          WHERE id = ${u.id}
+          RETURNING notif_settings`;
+        const stored = parseNotif((upd[0] as { notif_settings: unknown } | undefined)?.notif_settings);
+        console.log(
+          `[account] notif uid=${u.id} pantry=${stored.pantry} shopping=${stored.shopping} pro=${stored.pro}`,
+        );
+        return sendJson(200, { ok: true, notif: saved, stored });
       }
 
       // ---------- Семья: приглашение (владелец PRO Семья) ----------
