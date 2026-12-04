@@ -40,6 +40,8 @@ export interface QuotaInfo {
   resetsAt: string;
   /** null — пробных не было; после окончания active=false (показываем «истёк») */
   trial: TrialInfo | null;
+  /** ISO конца платной подписки или null (Лайт/истёкшая/старый деплой) */
+  paidUntil: string | null;
 }
 
 export type AuthResult =
@@ -114,6 +116,12 @@ function errorText(status: number, code: string | null, detail: string | null): 
       return 'подтвердите удаление галочкой';
     case 'yandex_no_password':
       return 'вход через Яндекс — пароля у этого аккаунта нет';
+    case 'billing_not_configured':
+      return 'оплата ещё настраивается на сервере — скоро заработает';
+    case 'bad_product':
+      return detail ?? 'тариф недоступен — обновите страницу и выберите снова';
+    case 'yookassa_failed':
+      return detail ?? 'платёжный сервис не ответил — попробуйте ещё раз';
     case 'family_required':
       return detail ?? 'нужен тариф PRO Семья';
     case 'family_full':
@@ -190,6 +198,7 @@ function parseMe(status: number, json: Record<string, unknown>): AuthResult {
         left: typeof quotaRaw.left === 'number' ? quotaRaw.left : 0,
         resetsAt: typeof quotaRaw.resetsAt === 'string' ? quotaRaw.resetsAt : '',
         trial: parseTrial(quotaRaw.trial),
+        paidUntil: typeof quotaRaw.paidUntil === 'string' ? quotaRaw.paidUntil : null,
       }
     : // Сервер не прислал квоту (старый деплой): локальная оценка по тарифу
       {
@@ -201,6 +210,7 @@ function parseMe(status: number, json: Record<string, unknown>): AuthResult {
         left: 0,
         resetsAt: '',
         trial: null,
+        paidUntil: null,
       };
   return { ok: true, user: { id: user.id, email: user.email, plan: basePlan }, quota };
 }
@@ -428,4 +438,28 @@ export async function accountAction(
   const detail = typeof json.detail === 'string' ? json.detail : null;
   if (status === 401 && (code === 'bad_token' || code === 'user_not_found')) clearToken();
   return { ok: false, error: errorText(status, code, detail), json };
+}
+
+/* ==================== Оплата (этап 2, ЮKassa) ==================== */
+
+export type PayProduct = 'pro_month' | 'pro_year' | 'family_month' | 'family_year';
+
+export type PayResult =
+  | { ok: true; confirmationUrl: string }
+  | { ok: false; error: string };
+
+/**
+ * Создать платёж ЮKassa для тарифа: сервер вернёт ссылку на страницу оплаты
+ * (confirmation_url) — браузер уходит на неё целиком, после оплаты возвращается
+ * на /pro?pay=done. Тариф включает вебхук ЮKassa (см. /api/pay-webhook).
+ */
+export async function createPayment(product: PayProduct): Promise<PayResult> {
+  const { status, json } = await postAuth('/api/pay', { product });
+  if (status === 200 && typeof json.confirmationUrl === 'string') {
+    return { ok: true, confirmationUrl: json.confirmationUrl };
+  }
+  const code = typeof json.error === 'string' ? json.error : null;
+  const detail = typeof json.detail === 'string' ? json.detail : null;
+  if (status === 401 && (code === 'bad_token' || code === 'user_not_found')) clearToken();
+  return { ok: false, error: errorText(status, code, detail) };
 }

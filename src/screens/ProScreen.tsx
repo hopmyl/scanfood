@@ -3,14 +3,13 @@
  *   Лайт 0 ₽ — 1 скан/нед · PRO 199 ₽/мес или 1 490 ₽/год — 5 скан/нед ·
  *   PRO Семья 890 ₽/мес или 8 900 ₽/год — 25 скан/нед, до 5 устройств.
  *
- * Этап 1.2 (защита): PRO включает ТОЛЬКО сервер — пробный при регистрации,
- * платный тариф или оверрайд админа. Локального переключателя больше нет:
- * кнопки тарифов честны — гостю ведут на регистрацию, авторизованному
- * сообщают, что оплата (ЮKassa/СБП) появится позже. Checkout подключается
- * сюда же без изменения структуры экрана.
+ * Этап 2 (оплата, ЮKassa): кнопка тарифа создаёт платёж (redirect на
+ * страницу ЮKassa — карты, SberPay, T-Pay, СБП), после оплаты возвращаемся
+ * на /pro?pay=done, тариф включает вебхук payment.succeeded. Пробная неделя
+ * при регистрации работает как раньше. Чек НПД приходит на email автоматически.
  */
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
@@ -20,6 +19,7 @@ import {
   Crown,
   Heart,
   Infinity as InfinityIcon,
+  Loader2,
   Receipt,
   Sparkles,
   Timer,
@@ -31,12 +31,13 @@ import {
 import { FREE_DISHES_COUNT, PRO_DISHES_COUNT } from '../data/dishes';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
+import { createPayment, type PayProduct } from '../lib/auth-client';
 import { cn, pluralRu } from '../lib/utils';
 
 const PER_MONTH_PRICE = 199;
 
 interface Tier {
-  id: string;
+  id: PayProduct;
   titleRu: string;
   priceRub: number;
   perLine: string;
@@ -47,14 +48,14 @@ interface Tier {
 
 const TIERS: Tier[] = [
   {
-    id: 'month',
+    id: 'pro_month',
     titleRu: 'PRO Месяц',
     priceRub: PER_MONTH_PRICE,
     perLine: `${PER_MONTH_PRICE} ₽ в месяц`,
     noteRu: 'Попробовать без обязательств',
   },
   {
-    id: 'year',
+    id: 'pro_year',
     titleRu: 'PRO Год',
     priceRub: 1490,
     perLine: '≈ 124 ₽ в месяц',
@@ -63,7 +64,7 @@ const TIERS: Tier[] = [
     noteRu: 'Дешевле одного выброшенного пучка зелени и йогурта',
   },
   {
-    id: 'family',
+    id: 'family_month',
     titleRu: 'PRO Семья',
     priceRub: 890,
     perLine: '25 сканов в неделю · до 5 устройств',
@@ -121,15 +122,40 @@ export default function ProScreen() {
   // Этап 1.2: источник правды — сервер (пробный/платный тариф), не localStorage
   const authStatus = useAuthStore((s) => s.status);
   const authQuota = useAuthStore((s) => s.quota);
+  const refresh = useAuthStore((s) => s.refresh);
+  const location = useLocation();
 
-  /** Выбранный тариф — только для подсветки кнопки (биллинга ещё нет) */
-  const [chosen, setChosen] = useState<string | null>(null);
+  /** Платёж в процессе (id тарифа) — на кнопке спиннер */
+  const [paying, setPaying] = useState<PayProduct | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+  /** Возвращение со страницы оплаты (?pay=done) */
+  const [doneBanner, setDoneBanner] = useState(false);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('pay') === 'done') {
+      setDoneBanner(true);
+      // Тариф включает вебхуком: дергаем сервер, чтобы бейдж обновился сразу
+      void refresh();
+      window.history.replaceState({}, '', location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const savedRub = cookedFromPantry * 180;
 
-  /** Биллинга ещё нет: выбор запоминаем и честно сообщаем статус */
-  const activate = (tierId: string) => {
-    setChosen(tierId);
+  /** Чекаут: создаём платёж и уходим на страницу ЮKassa (redirect) */
+  const checkout = async (product: PayProduct) => {
+    if (paying) return;
+    setPaying(product);
+    setPayError(null);
+    const res = await createPayment(product);
+    setPaying(null);
+    if (res.ok) {
+      window.location.assign(res.confirmationUrl);
+    } else {
+      setPayError(res.error);
+    }
   };
 
   /** Подпись бейджа в шапке: пробный PRO с остатком дней */
@@ -177,6 +203,17 @@ export default function ProScreen() {
           сканов в неделю, скан чека одним фото и автоматику против выброшенной еды.
         </p>
       </header>
+
+      {/* Возвращение со страницы оплаты: тариф включает вебхук ЮKassa */}
+      {doneBanner && (
+        <div
+          role="status"
+          className="mb-4 rounded-2xl border border-good/30 bg-good/10 px-4 py-3 text-sm font-medium text-ink"
+        >
+          Спасибо! Платёж принят — лимиты PRO уже применяются. Если что-то не так, напишите на{' '}
+          <a href="mailto:support@scanrecipe.ru" className="underline">support@scanrecipe.ru</a>.
+        </div>
+      )}
 
       {/* Этап 1.2: гостю — честный CTA на регистрацию (тумблера PRO больше нет) */}
       {authStatus !== 'authed' && (
@@ -231,7 +268,7 @@ export default function ProScreen() {
               className={cn(
                 'relative rounded-3xl border bg-card p-4 shadow-sm transition-colors',
                 t.hit ? 'border-pro/50' : 'border-line',
-                chosen === t.id && 'ring-2 ring-pro/40',
+                paying === t.id && 'ring-2 ring-pro/40',
               )}
             >
               {t.hit && (
@@ -258,21 +295,7 @@ export default function ProScreen() {
                   <p className="mt-1 text-[11px] font-medium text-good">{t.perLine}</p>
                 </div>
               </div>
-              {isPro ? (
-                <button
-                  type="button"
-                  disabled
-                  className={cn(
-                    'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors disabled:opacity-60',
-                    t.hit
-                      ? 'bg-pro text-white hover:opacity-90'
-                      : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
-                  )}
-                >
-                  <Check size={15} strokeWidth={3} />
-                  PRO уже активен
-                </button>
-              ) : authStatus !== 'authed' ? (
+              {authStatus !== 'authed' ? (
                 <Link
                   to="/profile"
                   className={cn(
@@ -285,10 +308,19 @@ export default function ProScreen() {
                   <Crown size={15} className="fill-current" />
                   Создать аккаунт — неделя PRO бесплатно
                 </Link>
+              ) : paying === t.id ? (
+                <button
+                  type="button"
+                  disabled
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-pro py-2.5 text-sm font-bold text-white disabled:opacity-70"
+                >
+                  <Loader2 size={15} className="animate-spin" />
+                  Переходим к оплате…
+                </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => activate(t.id)}
+                  onClick={() => void checkout(t.id)}
                   className={cn(
                     'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold transition-colors',
                     t.hit
@@ -296,22 +328,26 @@ export default function ProScreen() {
                       : 'bg-soft text-ink hover:bg-accent hover:text-on-accent',
                   )}
                 >
-                  <Crown size={15} className="fill-current" />
-                  Выбрать {t.id === 'family' ? '«Семью»' : t.titleRu.replace('PRO ', '')}
+                  {isPro ? <Check size={15} strokeWidth={3} /> : <Crown size={15} className="fill-current" />}
+                  {isPro
+                    ? `Продлить — ${t.titleRu.replace('PRO ', '')}`
+                    : `Оплатить ${t.titleRu.replace('PRO ', '')}`}
                 </button>
               )}
             </div>
           ))}
         </div>
-        {chosen && !isPro && authStatus === 'authed' && (
-          <p className="mt-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-center text-[11px] font-medium text-accent-ink">
-            Выбор сохранён: «{TIERS.find((t) => t.id === chosen)?.titleRu ?? 'PRO'}». Оплата появится
-            позже — до этого тариф можно включить вручную у владельца.
+        {payError && (
+          <p
+            role="alert"
+            className="mt-2 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-center text-[11px] font-medium text-red-500"
+          >
+            {payError}
           </p>
         )}
         <p className="mt-2.5 text-center text-[11px] leading-relaxed text-ink-3">
-          Оплата картой и СБП (ЮKassa) появится при публичном релизе. Сейчас PRO включается
-          пробным периодом (неделя после регистрации) или вручную админом.
+          Оплата картой, SberPay, T-Pay или СБП через ЮKassa. Подписка начинается с момента
+          оплаты (30/365 дней, см. Оферту), электронный чек приходит на ваш email автоматически.
         </p>
       </section>
 

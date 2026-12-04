@@ -70,6 +70,12 @@ const ruDate = (iso: string): string =>
     ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
     : '';
 
+/** Дата с годом — для сроков подписки (до года вперёд) */
+const ruDateFull = (iso: string | null): string =>
+  iso
+    ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '';
+
 export default function CabinetSection() {
   const status = useAuthStore((s) => s.status);
   const [data, setData] = useState<CabinetData | null>(null);
@@ -115,12 +121,74 @@ export default function CabinetSection() {
         </div>
       ) : data ? (
         <>
+          <SubscriptionCard data={data} />
           <FamilyCard data={data} reload={load} />
           <NotifCard data={data} />
           <SecurityCard data={data} />
         </>
       ) : null}
     </section>
+  );
+}
+
+/* ==================== Подписка (этап 2, ЮKassa) ==================== */
+
+function SubscriptionCard({ data }: { data: CabinetData }) {
+  const q = data.quota;
+  const paidActive = q.paidUntil ? new Date(q.paidUntil).getTime() > Date.now() : false;
+  const trial = q.trial;
+  return (
+    <div className="mb-3 rounded-2xl border border-line bg-card p-4 shadow-sm">
+      <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+        <Crown size={15} className={cn(paidActive ? 'fill-current text-pro' : 'text-ink-3')} />
+        Подписка
+      </p>
+      {paidActive ? (
+        <>
+          <p className="mt-1 text-xs text-ink-2">
+            Тариф <span className="font-semibold text-ink">{q.planLabel}</span> — действует до{' '}
+            <span className="font-semibold text-ink">{ruDateFull(q.paidUntil)}</span>. Лимиты
+            сканов обновляются каждый понедельник.
+          </p>
+          <Link
+            to="/pro"
+            className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Crown size={14} className="fill-current" />
+            Продлить или сменить тариф
+          </Link>
+        </>
+      ) : trial?.active ? (
+        <>
+          <p className="mt-1 text-xs text-ink-2">
+            Пробный PRO — осталось{' '}
+            <span className="font-semibold text-ink">{trial.daysLeft} дн.</span> Дальше — Лайт:
+            1 скан в неделю.
+          </p>
+          <Link
+            to="/pro"
+            className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Crown size={14} className="fill-current" />
+            Оформить PRO — от 199 ₽/мес
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-ink-2">
+            Тариф Лайт: 1 скан камеры в неделю, штрих-коды без лимита. PRO — 5 сканов, скан чека
+            и КБЖУ без размытия.
+          </p>
+          <Link
+            to="/pro"
+            className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Crown size={14} className="fill-current" />
+            Оформить PRO — от 199 ₽/мес
+          </Link>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -172,8 +240,8 @@ function FamilyCard({ data, reload }: { data: CabinetData; reload: () => Promise
       {family.role === 'owner' ? (
         <>
           <p className="mt-1 text-xs text-ink-2">
-            Вы владелец подписки PRO Семья. Пригласите до {family.max} участников — код
-            одноразовый и действует 7 дней.
+            Вы владелец подписки PRO Семья (до {ruDateFull(data.quota.paidUntil)}). Пригласите до{' '}
+            {family.max} участников — код одноразовый и действует 7 дней.
           </p>
           <ul className="mt-2.5 space-y-1.5">
             {family.members.length === 0 && (

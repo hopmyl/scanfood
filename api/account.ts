@@ -226,6 +226,101 @@ export function effectivePlan(
   return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
 }
 
+/* ==================== Оплата подписки (этап 2, ЮKassa) ==================== */
+
+export type PayProduct = 'pro_month' | 'pro_year' | 'family_month' | 'family_year';
+
+export interface PayProductInfo {
+  /** Какой тариф включается после оплаты */
+  plan: Plan;
+  /** На сколько месяцев продлевается paid_until */
+  months: number;
+  /** Цена в копейках (amount.value = (amountKop / 100).toFixed(2)) */
+  amountKop: number;
+  titleRu: string;
+  /** Описание платежа и позиция чека (до 128 символов) */
+  description: string;
+}
+
+/**
+ * Продукты подписки. Суммы совпадают с Офертой v2 и ProScreen (финал 02.12):
+ * PRO 199 ₽/мес или 1 490 ₽/год; PRO Семья 890 ₽/мес или 8 900 ₽/год.
+ */
+export const PAY_PRODUCTS: Record<PayProduct, PayProductInfo> = {
+  pro_month: {
+    plan: 'pro',
+    months: 1,
+    amountKop: 19900,
+    titleRu: 'PRO Месяц',
+    description: 'СканРецепт PRO — подписка на 1 месяц',
+  },
+  pro_year: {
+    plan: 'pro',
+    months: 12,
+    amountKop: 149000,
+    titleRu: 'PRO Год',
+    description: 'СканРецепт PRO — подписка на 1 год',
+  },
+  family_month: {
+    plan: 'family',
+    months: 1,
+    amountKop: 89000,
+    titleRu: 'PRO Семья',
+    description: 'СканРецепт PRO Семья — подписка на 1 месяц',
+  },
+  family_year: {
+    plan: 'family',
+    months: 12,
+    amountKop: 890000,
+    titleRu: 'PRO Семья (год)',
+    description: 'СканРецепт PRO Семья — подписка на 1 год',
+  },
+};
+
+/** Валидный продукт или null (чужой/битый) */
+export function normalizeProduct(v: unknown): PayProduct | null {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(PAY_PRODUCTS, v)
+    ? (v as PayProduct)
+    : null;
+}
+
+/**
+ * Активен ли ПЛАТНЫЙ тариф с учётом срока оплаты (users.paid_until):
+ * Лайт всегда «активен»; PRO/Семья — пока paid_until в будущем.
+ * Истёкшая/неоплаченная подписка → не активна → пользователь считается Лайтом,
+ * а пробный период поднимет его до PRO (см. effectivePlan).
+ */
+export function paidPlanActive(
+  plan: Plan,
+  paidUntil: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (plan === 'lite') return true;
+  if (!paidUntil) return false;
+  const t = paidUntil instanceof Date ? paidUntil : new Date(paidUntil);
+  return !Number.isNaN(t.getTime()) && t.getTime() > now.getTime();
+}
+
+/**
+ * paid_until после успешной оплаты: продлеваем от ТЕКУЩЕГО срока, если он ещё
+ * активен (докупка до истечения), иначе от момента оплаты. Оферта v2: срок
+ * подписки — 30/365 дней с момента оплаты.
+ */
+export function paidUntilAfter(
+  product: PayProduct,
+  currentPaidUntil: Date | string | null | undefined,
+  now: Date = new Date(),
+): Date {
+  let base = now;
+  if (currentPaidUntil) {
+    const t = currentPaidUntil instanceof Date ? currentPaidUntil : new Date(currentPaidUntil);
+    if (!Number.isNaN(t.getTime()) && t.getTime() > now.getTime()) base = t;
+  }
+  const d = new Date(base.getTime());
+  d.setUTCMonth(d.getUTCMonth() + PAY_PRODUCTS[product].months);
+  return d;
+}
+
 /* ==================== Гость, всплески и фарм пробных (этап 1.2) ==================== */
 
 /**
@@ -342,6 +437,8 @@ export interface QuotaInfo {
   resetsAt: string;
   /** null — пробных не было (trial_ends_at пуст); после окончания active=false */
   trial: TrialInfo | null;
+  /** ISO конца платной подписки (users.paid_until) или null — у Лайта/истёкших */
+  paidUntil: string | null;
 }
 
 export function quotaInfo(
@@ -350,10 +447,12 @@ export function quotaInfo(
   used: number,
   trialEndsAt: Date | string | null | undefined,
   now: Date = new Date(),
+  paidUntil: Date | string | null | undefined = null,
 ): QuotaInfo {
   const plan = effectivePlan(basePlan, trialEndsAt, now);
   const limit = effectiveQuota(plan, quotaOverride);
   const t = trialDate(trialEndsAt);
+  const pu = paidUntil instanceof Date ? paidUntil : paidUntil ? new Date(paidUntil) : null;
   return {
     plan,
     planLabel: PLAN_LABELS_RU[plan],
@@ -362,6 +461,7 @@ export function quotaInfo(
     used,
     left: Math.max(0, limit - used),
     resetsAt: nextWeekResetIso(now),
+    paidUntil: pu && !Number.isNaN(pu.getTime()) ? pu.toISOString() : null,
     trial:
       t === null
         ? null
@@ -483,6 +583,25 @@ CREATE TABLE IF NOT EXISTS family_invites (
 );
 
 CREATE INDEX IF NOT EXISTS family_invites_family_idx ON family_invites (family_id, created_at);
+
+-- Оплата (этап 2, ЮKassa): срок действия платного тарифа. plan='lite' или
+-- paid_until пуст → платного доступа нет (см. paidPlanActive).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS paid_until timestamptz;
+
+-- Платежи: одна строка на платёж ЮKassa (yk_id UNIQUE — идемпотентность
+-- уведомлений). amount в копейках. Статус: pending → paid | canceled.
+CREATE TABLE IF NOT EXISTS payments (
+  id         bigserial PRIMARY KEY,
+  user_id    uuid REFERENCES users(id) ON DELETE SET NULL,
+  yk_id      text UNIQUE,
+  product    text NOT NULL,
+  amount     integer NOT NULL,
+  status     text NOT NULL DEFAULT 'pending',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at);
 `;
 
 /**
@@ -517,6 +636,7 @@ interface AccountUserRow {
   quota_override: number | null;
   is_blocked: boolean;
   trial_ends_at: string | Date | null;
+  paid_until: string | Date | null;
   created_at: string | Date;
   notif_settings: unknown;
   failed_count?: number | null;
@@ -536,6 +656,33 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400',
 };
+
+/**
+ * Платный тариф пользователя с учётом срока оплаты и семьи (этап 2):
+ * истёкшая подписка падает в Лайт; участник семьи с активной подпиской
+ * владельца получает «family». Дублируется в auth.ts / auth-exchange.ts /
+ * scan.ts (api-функции самодостаточные).
+ */
+async function effBasePlan(
+  sql: postgres.Sql,
+  uid: string,
+  dbPlan: string,
+  paidUntil: string | Date | null | undefined,
+): Promise<Plan> {
+  let p = normalizePlan(dbPlan);
+  if (!paidPlanActive(p, paidUntil)) p = 'lite';
+  if (p !== 'family') {
+    const fam = await sql`
+      SELECT 1 FROM family_members fm
+      JOIN family f ON f.id = fm.family_id
+      JOIN users o ON o.id = f.owner_id
+      WHERE fm.user_id = ${uid} AND o.is_blocked = false
+        AND o.plan = 'family' AND o.paid_until > now()
+      LIMIT 1`;
+    if (fam.length > 0) p = 'family';
+  }
+  return p;
+}
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -615,18 +762,18 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       const week = mskWeekStart();
       const rows = await sql`
         SELECT u.id, u.email, u.plan, u.provider, u.notif_settings, u.quota_override,
-               u.is_blocked, u.trial_ends_at, u.created_at, s.count AS used
+               u.is_blocked, u.trial_ends_at, u.paid_until, u.created_at, s.count AS used
         FROM users u
         LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
         WHERE u.id = ${uid}
         LIMIT 1`;
       const u = rows[0] as
-        | (Pick<AccountUserRow, 'id' | 'email' | 'plan' | 'provider' | 'quota_override' | 'is_blocked' | 'trial_ends_at' | 'created_at' | 'notif_settings'> & { used: number | null })
+        | (Pick<AccountUserRow, 'id' | 'email' | 'plan' | 'provider' | 'quota_override' | 'is_blocked' | 'trial_ends_at' | 'paid_until' | 'created_at' | 'notif_settings'> & { used: number | null })
         | undefined;
       if (!u) return sendJson(401, { error: 'user_not_found' });
       if (u.is_blocked) return sendJson(403, { error: 'blocked' });
 
-      const basePlan = normalizePlan(u.plan);
+      const basePlan = await effBasePlan(sql, u.id, u.plan, u.paid_until);
 
       // Семья: владелец (план family → семья создаётся автоматически) или участник
       let role: 'owner' | 'member' | null = null;
@@ -691,7 +838,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           provider: u.provider === 'yandex' ? 'yandex' : 'email',
           createdAt: new Date(u.created_at).toISOString(),
         },
-        quota: quotaInfo(basePlan, u.quota_override, u.used ?? 0, u.trial_ends_at),
+        quota: quotaInfo(basePlan, u.quota_override, u.used ?? 0, u.trial_ends_at, new Date(), u.paid_until),
         notif: parseNotif(u.notif_settings),
         family: { role, invite, members, max: FAMILY_MAX_MEMBERS },
       });
@@ -724,7 +871,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
 
     const uRows = await sql`
       SELECT id, email, plan, provider, password_hash, password_salt, quota_override,
-             is_blocked, trial_ends_at, notif_settings, failed_count, failed_until
+             is_blocked, trial_ends_at, paid_until, notif_settings, failed_count, failed_until
       FROM users WHERE id = ${uid} LIMIT 1`;
     const u = uRows[0] as AccountUserRow | undefined;
     if (!u) return sendJson(401, { error: 'user_not_found' });
@@ -830,7 +977,15 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
 
       // ---------- Семья: приглашение (владелец PRO Семья) ----------
       case 'family-invite': {
-        if (normalizePlan(u.plan) !== 'family') return sendJson(403, { error: 'family_required' });
+        if (
+          normalizePlan(u.plan) !== 'family' ||
+          !paidPlanActive('family', u.paid_until)
+        ) {
+          return sendJson(403, {
+            error: 'family_required',
+            detail: 'подписка PRO Семья не активна — оформите или продлите её в разделе PRO',
+          });
+        }
         const own = await sql`
           INSERT INTO family (owner_id) VALUES (${u.id})
           ON CONFLICT (owner_id) DO NOTHING
@@ -861,20 +1016,27 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         const code = typeof body.code === 'string' ? body.code.trim().slice(0, 64) : '';
         if (!code) return sendJson(400, { error: 'invite_invalid' });
         const invRows = await sql`
-          SELECT fi.family_id, fi.expires_at, fi.used_by, f.owner_id, op.plan AS owner_plan
+          SELECT fi.family_id, fi.expires_at, fi.used_by, f.owner_id,
+                 op.plan AS owner_plan, op.paid_until AS owner_paid_until
           FROM family_invites fi
           JOIN family f ON f.id = fi.family_id
           JOIN users op ON op.id = f.owner_id
           WHERE fi.code = ${code} LIMIT 1`;
         const inv = invRows[0] as
-          | { family_id: string; expires_at: string | Date; used_by: string | null; owner_id: string; owner_plan: string }
+          | { family_id: string; expires_at: string | Date; used_by: string | null; owner_id: string; owner_plan: string; owner_paid_until: string | Date | null }
           | undefined;
         if (!inv || new Date(inv.expires_at).getTime() <= Date.now()) {
           return sendJson(400, { error: 'invite_invalid', detail: 'код недействителен или устарел' });
         }
         if (inv.used_by) return sendJson(400, { error: 'invite_used', detail: 'код уже использован' });
-        if (normalizePlan(inv.owner_plan) !== 'family') {
-          return sendJson(409, { error: 'family_required', detail: 'подписка владельца семьи больше не активна' });
+        if (
+          normalizePlan(inv.owner_plan) !== 'family' ||
+          !paidPlanActive('family', inv.owner_paid_until)
+        ) {
+          return sendJson(409, {
+            error: 'family_required',
+            detail: 'подписка владельца семьи больше не активна',
+          });
         }
         if (inv.owner_id === u.id) return sendJson(400, { error: 'in_family_owner' });
         const already = await sql`SELECT 1 FROM family_members WHERE user_id = ${u.id} LIMIT 1`;

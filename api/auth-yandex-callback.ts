@@ -223,6 +223,101 @@ export function effectivePlan(
   return trialActive(trialEndsAt, now) ? TRIAL_PLAN : basePlan;
 }
 
+/* ==================== Оплата подписки (этап 2, ЮKassa) ==================== */
+
+export type PayProduct = 'pro_month' | 'pro_year' | 'family_month' | 'family_year';
+
+export interface PayProductInfo {
+  /** Какой тариф включается после оплаты */
+  plan: Plan;
+  /** На сколько месяцев продлевается paid_until */
+  months: number;
+  /** Цена в копейках (amount.value = (amountKop / 100).toFixed(2)) */
+  amountKop: number;
+  titleRu: string;
+  /** Описание платежа и позиция чека (до 128 символов) */
+  description: string;
+}
+
+/**
+ * Продукты подписки. Суммы совпадают с Офертой v2 и ProScreen (финал 02.12):
+ * PRO 199 ₽/мес или 1 490 ₽/год; PRO Семья 890 ₽/мес или 8 900 ₽/год.
+ */
+export const PAY_PRODUCTS: Record<PayProduct, PayProductInfo> = {
+  pro_month: {
+    plan: 'pro',
+    months: 1,
+    amountKop: 19900,
+    titleRu: 'PRO Месяц',
+    description: 'СканРецепт PRO — подписка на 1 месяц',
+  },
+  pro_year: {
+    plan: 'pro',
+    months: 12,
+    amountKop: 149000,
+    titleRu: 'PRO Год',
+    description: 'СканРецепт PRO — подписка на 1 год',
+  },
+  family_month: {
+    plan: 'family',
+    months: 1,
+    amountKop: 89000,
+    titleRu: 'PRO Семья',
+    description: 'СканРецепт PRO Семья — подписка на 1 месяц',
+  },
+  family_year: {
+    plan: 'family',
+    months: 12,
+    amountKop: 890000,
+    titleRu: 'PRO Семья (год)',
+    description: 'СканРецепт PRO Семья — подписка на 1 год',
+  },
+};
+
+/** Валидный продукт или null (чужой/битый) */
+export function normalizeProduct(v: unknown): PayProduct | null {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(PAY_PRODUCTS, v)
+    ? (v as PayProduct)
+    : null;
+}
+
+/**
+ * Активен ли ПЛАТНЫЙ тариф с учётом срока оплаты (users.paid_until):
+ * Лайт всегда «активен»; PRO/Семья — пока paid_until в будущем.
+ * Истёкшая/неоплаченная подписка → не активна → пользователь считается Лайтом,
+ * а пробный период поднимет его до PRO (см. effectivePlan).
+ */
+export function paidPlanActive(
+  plan: Plan,
+  paidUntil: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (plan === 'lite') return true;
+  if (!paidUntil) return false;
+  const t = paidUntil instanceof Date ? paidUntil : new Date(paidUntil);
+  return !Number.isNaN(t.getTime()) && t.getTime() > now.getTime();
+}
+
+/**
+ * paid_until после успешной оплаты: продлеваем от ТЕКУЩЕГО срока, если он ещё
+ * активен (докупка до истечения), иначе от момента оплаты. Оферта v2: срок
+ * подписки — 30/365 дней с момента оплаты.
+ */
+export function paidUntilAfter(
+  product: PayProduct,
+  currentPaidUntil: Date | string | null | undefined,
+  now: Date = new Date(),
+): Date {
+  let base = now;
+  if (currentPaidUntil) {
+    const t = currentPaidUntil instanceof Date ? currentPaidUntil : new Date(currentPaidUntil);
+    if (!Number.isNaN(t.getTime()) && t.getTime() > now.getTime()) base = t;
+  }
+  const d = new Date(base.getTime());
+  d.setUTCMonth(d.getUTCMonth() + PAY_PRODUCTS[product].months);
+  return d;
+}
+
 /* ==================== Гость, всплески и фарм пробных (этап 1.2) ==================== */
 
 /**
@@ -339,6 +434,8 @@ export interface QuotaInfo {
   resetsAt: string;
   /** null — пробных не было (trial_ends_at пуст); после окончания active=false */
   trial: TrialInfo | null;
+  /** ISO конца платной подписки (users.paid_until) или null — у Лайта/истёкших */
+  paidUntil: string | null;
 }
 
 export function quotaInfo(
@@ -347,10 +444,12 @@ export function quotaInfo(
   used: number,
   trialEndsAt: Date | string | null | undefined,
   now: Date = new Date(),
+  paidUntil: Date | string | null | undefined = null,
 ): QuotaInfo {
   const plan = effectivePlan(basePlan, trialEndsAt, now);
   const limit = effectiveQuota(plan, quotaOverride);
   const t = trialDate(trialEndsAt);
+  const pu = paidUntil instanceof Date ? paidUntil : paidUntil ? new Date(paidUntil) : null;
   return {
     plan,
     planLabel: PLAN_LABELS_RU[plan],
@@ -359,6 +458,7 @@ export function quotaInfo(
     used,
     left: Math.max(0, limit - used),
     resetsAt: nextWeekResetIso(now),
+    paidUntil: pu && !Number.isNaN(pu.getTime()) ? pu.toISOString() : null,
     trial:
       t === null
         ? null
@@ -480,6 +580,25 @@ CREATE TABLE IF NOT EXISTS family_invites (
 );
 
 CREATE INDEX IF NOT EXISTS family_invites_family_idx ON family_invites (family_id, created_at);
+
+-- Оплата (этап 2, ЮKassa): срок действия платного тарифа. plan='lite' или
+-- paid_until пуст → платного доступа нет (см. paidPlanActive).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS paid_until timestamptz;
+
+-- Платежи: одна строка на платёж ЮKassa (yk_id UNIQUE — идемпотентность
+-- уведомлений). amount в копейках. Статус: pending → paid | canceled.
+CREATE TABLE IF NOT EXISTS payments (
+  id         bigserial PRIMARY KEY,
+  user_id    uuid REFERENCES users(id) ON DELETE SET NULL,
+  yk_id      text UNIQUE,
+  product    text NOT NULL,
+  amount     integer NOT NULL,
+  status     text NOT NULL DEFAULT 'pending',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at);
 `;
 
 /**
