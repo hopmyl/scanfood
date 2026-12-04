@@ -1,15 +1,20 @@
 @import 'tailwindcss';
-@import './fonts/fonts.css';
+@import './fonts/inter.css';
 
 /*
- * Семантические токены темы. Значения — CSS-переменные, которые
- * переопределяются атрибутом [data-theme] на <html>, поэтому смена темы
- * работает на лету без перезагрузки. @theme inline заставляет утилиты
- * Tailwind ссылаться на переменные (bg-app → background-color: var(--app)).
+ * Дизайн «Спокойный планировщик» (scanrecipe.online, ориентир Mealime/Paprika).
+ * Семантические токены темы: значения — CSS-переменные, которые переопределяются
+ * атрибутом [data-theme] на <html>, поэтому смена темы работает на лету.
+ * @theme inline заставляет утилиты Tailwind ссылаться на переменные
+ * (bg-app → background-color: var(--app)).
+ *
+ * Палитра светлой темы:
+ *   фон #F6F7F4 · карточки #FFFFFF с границей #E4E6DF · текст #292524/#6B7280
+ *   акцент #65A30D (олива) · PRO/рейтинг #D97706 (янтарь)
  */
 @theme inline {
-  --font-sans: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Unbounded', 'Onest', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
 
   --color-app: var(--app);
   --color-card: var(--card);
@@ -28,43 +33,43 @@
   --color-pro-ink: var(--pro-ink);
 }
 
-/* ---------- Светлая (по умолчанию) ---------- */
+/* ---------- Светлая — «Спокойный планировщик» (по умолчанию) ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --app: #fdf9f3;
+  --app: #f6f7f4;
   --card: #ffffff;
-  --soft: #f5efe6;
-  --ink: #1c1917;
-  --ink-2: #78716c;
-  --ink-3: #a8a29e;
-  --line: #e9e1d5;
-  --accent: #ea580c;
-  --accent-strong: #c2410c;
-  --accent-soft: #fdeee2;
-  --accent-ink: #c2410c;
+  --soft: #eef1ea;
+  --ink: #292524;
+  --ink-2: #6b7280;
+  --ink-3: #9ca3af;
+  --line: #e4e6df;
+  --accent: #65a30d;
+  --accent-strong: #4d7c0f;
+  --accent-soft: #f0f5e3;
+  --accent-ink: #4d7c0f;
   --on-accent: #ffffff;
   --good: #16a34a;
-  --pro: #16a34a;
-  --pro-ink: #15803d;
+  --pro: #d97706;
+  --pro-ink: #b45309;
 }
 
-/* ---------- Тёмная — основной дизайн «Тёмный шеф» (вариант B) ---------- */
+/* ---------- Тёмная — та же оливковая гамма ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --app: #141110;
-  --card: #1d1917;
-  --soft: #26211d;
-  --ink: #f2ead9;
-  --ink-2: #a79e8f;
-  --ink-3: #7a7166;
-  --line: #302a24;
-  --accent: #ea580c;
-  --accent-strong: #f97316;
-  --accent-soft: #2f1d10;
-  --accent-ink: #fdba74;
-  --on-accent: #ffffff;
-  --good: #22c55e;
+  --app: #141613;
+  --card: #1b1e19;
+  --soft: #242822;
+  --ink: #edefe8;
+  --ink-2: #a2a89c;
+  --ink-3: #767c70;
+  --line: #2c302a;
+  --accent: #84cc16;
+  --accent-strong: #a3e635;
+  --accent-soft: #263412;
+  --accent-ink: #bef264;
+  --on-accent: #1a2e05;
+  --good: #4ade80;
   --pro: #f59e0b;
   --pro-ink: #fbbf24;
 }
@@ -138,21 +143,14 @@ body {
   font-family: var(--font-sans);
 }
 
-/* ---------- Дизайн «Тёмный шеф» (вариант B): заголовки и фон ---------- */
-
-/* Заголовки и логотип — Unbounded; карточные названия блюд остаются Onest (font-sans) */
+/* Заголовки — тот же Inter, чуть плотнее трекинг (без декоративного шрифта) */
 h1 {
-  font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
-/* Тёплое свечение + точечная сетка на фоне (подпись дизайна B) */
+/* Тонкое свечение в тёмной теме — спокойное, без «светошума» */
 html[data-theme='dark'] body {
-  background-image:
-    radial-gradient(900px 520px at 12% -8%, rgba(234, 88, 12, 0.14), transparent 60%),
-    radial-gradient(760px 480px at 96% 4%, rgba(245, 158, 11, 0.06), transparent 60%),
-    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1.3px);
-  background-size: auto, auto, 24px 24px;
+  background-image: radial-gradient(900px 520px at 14% -10%, rgba(132, 204, 22, 0.07), transparent 60%);
   background-attachment: fixed;
 }
 
@@ -187,4 +185,19 @@ html[data-theme='dark'] body {
 .barcode-laser {
   animation: barcode-laser 1.6s ease-in-out infinite alternate;
   background: linear-gradient(90deg, transparent, currentColor 30%, currentColor 70%, transparent);
+}
+
+/* Скелетон фото блюда: мягкая волна вместо резкого pulse */
+@keyframes skeleton-wave {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.skeleton-wave {
+  background-image: linear-gradient(110deg, var(--soft) 40%, var(--card) 50%, var(--soft) 60%);
+  background-size: 200% 100%;
+  animation: skeleton-wave 1.4s ease-in-out infinite;
 }

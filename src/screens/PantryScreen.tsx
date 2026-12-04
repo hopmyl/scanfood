@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlarmClock, Check, CookingPot, Plus, X } from 'lucide-react';
+import { AlarmClock, Check, CookingPot, PackageOpen, Plus, X } from 'lucide-react';
 import { SHELF_POOL } from '../data/dishes';
 import { emojiFor, matchDishes } from '../lib/match';
 import DishCard from '../components/DishCard';
@@ -8,7 +8,12 @@ import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { cn, daysLeft, isoInDays, pluralRu } from '../lib/utils';
 
-function Jar({
+/**
+ * Плитка продукта в запасах (дизайн «Спокойный планировщик»):
+ * нейтральная карточка вместо «баночки» — эмодзи-пиктограмма продукта,
+ * название, точка срока годности, кнопка удаления.
+ */
+function ProductTile({
   name,
   expiresIn,
   onRemove,
@@ -42,37 +47,30 @@ function Jar({
             : `${expiresIn} дн.`;
 
   return (
-    <div className="group relative flex w-full max-w-[68px] flex-col items-center">
-      {/* крышка */}
-      <span className="h-2 w-11 rounded-t-md bg-gradient-to-b from-zinc-200 to-zinc-500 shadow-sm" />
-      {/* корпус */}
+    <div className="group relative w-[74px]">
       <button
         type="button"
         onClick={onSetExpiry}
         aria-label={`Срок годности «${name}»`}
-        className={cn(
-          'relative flex h-14 w-14 flex-col items-center justify-center rounded-b-lg rounded-t-sm',
-          'bg-gradient-to-b from-white/25 to-white/5 ring-1 ring-white/25',
-          'shadow-[inset_0_-6px_12px_rgba(0,0,0,0.25)] transition-transform active:scale-95',
-        )}
+        className="relative flex w-full flex-col items-center rounded-xl border border-line bg-card px-1.5 pt-2.5 pb-1.5 transition-colors hover:border-ink-3/60"
       >
-        <span className="text-xl leading-none drop-shadow" aria-hidden>
+        <span
+          aria-hidden
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-soft text-lg leading-none"
+        >
           {emoji}
         </span>
-        {/* Фиксированный слот под 2 строки: баночки строго одинаковые,
+        {/* Фиксированный слот под 2 строки: плитки строго одинаковые,
             длинные названия («Крабовые палочки») переносятся, а не обрезаются */}
-        <span className="mt-1 flex h-[22px] w-[54px] items-center justify-center">
-          <span
-            title={name}
-            className="line-clamp-2 rounded-sm bg-amber-100/95 px-1 text-center text-[8px] leading-[1.25] font-semibold text-amber-900"
-          >
+        <span className="mt-1.5 flex h-[22px] w-full items-center justify-center">
+          <span title={name} className="line-clamp-2 text-center text-[9px] leading-[1.25] font-medium text-ink-2">
             {name}
           </span>
         </span>
         {dotClass && (
           <span
             title={`Срок годности: ${dotLabel}`}
-            className={cn('absolute top-1 left-1 h-2 w-2 rounded-full shadow', dotClass)}
+            className={cn('absolute top-1.5 right-1.5 h-2 w-2 rounded-full', dotClass)}
           />
         )}
       </button>
@@ -81,7 +79,7 @@ function Jar({
         type="button"
         onClick={onRemove}
         aria-label={`Убрать «${name}» из запасов`}
-        className="absolute -top-1.5 -right-0.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-800/85 text-zinc-200 opacity-70 transition-opacity hover:opacity-100"
+        className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-card text-ink-3 opacity-80 transition-all hover:text-ink group-hover:opacity-100"
       >
         <X size={11} strokeWidth={3} />
       </button>
@@ -105,7 +103,7 @@ export default function PantryScreen() {
 
   const match = useMemo(() => matchDishes(pantry), [pantry]);
 
-  // Панель «Пополнить» открывается под шкафчиком — прокатываем к ней,
+  // Панель «Пополнить» открывается под списком запасов — прокатываем к ней,
   // иначе пользователь не видит отклик (баг-репорт 26.11)
   useEffect(() => {
     if (pickerOpen) {
@@ -146,10 +144,6 @@ export default function PantryScreen() {
 
   const suggestable = SHELF_POOL.filter((p) => !pantry.includes(p));
 
-  /** раскладываем продукты по полкам — по 4 штуки */
-  const shelves: string[][] = [];
-  for (let i = 0; i < pantry.length; i += 4) shelves.push(pantry.slice(i, i + 4));
-
   const addMissing = (ingredient: string) => {
     addToPantry([ingredient]);
     setAddedNames((prev) => [...prev, ingredient]);
@@ -157,62 +151,56 @@ export default function PantryScreen() {
 
   return (
     <div>
-      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      {/* Компактная шапка сайта: логотип + статус тарифа */}
       <SiteHeader />
       <header className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-ink">Кладовая</h1>
-        <p className="text-xs text-ink-2">
+        <p className="text-xs text-ink-2 tabular-nums">
           {pantry.length} {pluralRu(pantry.length, 'продукт', 'продукта', 'продуктов')} в запасах —
           из них подбираются рецепты
         </p>
       </header>
 
-      {/* ===== Шкафчик ===== */}
-      <div className="overflow-hidden rounded-3xl border-[6px] border-amber-950 bg-gradient-to-b from-amber-900 via-amber-950 to-amber-900 shadow-xl">
-        {/* верх шкафчика */}
-        <div className="flex items-center justify-between bg-amber-950/60 px-4 py-2">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-amber-100/90 uppercase">
-            🫙 Кухонный шкафчик
-          </span>
+      {/* ===== Продукты в запасах ===== */}
+      <section
+        className="rounded-2xl border border-line bg-card p-3.5"
+        aria-label="Продукты в запасах"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-ink">
+            <PackageOpen size={15} className="text-accent-ink" />
+            Продукты в запасах
+          </h2>
           <button
             type="button"
             onClick={() => setPickerOpen((v) => !v)}
-            className="flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-950 transition-colors hover:bg-amber-200"
+            className="flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[11px] font-bold text-on-accent transition-colors hover:bg-accent-strong"
           >
             <Plus size={12} strokeWidth={3} />
             Пополнить
           </button>
         </div>
 
-        {/* полки с продуктами */}
-        <div className="px-4 pt-4 pb-1">
-          {shelves.length > 0 ? (
-            shelves.map((shelf, i) => (
-              <div key={i}>
-                <div className="grid min-h-24 grid-cols-4 items-end justify-items-center gap-2 px-1">
-                  {shelf.map((name) => (
-                    <Jar
-                      key={name}
-                      name={name}
-                      expiresIn={pantryExpiry[name] ? daysLeft(pantryExpiry[name]) : null}
-                      onRemove={() => removeFromPantry(name)}
-                      onSetExpiry={() => openExpiryDialog(name)}
-                    />
-                  ))}
-                </div>
-                {/* доска полки */}
-                <div className="mt-1 mb-2 h-2.5 rounded-sm bg-gradient-to-b from-amber-800 to-amber-950 shadow-[0_3px_6px_rgba(0,0,0,0.45)]" />
-              </div>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          {pantry.length > 0 ? (
+            pantry.map((name) => (
+              <ProductTile
+                key={name}
+                name={name}
+                expiresIn={pantryExpiry[name] ? daysLeft(pantryExpiry[name]) : null}
+                onRemove={() => removeFromPantry(name)}
+                onSetExpiry={() => openExpiryDialog(name)}
+              />
             ))
           ) : (
-            <p className="py-8 text-center text-sm text-amber-100/70">
-              Шкафчик пуст — пополните запасы кнопкой «Пополнить»
+            <p className="w-full rounded-xl border border-dashed border-line bg-soft/50 px-4 py-6 text-center text-sm text-ink-2">
+              Пока нет продуктов в запасах — пополните их кнопкой «Пополнить»
             </p>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* ===== Пополнить: сразу под шкафчиком, чтобы добавление было видно без прокрутки ===== */}
+      {/* ===== Пополнить: сразу под запасами, чтобы добавление было видно без прокрутки ===== */}
       {pickerOpen && (
         <section
           ref={pickerRef}
@@ -225,14 +213,13 @@ export default function PantryScreen() {
                 key={p}
                 type="button"
                 onClick={() => addToPantry([p])}
-                className="flex items-center gap-1 rounded-full border border-line bg-soft px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+                className="rounded-full border border-line bg-soft px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent-ink"
               >
-                <span aria-hidden>{emojiFor(p)}</span>
                 {p}
               </button>
             ))}
             {suggestable.length === 0 && (
-              <p className="text-xs text-ink-3">Все продукты из подборки уже в запасах 🎉</p>
+              <p className="text-xs text-ink-3">Все продукты из подборки уже в запасах</p>
             )}
           </div>
         </section>
@@ -262,12 +249,7 @@ export default function PantryScreen() {
             }}
             className="w-full max-w-sm rounded-3xl border border-line bg-card p-5 shadow-xl"
           >
-            <div className="flex items-center gap-2">
-              <span aria-hidden className="text-2xl">
-                {emojiFor(expiryFor)}
-              </span>
-              <h3 className="text-base font-bold text-ink">Срок годности: {expiryFor}</h3>
-            </div>
+            <h3 className="text-base font-bold text-ink">Срок годности: {expiryFor}</h3>
             <p className="mt-1 text-xs text-ink-2">
               Когда продукт испортится — подскажем, что из него приготовить
             </p>
@@ -288,10 +270,10 @@ export default function PantryScreen() {
                 { d: 30, l: 'Месяц' },
               ].map((p) => (
                 <button
-                  key={p.d}
                   type="button"
+                  key={p.d}
                   onClick={() => setExpiryDraft(isoInDays(p.d))}
-                  className="rounded-full border border-line bg-soft px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-accent"
+                  className="rounded-full border border-line bg-soft px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-accent-ink"
                 >
                   {p.l}
                 </button>
@@ -345,7 +327,7 @@ export default function PantryScreen() {
                 type="button"
                 onClick={() => openExpiryDialog(e.name)}
                 className={cn(
-                  'flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold',
+                  'rounded-full px-2.5 py-1.5 text-xs font-semibold tabular-nums',
                   e.days < 0
                     ? 'bg-red-500 text-white'
                     : e.days <= 1
@@ -353,7 +335,6 @@ export default function PantryScreen() {
                       : 'bg-amber-400 text-amber-950',
                 )}
               >
-                <span aria-hidden>{emojiFor(e.name)}</span>
                 {e.name}
                 {e.days < 0 ? ' · просрочено' : ` · ${e.days === 0 ? 'сегодня' : `${pluralRu(e.days, 'день', 'дня', 'дней')}`}`}
               </button>
@@ -376,7 +357,7 @@ export default function PantryScreen() {
             </p>
           )}
           <p className="mt-1.5 text-[11px] text-amber-900/60 dark:text-amber-200/60">
-            Нажмите на продукт в шкафчике, чтобы указать срок годности
+            Нажмите на продукт в запасах, чтобы указать срок годности
           </p>
         </section>
       )}
@@ -388,11 +369,11 @@ export default function PantryScreen() {
           Из запасов можно приготовить
         </h2>
         <p className="mb-3 text-xs text-ink-2">
-          Считаются и запасы шкафчика, и базовые специи с маслом
+          Считаются продукты в запасах и базовые специи с маслом
         </p>
 
         {match.canCook.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {match.canCook.map((dish) => (
               <DishCard key={dish.id} dish={dish} />
             ))}
@@ -415,13 +396,8 @@ export default function PantryScreen() {
                     className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-3.5"
                   >
                     <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-                        <span aria-hidden className="text-lg">
-                          {g.emoji}
-                        </span>
-                        Добавьте: {g.ingredient}
-                      </p>
-                      <p className="mt-0.5 text-xs text-ink-2">
+                      <p className="text-sm font-semibold text-ink">Добавьте: {g.ingredient}</p>
+                      <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
                         откроется {g.dishes.length}{' '}
                         {pluralRu(g.dishes.length, 'рецепт', 'рецепта', 'рецептов')}:{' '}
                         {g.dishes

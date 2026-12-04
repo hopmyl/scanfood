@@ -229,7 +229,7 @@ export default function CookMode({
                 </button>
                 {left === 0 && (
                   <span className="text-sm font-bold text-good" role="status">
-                    Готово! 🔔
+                    Готово!
                   </span>
                 )}
               </div>

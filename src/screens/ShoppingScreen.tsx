@@ -221,9 +221,7 @@ export default function ShoppingScreen() {
         </>
       ) : (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-line py-10 text-center">
-          <span className="mb-2 text-4xl" aria-hidden>
-            🛒
-          </span>
+          <ShoppingBasket size={34} className="mb-2 text-ink-3" aria-hidden />
           <p className="text-sm font-medium text-ink">Список пуст</p>
           <p className="mt-1 mb-4 max-w-56 text-xs text-ink-2">
             Откройте рецепт и нажмите «Всё в список покупок» — количества подставятся по порциям

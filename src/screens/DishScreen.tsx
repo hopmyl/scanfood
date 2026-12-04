@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
+  ChefHat,
   Clock,
   CookingPot,
   Crown,
@@ -62,9 +63,7 @@ export default function DishScreen() {
   if (!dish) {
     return (
       <div className="flex flex-col items-center py-20 text-center">
-        <span className="mb-3 text-5xl" aria-hidden>
-          🥲
-        </span>
+        <ChefHat size={40} className="mb-3 text-ink-3" aria-hidden />
         <h1 className="mb-1 font-sans text-lg font-bold text-ink">Рецепт не найден</h1>
         <p className="mb-5 text-sm text-ink-2">Возможно, ссылка устарела</p>
         <Link

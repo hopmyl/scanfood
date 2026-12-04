@@ -1052,16 +1052,18 @@ export default function ScanScreen() {
             <>
               <div
                 className={cn(
-                  'relative mx-auto flex w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-lg',
+                  'relative mx-auto flex w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-[520px]',
                   liveCam && camState === 'on'
                     ? 'bg-stone-900'
-                    : 'aspect-[3/4] border-2 border-dashed border-accent/40 bg-card',
+                    : 'aspect-[3/4] border-2 border-dashed border-accent/40 bg-card lg:aspect-[3/2]',
+                  // Десктоп: высота ≤340px — ручной ввод штрих-кода всегда на первом экране
+                  'max-h-[58vh] lg:max-h-[340px]',
                 )}
                 // Видоискатель повторяет аспект потока: виден ВЕСЬ кадр,
                 // поэтому «1x» — честный угол обзора без скрытого кропа
                 style={
                   liveCam && camState === 'on' && streamAR
-                    ? { aspectRatio: String(streamAR), maxHeight: '58vh' }
+                    ? { aspectRatio: String(streamAR) }
                     : undefined
                 }
               >
@@ -1467,10 +1469,11 @@ export default function ScanScreen() {
                   (баг-репорт 2026-12-04 №1) */}
               <div
                 className={cn(
-                  'relative mx-auto flex aspect-[3/4] w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-lg',
+                  'relative mx-auto flex aspect-[3/4] w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-[520px] lg:aspect-[3/2]',
                   camState === 'on' ? 'bg-stone-900' : 'border-2 border-dashed border-accent/40 bg-card',
+                  // Десктоп: ≤520×340px, чтобы форма ручного ввода оставалась на первом экране
+                  'max-h-[62vh] lg:max-h-[340px]',
                 )}
-                style={{ maxHeight: '62vh' }}
               >
                 <video
                   ref={videoRef}

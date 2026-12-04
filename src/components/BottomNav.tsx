@@ -13,32 +13,37 @@ const items = [
   { to: '/profile', label: 'Профиль', icon: User },
 ];
 
+/**
+ * Парящая капсула-навигация по центру (дизайн «Спокойный планировщик»):
+ * blur(12px) + белый фон 92% + граница 1px + мягкая тень.
+ * Центральная кнопка «Скан» — оливковый круг с белой иконкой.
+ */
 export default function BottomNav() {
   const shoppingList = useAppStore((s) => s.shoppingList);
   const toBuy = useMemo(() => shoppingList.filter((i) => !i.done).length, [shoppingList]);
 
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/90 backdrop-blur-lg">
-      {/* 6 пунктов: центральная кнопка Скан — по середине ряда; на широких экранах лента шире */}
-      <div className="mx-auto flex max-w-lg items-end justify-around px-1 pt-1.5 pb-1 lg:max-w-3xl">
+    <nav
+      className="fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto w-fit"
+      aria-label="Основная навигация"
+    >
+      <div className="flex items-end justify-around gap-0.5 rounded-full border border-line bg-card/90 px-1.5 py-1.5 shadow-[0_10px_36px_rgba(41,37,36,0.16),0_2px_8px_rgba(41,37,36,0.08)] backdrop-blur-xl">
         {items.map(({ to, label, icon: Icon, center, badge }) =>
           center ? (
-            <NavLink
-              key={to}
-              to={to}
-              className="flex flex-col items-center gap-0.5 px-2"
-            >
+            <NavLink key={to} to={to} className="flex flex-col items-center gap-0.5 px-1.5" title={label}>
               {({ isActive }) => (
                 <>
                   <span
                     className={cn(
-                      '-mt-5 flex h-13 w-13 items-center justify-center rounded-full shadow-lg transition-colors',
-                      isActive ? 'bg-accent text-on-accent shadow-accent/40' : 'bg-accent-strong text-on-accent shadow-accent/30',
+                      '-mt-6 flex h-13 w-13 items-center justify-center rounded-full border-4 border-app shadow-md transition-colors',
+                      isActive
+                        ? 'bg-accent text-on-accent shadow-accent/30'
+                        : 'bg-accent-strong text-on-accent shadow-accent/20',
                     )}
                   >
-                    <Icon size={24} />
+                    <Icon size={22} strokeWidth={2.2} />
                   </span>
-                  <span className={cn('text-[10px] font-medium', isActive ? 'text-accent' : 'text-ink-3')}>{label}</span>
+                  <span className={cn('text-[10px] font-medium', isActive ? 'text-accent-ink' : 'text-ink-3')}>{label}</span>
                 </>
               )}
             </NavLink>
@@ -46,19 +51,20 @@ export default function BottomNav() {
             <NavLink
               key={to}
               to={to}
+              title={label}
               className={({ isActive }) =>
                 cn(
-                  'relative flex min-w-14 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-medium transition-colors',
-                  isActive ? 'text-accent' : 'text-ink-3 hover:text-ink-2',
+                  'relative flex min-w-[52px] flex-col items-center gap-0.5 rounded-full px-2 py-1.5 text-[10px] font-medium transition-colors',
+                  isActive ? 'bg-soft text-accent-ink' : 'text-ink-3 hover:text-ink-2',
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <Icon size={21} className={cn(isActive && 'fill-accent-soft')} strokeWidth={isActive ? 2.4 : 2} />
+                  <Icon size={19} strokeWidth={isActive ? 2.3 : 2} />
                   <span>{label}</span>
                   {badge && toBuy > 0 && (
-                    <span className="absolute top-0.5 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-on-accent">
+                    <span className="absolute top-0 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-pro px-1 text-[10px] font-semibold text-white tabular-nums">
                       {toBuy}
                     </span>
                   )}

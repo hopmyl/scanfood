@@ -62,11 +62,11 @@ function currentMeal(): MealSlot {
   return 'snack';
 }
 
-const MEALS: Array<{ id: MealSlot; labelRu: string; emoji: string }> = [
-  { id: 'breakfast', labelRu: 'Завтрак', emoji: '🌅' },
-  { id: 'lunch', labelRu: 'Обед', emoji: '☀️' },
-  { id: 'dinner', labelRu: 'Ужин', emoji: '🌙' },
-  { id: 'snack', labelRu: 'Перекус', emoji: '🍏' },
+const MEALS: Array<{ id: MealSlot; labelRu: string }> = [
+  { id: 'breakfast', labelRu: 'Завтрак' },
+  { id: 'lunch', labelRu: 'Обед' },
+  { id: 'dinner', labelRu: 'Ужин' },
+  { id: 'snack', labelRu: 'Перекус' },
 ];
 
 const mealMeta = (m: MealSlot) => MEALS.find((x) => x.id === m) ?? MEALS[3];
@@ -164,9 +164,6 @@ function DishPicker({
                 meal === m.id ? 'bg-card text-ink shadow-sm' : 'text-ink-2',
               )}
             >
-              <span aria-hidden className="mr-0.5">
-                {m.emoji}
-              </span>
               {m.labelRu}
             </button>
           ))}
@@ -609,7 +606,6 @@ export default function DiaryScreen() {
               <section key={m.id} className="mt-4">
                 <div className="mb-2 flex items-center justify-between">
                   <h3 className="flex items-center gap-1.5 text-sm font-bold text-ink">
-                    <span aria-hidden>{m.emoji}</span>
                     {m.labelRu}
                   </h3>
                   <span className="text-xs text-ink-2">{sum} ккал</span>
@@ -662,7 +658,7 @@ export default function DiaryScreen() {
         /* ================= ПЛАН НА НЕДЕЛЮ ================= */
         <>
           <p className="mb-3 text-xs text-ink-2">
-            Запланируй блюда на каждый день — потом переноси в дневник одним нажатием ✓
+            Запланируй блюда на каждый день — потом переноси в дневник одним нажатием
           </p>
 
           {/* Автоплан (PRO) и единый список покупок на неделю */}
@@ -753,8 +749,8 @@ export default function DiaryScreen() {
                           key={e.id}
                           className="flex items-center gap-1.5 rounded-xl bg-soft px-2.5 py-1.5"
                         >
-                          <span aria-hidden className="text-xs">
-                            {mealMeta(e.meal).emoji}
+                          <span className="shrink-0 text-[10px] font-semibold text-ink-3 uppercase">
+                            {mealMeta(e.meal).labelRu}
                           </span>
                           {e.dishId ? (
                             <Link

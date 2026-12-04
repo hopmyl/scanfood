@@ -35,7 +35,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-app text-ink">
       <ScrollToTop />
-      <main className="mx-auto w-full max-w-md px-4 pt-4 pb-36 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-8">
+      <main className="mx-auto w-full max-w-[1160px] px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-5 md:px-6">
+        {/* Контейнер 1160px с отступами 16–24px; нижний отступ ≥96px —
+            парящая капсула навигации никогда не перекрывает футер и кнопки */}
         <Routes>
           <Route path="/" element={<CatalogScreen />} />
           <Route path="/dish/:id" element={<DishScreen />} />

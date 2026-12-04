@@ -80,3 +80,8 @@
 11:30:57 AM [vite] (client) page reload .mirror/index.html
 11:31:41 AM [vite] (client) page reload scripts/online-staging/index.html
 11:32:30 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx, /src/screens/ProScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/DishScreen.tsx, /src/screens/ScanScreen.tsx, /src/screens/PantryScreen.tsx, /src/components/DishCard.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/App.tsx, /src/screens/ProfileScreen.tsx, /src/components/BottomNav.tsx, /src/components/SiteHeader.tsx, /src/components/AccountSection.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/CabinetSection.tsx
+12:30:06 PM [vite] (client) hmr update /src/index.css
+12:30:11 PM [vite] (client) hmr update /src/index.css
+12:30:11 PM [vite] vite.config.ts changed, restarting server...
+12:30:11 PM [vite] server restarted.
+12:30:11 PM [vite] (client) page reload index.html
