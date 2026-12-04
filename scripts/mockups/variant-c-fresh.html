@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>СканРецепт — макет C</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root{
+    --bg:#F7F8F2; --ink:#22301F; --muted:#6B7A64;
+    --green:#2F7D4F; --green-deep:#1F5D3D; --tomato:#E4572E; --orange:#EA580C;
+    --card:#FFFFFF; --line:#22301F14;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:'Golos Text',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  .blob{position:absolute;border-radius:50%;filter:blur(90px);z-index:0;opacity:.85}
+  .blob1{width:560px;height:560px;left:-160px;top:-140px;background:radial-gradient(circle,#CFEDD9,transparent 68%)}
+  .blob2{width:520px;height:520px;right:-140px;top:-60px;background:radial-gradient(circle,#FBDFCE,transparent 68%)}
+  .blob3{width:480px;height:480px;right:12%;top:52%;background:radial-gradient(circle,#FFF3D6,transparent 68%)}
+  .blob4{width:420px;height:420px;left:-120px;top:58%;background:radial-gradient(circle,#DDEBFA,transparent 68%)}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 48px;position:relative;z-index:1}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  /* ---------- плавающая шапка ---------- */
+  .navpill{position:sticky;top:18px;z-index:50;margin:20px auto 0;max-width:1140px;
+    background:rgba(255,255,255,.86);backdrop-filter:blur(10px);border:1px solid var(--line);
+    border-radius:999px;box-shadow:0 14px 40px -18px rgba(34,48,31,.25);
+    display:flex;align-items:center;gap:26px;padding:12px 14px 12px 22px}
+  .navpill img{height:40px}
+  nav{display:flex;gap:22px}
+  nav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;padding:6px 0}
+  nav a.act{color:var(--green);border-bottom:3px solid var(--green);border-radius:2px}
+  .spacer{flex:1}
+  .chip-light{font-size:13px;font-weight:700;color:var(--green);background:#E7F3EA;
+    border-radius:999px;padding:8px 15px}
+  .btn{display:inline-block;border-radius:999px;padding:12px 22px;font-size:15px;font-weight:700;
+    text-decoration:none;transition:.2s}
+  .btn-orange{background:var(--orange);color:#fff;box-shadow:0 10px 26px -12px rgba(234,88,12,.6)}
+  .btn-ghost{background:#fff;border:2px solid var(--ink);color:var(--ink)}
+
+  /* ---------- герой ---------- */
+  .hero{display:grid;grid-template-columns:6.4fr 5.6fr;gap:52px;padding:64px 0 60px;align-items:center}
+  .kicker{display:inline-flex;align-items:center;gap:10px;background:#E7F3EA;color:var(--green-deep);
+    font-weight:700;font-size:13.5px;border-radius:999px;padding:9px 18px}
+  .kicker i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+  h1{font-family:'Onest';font-weight:900;font-size:62px;line-height:1.08;margin:22px 0 20px;letter-spacing:-.02em}
+  h1 .mark{background:linear-gradient(180deg,transparent 58%,#CBE8B4 58%);border-radius:4px;padding:0 6px}
+  .lead{font-size:17.5px;line-height:1.6;color:var(--muted);max-width:520px;margin-bottom:32px}
+  .lead b{color:var(--ink);font-weight:700}
+  .cta{display:flex;gap:14px;align-items:center}
+  .btn-lg{padding:17px 32px;font-size:16.5px}
+  .trust{display:flex;gap:26px;margin-top:40px}
+  .trust b{font-family:'Onest';font-weight:900;font-size:24px;display:block}
+  .trust span{font-size:12.5px;color:var(--muted);font-weight:600}
+
+  /* фото-карточка героя */
+  .hero-photo{position:relative}
+  .hero-photo .main{width:100%;height:430px;object-fit:cover;border-radius:36px;display:block;
+    box-shadow:0 30px 60px -28px rgba(34,48,31,.4);border:6px solid #fff}
+  .badge{position:absolute;background:#fff;border-radius:18px;box-shadow:0 14px 30px -14px rgba(34,48,31,.35);
+    padding:12px 18px;font-weight:800;font-size:15px;display:flex;align-items:center;gap:10px}
+  .badge small{display:block;font-weight:600;color:var(--muted);font-size:11.5px}
+  .badge i{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+  .b1{left:-24px;top:36px;transform:rotate(-4deg)}
+  .b2{right:-16px;bottom:60px;transform:rotate(3deg)}
+  .sticker{position:absolute;left:20px;bottom:-26px;background:var(--green-deep);color:#fff;
+    border-radius:999px;padding:12px 22px;font-weight:800;font-size:14px;transform:rotate(-2deg);
+    box-shadow:0 16px 34px -14px rgba(31,93,61,.55)}
+
+  /* ---------- каталог ---------- */
+  .sec-head{display:flex;align-items:center;gap:16px;margin:48px 0 26px}
+  .sec-head h2{font-family:'Onest';font-weight:900;font-size:34px}
+  .sec-head .idx{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--green);font-weight:700}
+  .sec-head .more{margin-left:auto;font-weight:800;font-size:14.5px;color:var(--green);text-decoration:none}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}
+  .chip{font-size:13.5px;font-weight:700;padding:9px 18px;border-radius:999px;background:#fff;
+    border:1.5px solid var(--line);color:var(--ink);display:flex;align-items:center;gap:9px;
+    box-shadow:0 4px 14px -8px rgba(34,48,31,.18)}
+  .chip i{width:8px;height:8px;border-radius:50%}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+  .card{background:var(--card);border-radius:26px;padding:12px 12px 18px;position:relative;
+    border:1px solid var(--line);box-shadow:0 18px 40px -26px rgba(34,48,31,.3)}
+  .card .imgbox{position:relative;height:180px;border-radius:20px;overflow:hidden}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .card .kcal{position:absolute;left:10px;top:10px;background:rgba(255,255,255,.92);font-weight:800;
+    font-size:12px;padding:5px 11px;border-radius:999px;color:var(--ink)}
+  .card .pro{position:absolute;right:10px;top:10px;background:var(--tomato);color:#fff;font-weight:800;
+    font-size:11px;letter-spacing:.06em;padding:5px 11px;border-radius:999px}
+  .card h3{font-family:'Onest';font-weight:800;font-size:17.5px;line-height:1.28;padding:14px 8px 5px}
+  .card .en{font-size:12px;color:var(--muted);font-weight:600;padding:0 8px 12px}
+  .card .meta{display:flex;justify-content:space-between;padding:10px 8px 0;border-top:1.5px dashed var(--line);
+    font-weight:700;font-size:12.5px;color:var(--muted)}
+
+  /* ---------- PRO ---------- */
+  .proband{background:var(--green-deep);border-radius:32px;margin:60px 0 0;padding:40px 48px;
+    display:flex;align-items:center;gap:40px;color:#F2F7EF;position:relative;overflow:hidden}
+  .proband::after{content:"";position:absolute;right:-60px;bottom:-110px;width:300px;height:300px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.14),transparent 65%)}
+  .proband h2{font-family:'Onest';font-weight:900;font-size:27px;flex:1;line-height:1.3}
+  .proband h2 .hl{color:#FFD9A8}
+  .proband p{font-size:14.5px;color:#BFD4C2;max-width:410px;line-height:1.6}
+  .proband .price{text-align:right}
+  .proband .price b{font-family:'Onest';font-weight:900;font-size:32px;display:block}
+  .proband .price span{font-size:12px;color:#BFD4C2;font-weight:700}
+  .proband .btn{background:#FFD9A8;color:#1F3A2A}
+
+  /* ---------- футер ---------- */
+  footer{margin-top:56px;padding:26px 0 34px;border-top:1.5px solid var(--line)}
+  footer .in{display:flex;justify-content:space-between;font-weight:600;font-size:13px;color:var(--muted)}
+  footer a{color:var(--ink);text-decoration:none;border-bottom:2px solid #CBE8B4}
+</style>
+</head>
+<body>
+
+<div class="blob blob1"></div><div class="blob blob2"></div><div class="blob blob3"></div><div class="blob blob4"></div>
+
+<div class="navpill">
+  <img src="../../download/logo/final/lockup-2048.png" alt="СканРецепт">
+  <nav>
+    <a href="#" class="act">Каталог</a>
+    <a href="#">Скан</a>
+    <a href="#">Кладовая</a>
+    <a href="#">Покупки</a>
+    <a href="#">Дневник</a>
+  </nav>
+  <div class="spacer"></div>
+  <span class="chip-light">Лайт</span>
+  <a class="btn btn-orange" href="#">Сканировать</a>
+</div>
+
+<section class="wrap hero">
+  <div>
+    <span class="kicker"><i></i>Сканер продуктов — бесплатно</span>
+    <h1>Готовь из того,<br>что уже <span class="mark">есть дома</span></h1>
+    <p class="lead">Сфотографируй полку холодильника — <b>СканРецепт</b> распознает продукты
+      и сразу подберёт <b>281 рецепт</b> десяти кухонь. Не нужно ничего придумывать и выбрасывать еду.</p>
+    <div class="cta">
+      <a class="btn btn-orange btn-lg" href="#">Сканировать продукты</a>
+      <a class="btn btn-ghost btn-lg" href="#">Каталог блюд</a>
+    </div>
+    <div class="trust">
+      <div><b>281</b><span>блюдо</span></div>
+      <div><b>10</b><span>кухонь мира</span></div>
+      <div><b>20 сек</b><span>до подборки</span></div>
+      <div><b>0 ₽</b><span>старт без оплаты</span></div>
+    </div>
+  </div>
+  <div class="hero-photo">
+    <img class="main" src="../../download/pad-thai-shrimp-gen.png" alt="">
+    <div class="badge b1"><i style="background:var(--green)"></i><span><b>281 блюдо</b><small>в каталоге</small></span></div>
+    <div class="badge b2"><i style="background:var(--tomato)"></i><span><b>10 кухонь</b><small>от русской до тайской</small></span></div>
+    <div class="sticker">Нашёл рецепты за 20 секунд</div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="sec-head">
+    <span class="idx">(каталог)</span>
+    <h2>Популярное сейчас</h2>
+    <a class="more" href="#">Смотреть всё →</a>
+  </div>
+  <div class="filters">
+    <span class="chip on">Все</span>
+    <span class="chip"><i style="background:var(--green)"></i>Русская</span>
+    <span class="chip"><i style="background:#C93A3A"></i>Итальянская</span>
+    <span class="chip"><i style="background:var(--orange)"></i>Тайская</span>
+    <span class="chip"><i style="background:#8C5A2B"></i>Китайская</span>
+    <span class="chip">До 30 мин</span>
+    <span class="chip">Без PRO</span>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="imgbox"><img src="../../download/pelmeni-gen.png" alt=""><span class="kcal">~480 ккал</span></div>
+      <h3>Домашние пельмени со сметаной</h3>
+      <div class="en">classic russian dumplings</div>
+      <div class="meta"><span>40 мин</span><span>простое</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/menemen-gen.png" alt=""><span class="kcal">~320 ккал</span></div>
+      <h3>Менемен с фетой и зеленью</h3>
+      <div class="en">turkish scrambled eggs</div>
+      <div class="meta"><span>20 мин</span><span>лёгкое</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/pad-thai-shrimp-gen.png" alt=""><span class="kcal">~560 ккал</span><span class="pro">PRO</span></div>
+      <h3>Пад Тай с креветками</h3>
+      <div class="en">thai stir-fried noodles</div>
+      <div class="meta"><span>25 мин</span><span>среднее</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/lentil-soup-gen.png" alt=""><span class="kcal">~210 ккал</span></div>
+      <h3>Чечевичный суп-пюре</h3>
+      <div class="en">creamy red lentil soup</div>
+      <div class="meta"><span>30 мин</span><span>лёгкое</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/kung-pao-chicken-gen.png" alt=""><span class="kcal">~430 ккал</span><span class="pro">PRO</span></div>
+      <h3>Кунг Пао с курицей</h3>
+      <div class="en">sichuan chicken with peanuts</div>
+      <div class="meta"><span>25 мин</span><span>среднее</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/pepperoni-pizza-gen.png" alt=""><span class="kcal">~680 ккал</span></div>
+      <h3>Пицца пепперони домашняя</h3>
+      <div class="en">italian pepperoni pizza</div>
+      <div class="meta"><span>35 мин</span><span>среднее</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/olivier-gen.png" alt=""><span class="kcal">~350 ккал</span></div>
+      <h3>Оливье классический</h3>
+      <div class="en">russian potato salad</div>
+      <div class="meta"><span>45 мин</span><span>простое</span></div>
+    </div>
+    <div class="card">
+      <div class="imgbox"><img src="../../download/ny-cheesecake-gen.png" alt=""><span class="kcal">~410 ккал</span><span class="pro">PRO</span></div>
+      <h3>Чизкейк «Нью-Йорк»</h3>
+      <div class="en">classic new york cheesecake</div>
+      <div class="meta"><span>90 мин</span><span>среднее</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="proband">
+    <h2>PRO — <span class="hl">БЖУ</span>, пересчёт порций и авторская коллекция</h2>
+    <p>Пять сканов в неделю, калории и макросы на каждом рецепте,
+      кухонный режим с крупным шрифтом и таймерами.</p>
+    <div class="price"><b>199 ₽</b><span>в месяц</span></div>
+    <a class="btn btn-lg" href="#">Попробовать</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap in">
+    <span>© 2026 СканРецепт — рецепты из твоих продуктов</span>
+    <span><a href="mailto:support@scanrecipe.ru">support@scanrecipe.ru</a> · <a href="#">Telegram-канал</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

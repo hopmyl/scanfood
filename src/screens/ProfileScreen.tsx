@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import AccountSection from '../components/AccountSection';
+import SiteHeader from '../components/SiteHeader';
 import CabinetSection from '../components/CabinetSection';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -60,7 +61,7 @@ export default function ProfileScreen() {
     {
       icon: CookingPot,
       title: 'Анти-отходы',
-      text: '«Приготовил» само вычитает продукты из Кладовой, подсказки про то, что портится',
+      text: '«Приготовлено» само вычитает продукты из Кладовой, подсказки про то, что портится',
     },
     {
       icon: Users,
@@ -69,7 +70,7 @@ export default function ProfileScreen() {
     },
     {
       icon: Sparkles,
-      title: 'PRO-подборки под цели',
+      title: 'Подборки под цели',
       text: 'Высокобелковое, детское, без глютена/лактозы, низкий ГИ, ужин до 300 ₽',
     },
     {
@@ -80,7 +81,7 @@ export default function ProfileScreen() {
     {
       icon: Timer,
       title: 'Режим готовки',
-      text: 'Крупный шрифт, экран не гаснет, таймеры прямо в шагах рецепта',
+      text: 'Крупный шрифт, экран не гаснет, таймеры прямо в шагах рецепта — доступен на всех открытых рецептах',
     },
     {
       icon: Receipt,
@@ -92,6 +93,8 @@ export default function ProfileScreen() {
   return (
     <div>
       {/* Шапка профиля */}
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
       <div className="mb-5 flex items-center gap-4">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-strong text-on-accent shadow-md shadow-accent/25">
           <ChefHat size={30} />
@@ -186,8 +189,8 @@ export default function ProfileScreen() {
           </>
         ) : (
           <p className="mt-1 text-xs text-ink-2">
-            Готовь «из запасов» и жми «Приготовил» — посчитаем, сколько еды и денег ты спас от
-            мусорки.
+            Готовьте «из запасов» и нажимайте «Приготовлено» — посчитаем, сколько еды и денег вы
+            спасли от выбрасывания.
           </p>
         )}
       </section>

@@ -23,6 +23,7 @@ import {
 import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
 import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
@@ -55,12 +56,12 @@ type ScanFail = null | 'generic' | 'noprovider' | 'quota';
  */
 function failHeadline(fail: ScanFail, detail: string | null): string {
   if (fail === 'noprovider') {
-    return 'Распознавание фото ещё не включено: нужен бесплатный ключ OpenRouter (сервис открыт без VPN). Штрих-коды и демо-скан работают уже сейчас.';
+    return 'Распознавание фото ещё не подключено. Штрих-коды и демо-скан уже работают — попробуйте их.';
   }
   if (detail && detail.includes('перегружен')) {
-    return 'Сервис распознавания сейчас занят — попробуй ещё раз через минуту.';
+    return 'Сервис распознавания сейчас занят — попробуйте ещё раз через минуту.';
   }
-  return 'Не получилось распознать фото. Попробуй ещё раз при другом освещении.';
+  return 'Не получилось распознать фото. Попробуйте ещё раз при другом освещении.';
 }
 type ProductState =
   | { kind: 'idle' }
@@ -957,11 +958,13 @@ export default function ScanScreen() {
     // Квоту ведёт сервер: тариф — из профиля аккаунта, гость — из ответа сканера
     if (authStatus === 'authed' && authQuota) {
       const label = authQuota.trial?.active ? 'Пробный PRO' : authQuota.planLabel;
-      return `${label}: осталось ${authQuota.left} из ${authQuota.limit} сканов в неделю`;
+      return `${label}: ${authQuota.left === 1 ? 'остался' : 'осталось'} ${authQuota.left} из ${authQuota.limit} сканов в неделю`;
     }
     if (authStatus === 'authed') return 'Аккаунт: остаток сканов обновляется…';
     const left = anonQuota ? anonQuota.left : 1;
-    return `Гость: осталось ${left} из 1 бесплатного скана в неделю — зарегистрируйся и получи неделю PRO`;
+    return left === 0
+      ? 'Гость: бесплатные сканы на этой неделе закончились — зарегистрируйтесь и получите неделю PRO'
+      : `Гость: остался ${left} ${pluralRu(left, 'бесплатный скан', 'бесплатных скана', 'бесплатных сканов')} в неделю — зарегистрируйтесь и получите неделю PRO`;
   }, [authStatus, authQuota, anonQuota]);
 
   /** Результат распознавания — общий для «Продуктов» и демо-чека */
@@ -987,27 +990,11 @@ export default function ScanScreen() {
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
-          <p className="text-xs text-ink-2">{headerHint}</p>
-        </div>
-        <Link
-          to="/pro"
-          aria-label="Текущий тариф — перейти к тарифам PRO"
-          title="Перейти к тарифам"
-          className={cn(
-            'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-80',
-            isPro ? 'bg-pro/10 text-pro-ink' : 'bg-soft text-ink-2',
-          )}
-        >
-          <Crown size={13} className={cn(isPro && 'fill-current')} />
-          {authStatus === 'authed'
-            ? authQuota?.trial?.active
-              ? 'PRO · пробный'
-              : authQuota?.planLabel ?? 'Лайт'
-            : 'Гость'}
-        </Link>
+      {/* Единая шапка (логотип + статус тарифа) + заголовок экрана — баг-репорт 2026-12-04 №3 */}
+      <SiteHeader />
+      <header className="mb-4">
+        <h1 className="text-xl font-bold tracking-tight text-ink">Сканирование</h1>
+        <p className="text-xs text-ink-2">{headerHint}</p>
       </header>
 
       {/* ---------- Переключатель режимов ---------- */}
@@ -1156,7 +1143,7 @@ export default function ScanScreen() {
                     <span className="pointer-events-none absolute bottom-6 left-6 h-10 w-10 rounded-bl-2xl border-b-2 border-l-2 border-white/80" />
                     <span className="pointer-events-none absolute bottom-6 right-6 h-10 w-10 rounded-br-2xl border-b-2 border-r-2 border-white/80" />
                     <p className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
-                      Наведи на продукты или холодильник
+                      Наведите на продукты или холодильник
                     </p>
                   </>
                 )}
@@ -1180,10 +1167,9 @@ export default function ScanScreen() {
                     <span className="flex h-16 w-16 items-center justify-center rounded-full bg-accent-soft text-accent">
                       <Camera size={28} />
                     </span>
-                    <p className="text-sm font-semibold text-ink">Сфотографируй продукты</p>
+                    <p className="text-sm font-semibold text-ink">Сфотографируйте продукты</p>
                     <p className="text-xs text-ink-2">
-                      Откроется системная камера — честный зум 1×, автофокус и вспышка,
-                      как в штатном приложении камеры
+                      Откроется камера телефона — автофокус и вспышка работают как обычно
                     </p>
                     <button
                       type="button"
@@ -1255,7 +1241,7 @@ export default function ScanScreen() {
                       <>
                         <p className="text-sm font-medium text-ink-2">Запускаем камеру…</p>
                         <p className="text-xs text-ink-3">
-                          Наведись на содержимое холодильника и делай снимок
+                          Наведите на содержимое холодильника и сделайте снимок
                         </p>
                       </>
                     )}
@@ -1316,7 +1302,7 @@ export default function ScanScreen() {
                       Бесплатные сканы гостя закончились ({quotaFail.limit} в неделю)
                     </p>
                     <p className="mt-1 text-[11px] text-accent-ink/80">
-                      Создай аккаунт — первая неделя PRO бесплатно: 5 сканов в неделю,
+                      Создайте аккаунт — первая неделя PRO бесплатно: 5 сканов в неделю,
                       скан чека одним фото и автоплан недели.
                     </p>
                     <Link
@@ -1475,11 +1461,16 @@ export default function ScanScreen() {
             </div>
           ) : (
             <>
+              {/* Видоискатель: ограничен по ширине (как в режиме «Продукты») и
+                  по высоте — иначе на десктопе aspect-[3/4] от всей ширины
+                  контейнера давал окно ~1400 px и уносил контент вниз
+                  (баг-репорт 2026-12-04 №1) */}
               <div
                 className={cn(
-                  'relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-3xl',
+                  'relative mx-auto flex aspect-[3/4] w-full max-w-md items-center justify-center overflow-hidden rounded-3xl lg:max-w-lg',
                   camState === 'on' ? 'bg-stone-900' : 'border-2 border-dashed border-accent/40 bg-card',
                 )}
+                style={{ maxHeight: '62vh' }}
               >
                 <video
                   ref={videoRef}
@@ -1517,13 +1508,13 @@ export default function ScanScreen() {
                       <>
                         <p className="text-sm font-semibold text-ink">Нет доступа к камере</p>
                         <p className="text-xs text-ink-2">
-                          Введи цифры штрих-кода вручную ниже
+                          Введите цифры штрих-кода вручную ниже
                         </p>
                       </>
                     ) : (
                       <>
                         <p className="text-sm font-medium text-ink-2">Запускаем сканер…</p>
-                        <p className="text-xs text-ink-3">Наведись на код на упаковке товара</p>
+                        <p className="text-xs text-ink-3">Наведите камеру на код на упаковке</p>
                       </>
                     )}
                   </div>
@@ -1544,14 +1535,14 @@ export default function ScanScreen() {
                 <div className="mt-3 rounded-2xl border border-line bg-card px-4 py-3 text-center">
                   <p className="text-xs font-semibold text-ink">Товар не найден в базе</p>
                   <p className="mt-0.5 text-[11px] text-ink-2">
-                    Код {productState.code} нет в открытой базе продуктов. Попробуй другой код.
+                    Код {productState.code} нет в открытой базе продуктов. Попробуйте другой код.
                   </p>
                 </div>
               )}
               {productState.kind === 'error' && (
                 <div className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-center">
                   <p className="text-xs font-medium text-accent-ink">
-                    Сервис штрих-кодов недоступен. Проверь интернет и попробуй снова.
+                    Сервис штрих-кодов недоступен. Проверьте интернет и попробуйте снова.
                   </p>
                 </div>
               )}
@@ -1560,7 +1551,7 @@ export default function ScanScreen() {
               <div className="mt-4 rounded-3xl border border-line bg-card p-4 shadow-sm">
                 <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
                   <ScanBarcode size={14} className="text-accent" />
-                  Или введи код вручную
+                  Или введите код вручную
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -1602,13 +1593,13 @@ export default function ScanScreen() {
                 Скан чека — одним фото
               </h2>
               <p className="mt-1 mb-4 text-sm text-ink-2">
-                Наведи камеру на бумажный чек — 15–20 продуктов из него сразу появятся в Кладовой.
+                Наведите камеру на чек — 15–20 продуктов из него сразу появятся в Кладовой.
                 Без ручного ввода позиций.
               </p>
               <ul className="mb-5 space-y-2 text-left">
                 <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
                   <Receipt size={16} className="shrink-0 text-accent" />
-                  Один снимок вместо десяти минут набирания вручную
+                  Один снимок вместо набора позиций вручную
                 </li>
                 <li className="flex items-center gap-2.5 rounded-xl bg-soft px-3.5 py-2.5 text-sm text-ink">
                   <Sparkles size={16} className="shrink-0 text-accent" />
@@ -1634,7 +1625,7 @@ export default function ScanScreen() {
               <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <Receipt size={26} />
               </span>
-              <h2 className="text-lg font-bold text-ink">Сфотографируй чек</h2>
+              <h2 className="text-lg font-bold text-ink">Сфотографируйте чек</h2>
               <p className="mt-1 text-sm text-ink-2">
                 Позиции чека распознаются на сервере и превращаются в список продуктов.
                 До включения живого распознавания можно попробовать демо-чек:
@@ -1733,7 +1724,7 @@ function ScanResult({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden />
-          жёлтый — возможно, проверь или замени
+          жёлтый — возможно, проверьте или замените
         </span>
       </div>
 
@@ -1805,7 +1796,7 @@ function ScanResult({
                         isHigh ? 'text-good' : 'font-medium text-amber-600',
                       )}
                     >
-                      {isHigh ? 'Точно распознано' : 'Возможно — проверь или замени вручную'}
+                      {isHigh ? 'Точно распознано' : 'Возможно — проверьте или замените вручную'}
                     </span>
                   </button>
                 )}
@@ -1831,10 +1822,10 @@ function ScanResult({
         </>
       )}
 
-      {/* Добавь один продукт — и приготовь */}
+      {/* Добавьте один продукт — и приготовьте */}
       {match && match.missingGroups.length > 0 && (
         <div className="mt-6">
-          <h2 className="mb-1 text-base font-bold text-ink">Добавь один продукт</h2>
+          <h2 className="mb-1 text-base font-bold text-ink">Добавьте один продукт</h2>
           <p className="mb-3 text-xs text-ink-2">
             Не хватает чего-то одного до новых рецептов — с учётом запасов шкафчика
           </p>
@@ -1849,10 +1840,10 @@ function ScanResult({
                         <span aria-hidden className="text-lg">
                           {g.emoji}
                         </span>
-                        Добавь: {g.ingredient}
+                        Добавьте: {g.ingredient}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-2">
-                        и приготовь {g.dishes.length}{' '}
+                        и приготовьте {g.dishes.length}{' '}
                         {pluralRu(g.dishes.length, 'блюдо', 'блюда', 'блюд')}
                       </p>
                     </div>
@@ -1898,7 +1889,7 @@ function ScanResult({
         <p className="mt-6 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-2">
           Из этих продуктов пока нечего приготовить.
           <br />
-          Попробуй отсканировать ещё раз или пополни запасы.
+          Попробуйте отсканировать ещё раз или пополните запасы.
         </p>
       )}
 

@@ -4,6 +4,7 @@ import { AlarmClock, Check, CookingPot, Plus, X } from 'lucide-react';
 import { SHELF_POOL } from '../data/dishes';
 import { emojiFor, matchDishes } from '../lib/match';
 import DishCard from '../components/DishCard';
+import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { cn, daysLeft, isoInDays, pluralRu } from '../lib/utils';
 
@@ -145,7 +146,7 @@ export default function PantryScreen() {
 
   const suggestable = SHELF_POOL.filter((p) => !pantry.includes(p));
 
-  /** раскладываем баночки по полкам — по 4 штуки */
+  /** раскладываем продукты по полкам — по 4 штуки */
   const shelves: string[][] = [];
   for (let i = 0; i < pantry.length; i += 4) shelves.push(pantry.slice(i, i + 4));
 
@@ -156,10 +157,12 @@ export default function PantryScreen() {
 
   return (
     <div>
-      <header className="mb-4">
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
+      <header className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-ink">Кладовая</h1>
         <p className="text-xs text-ink-2">
-          {pantry.length} {pluralRu(pantry.length, 'баночка', 'баночки', 'баночек')} в шкафчике —
+          {pantry.length} {pluralRu(pantry.length, 'продукт', 'продукта', 'продуктов')} в запасах —
           из них подбираются рецепты
         </p>
       </header>
@@ -181,7 +184,7 @@ export default function PantryScreen() {
           </button>
         </div>
 
-        {/* полки с банками */}
+        {/* полки с продуктами */}
         <div className="px-4 pt-4 pb-1">
           {shelves.length > 0 ? (
             shelves.map((shelf, i) => (
@@ -203,7 +206,7 @@ export default function PantryScreen() {
             ))
           ) : (
             <p className="py-8 text-center text-sm text-amber-100/70">
-              Шкафчик пуст — пополни запасы кнопкой «Пополнить»
+              Шкафчик пуст — пополните запасы кнопкой «Пополнить»
             </p>
           )}
         </div>
@@ -215,7 +218,7 @@ export default function PantryScreen() {
           ref={pickerRef}
           className="mt-3 rounded-2xl border border-line bg-card p-3.5"
         >
-          <p className="mb-2 text-xs font-semibold text-ink-2">Нажми на баночку, чтобы добавить:</p>
+          <p className="mb-2 text-xs font-semibold text-ink-2">Нажмите на продукт, чтобы добавить:</p>
           <div className="flex flex-wrap gap-1.5">
             {suggestable.map((p) => (
               <button
@@ -238,7 +241,7 @@ export default function PantryScreen() {
       {/* Подсказка про сроки, пока ни один не указан — иначе фичу не найти */}
       {pantry.length > 0 && Object.keys(pantryExpiry).length === 0 && (
         <p className="mt-2 text-center text-[11px] text-ink-2">
-          Нажми на баночку и укажи срок годности — подскажем, что приготовить раньше остального
+          Нажмите на продукт и укажите срок годности — подскажем, что приготовить раньше остального
         </p>
       )}
 
@@ -358,7 +361,7 @@ export default function PantryScreen() {
           </div>
           {useFirstDishes.length > 0 && (
             <p className="mt-2 text-xs text-amber-900/90 dark:text-amber-200/90">
-              Приготовь из этого:{' '}
+              Приготовьте из этого:{' '}
               {useFirstDishes.map((d, i) => (
                 <span key={d.id}>
                   {i > 0 && ', '}
@@ -373,7 +376,7 @@ export default function PantryScreen() {
             </p>
           )}
           <p className="mt-1.5 text-[11px] text-amber-900/60 dark:text-amber-200/60">
-            Нажми на баночку в шкафчике, чтобы указать срок годности
+            Нажмите на продукт в шкафчике, чтобы указать срок годности
           </p>
         </section>
       )}
@@ -396,7 +399,7 @@ export default function PantryScreen() {
           </div>
         ) : (
           <p className="rounded-2xl border border-dashed border-line px-4 py-4 text-center text-xs text-ink-2">
-            Пока ни одного полного совпадения — добавь что-то из подсказок ниже
+            Пока ни одного полного совпадения — добавьте что-то из подсказок ниже
           </p>
         )}
 
@@ -416,7 +419,7 @@ export default function PantryScreen() {
                         <span aria-hidden className="text-lg">
                           {g.emoji}
                         </span>
-                        Добавь: {g.ingredient}
+                        Добавьте: {g.ingredient}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-2">
                         откроется {g.dishes.length}{' '}

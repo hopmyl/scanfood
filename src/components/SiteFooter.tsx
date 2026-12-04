@@ -31,7 +31,7 @@ export default function SiteFooter() {
           Telegram-канал
         </a>
       </p>
-      <p className="mt-1">© 2026 СканРецепт — рецепты из твоих продуктов</p>
+      <p className="mt-1">© 2026 СканРецепт — рецепты из ваших продуктов</p>
     </footer>
   );
 }

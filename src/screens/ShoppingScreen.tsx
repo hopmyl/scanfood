@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom';
 import { Check, Plus, ShoppingBasket, Truck, Trash2 } from 'lucide-react';
 import { DISHES } from '../data/dishes';
 import { useAppStore, type ShoppingItem } from '../store/useAppStore';
+import SiteHeader from '../components/SiteHeader';
 import { cn } from '../lib/utils';
 
 /**
- * Партнёрские доставки (CPA/RevShare — стратегия монетизации 26.11):
- * обычные ссылки на сервисы. Как только появятся партнёрские офферы,
- * в ссылки добавляются метки — структура блока не изменится.
+ * Доставка недостающего в 1 клик: обычные ссылки на сервисы доставки.
+ * Если когда-нибудь появятся партнёрские офферы — в ссылки добавляются метки,
+ * структура блока не изменится.
  */
 const DELIVERY_SERVICES: Array<{ id: string; name: string; url: string; hint: string; bg: string }> = [
   { id: 'lavka', name: 'Яндекс Лавка', url: 'https://lavka.yandex.ru/', hint: 'быстрая доставка за 15 минут', bg: '#FCE147' },
@@ -52,13 +53,15 @@ export default function ShoppingScreen() {
 
   return (
     <div>
+      {/* Единая шапка сайта: логотип + статус тарифа (баг-репорт 2026-12-04 №3) */}
+      <SiteHeader />
       <header className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-ink">Список покупок</h1>
           <p className="text-xs text-ink-2">
             {shoppingList.length > 0
-              ? `Куплено ${doneCount} из ${shoppingList.length} · в магазине просто зачёркивай позиции`
-              : 'Добавляй ингредиенты из рецептов — одним нажатием'}
+              ? `Куплено ${doneCount} из ${shoppingList.length} — отмечайте купленное по ходу закупки`
+              : 'Добавляйте ингредиенты из рецептов — одним нажатием'}
           </p>
         </div>
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
@@ -97,18 +100,18 @@ export default function ShoppingScreen() {
         </button>
       </div>
 
-      {/* Заказать недостающее в 1 клик — партнёрские доставки (монетизация всей базы) */}
+      {/* Заказать недостающее в 1 клик — ссылки на сервисы доставки */}
       {shoppingList.some((i) => !i.done) && (
         <section
           className="mt-5 rounded-3xl border border-line bg-card p-4 shadow-sm"
-          aria-label="Заказать в 1 клик"
+          aria-label="Доставка недостающего"
         >
           <h2 className="flex items-center gap-1.5 text-sm font-bold text-ink">
             <Truck size={16} className="text-accent" />
-            Заказать в 1 клик
+            Доставка недостающего
           </h2>
           <p className="mt-0.5 text-xs text-ink-2">
-            Зачёркнутого достаточно? Остальное довезут — выбери свою доставку
+            Отметьте, что уже купили, — остальное закажите на сайте магазина
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {DELIVERY_SERVICES.map((s) => (
@@ -116,7 +119,7 @@ export default function ShoppingScreen() {
                 key={s.id}
                 href={s.url}
                 target="_blank"
-                rel="sponsored noopener noreferrer"
+                rel="noopener noreferrer"
                 title={s.hint}
                 className="flex items-center gap-1.5 rounded-full border border-line bg-soft px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
               >
@@ -129,10 +132,6 @@ export default function ShoppingScreen() {
               </a>
             ))}
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-            Партнёрские ссылки: сервис может заплатить нам процент от заказа — цена для тебя не
-            меняется.
-          </p>
         </section>
       )}
 
@@ -149,8 +148,7 @@ export default function ShoppingScreen() {
                       to={`/dish/${dish.id}`}
                       className="mb-1.5 flex items-baseline gap-2 text-xs font-semibold text-accent hover:underline"
                     >
-                      Для: {dish.nameRu}
-                      <span className="font-normal text-ink-3">из «{dish.nameEn}» →</span>
+                      Для: {dish.nameRu} →
                     </Link>
                   ) : (
                     <p className="mb-1.5 text-xs font-semibold text-ink-2">Отдельные позиции</p>
@@ -228,7 +226,7 @@ export default function ShoppingScreen() {
           </span>
           <p className="text-sm font-medium text-ink">Список пуст</p>
           <p className="mt-1 mb-4 max-w-56 text-xs text-ink-2">
-            Открой рецепт и жми «Всё в список покупок» — количества подставятся по порциям
+            Откройте рецепт и нажмите «Всё в список покупок» — количества подставятся по порциям
           </p>
           <div className="flex gap-2">
             <Link

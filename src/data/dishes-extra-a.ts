@@ -80,15 +80,17 @@ export const DISHES_EXTRA_A: Dish[] = [
     nameEn: 'Lazy cottage cheese dumplings',
     nameRu: 'Ленивые вареники с творогом',
     category: 'breakfast',
-    kcal: 340,
-    bju: { p: 24, f: 8, c: 42 },
+    kcal: 720,
+    bju: { p: 47, f: 29, c: 68 },
     image: '/dishes/lazy-vareniki.jpg',
+    /* Граммовка и КБЖУ согласованы (аудит 2026-12-04): 250 г творога + 80 г муки —
+       это ~870 ккал; привели к порции из 200 г творога */
     ingredients: [
-      { name: 'Творог 9%', qty: 250, unit: 'г' },
+      { name: 'Творог 9%', qty: 200, unit: 'г' },
       { name: 'Яйцо', qty: 1, unit: 'шт' },
-      { name: 'Мука', qty: 80, unit: 'г' },
-      { name: 'Сахар', qty: 1.5, unit: 'ст. л.' },
-      { name: 'Сметана', qty: 1.5, unit: 'ст. л.' },
+      { name: 'Мука', qty: 60, unit: 'г' },
+      { name: 'Сахар', qty: 1, unit: 'ст. л.' },
+      { name: 'Сметана', qty: 1, unit: 'ст. л.' },
     ],
     steps: [
       'Разотри творог с яйцом и сахаром до однородности.',
@@ -383,11 +385,13 @@ export const DISHES_EXTRA_A: Dish[] = [
     nameEn: 'Potato draniki with sour cream',
     nameRu: 'Драники со сметаной',
     category: 'veg',
-    kcal: 420,
-    bju: { p: 11, f: 12, c: 68 },
+    kcal: 690,
+    bju: { p: 19, f: 26, c: 92 },
     image: '/dishes/draniki.jpg',
+    /* Граммовка и КБЖУ согласованы (аудит 2026-12-04): с учётом масла жарки
+       драники из 400 г картофеля — это ~690 ккал, а не 420 */
     ingredients: [
-      { name: 'Картофель', qty: 500, unit: 'г' },
+      { name: 'Картофель', qty: 400, unit: 'г' },
       { name: 'Лук', qty: 1, unit: 'шт' },
       { name: 'Яйцо', qty: 1, unit: 'шт' },
       { name: 'Мука', qty: 2, unit: 'ст. л.' },
