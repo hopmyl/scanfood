@@ -48,6 +48,15 @@ export function realIngredients(dish: Dish) {
   return dish.ingredients.filter((ing) => !isBaseIngredient(ing.name));
 }
 
+/**
+ * Безопасность пайволла (2026-12-06): тексты PRO-блюд живут на сервере —
+ * в клиентском бандле у них пустые ingredients. Такие блюда в подбор
+ * «из запасов» не участвуют (иначе ложное «можно приготовить» у всех).
+ */
+function recipeAvailableOnClient(dish: Dish): boolean {
+  return !(dish.tier === 'pro' && dish.ingredients.length === 0);
+}
+
 export interface MissingGroup {
   /** какого продукта не хватает (имя ингредиента рецепта) */
   ingredient: string;
@@ -71,6 +80,7 @@ export function matchDishes(available: string[]): MatchResult {
   let far = 0;
 
   for (const dish of DISHES) {
+    if (!recipeAvailableOnClient(dish)) continue;
     const missing: string[] = [];
     for (const ing of realIngredients(dish)) {
       if (!coveredBy(ing.name, available)) missing.push(ing.name);
@@ -99,6 +109,7 @@ export function matchDishes(available: string[]): MatchResult {
 
 /** Можно ли приготовить блюдо целиком из available */
 export function canCookFrom(dish: Dish, available: string[]): boolean {
+  if (!recipeAvailableOnClient(dish)) return false;
   return realIngredients(dish).every((ing) => coveredBy(ing.name, available));
 }
 
@@ -109,6 +120,7 @@ export function canCookFrom(dish: Dish, available: string[]): boolean {
  */
 export function pantryProductsUsed(dish: Dish, available: string[]): string[] {
   const used: string[] = [];
+  if (!recipeAvailableOnClient(dish)) return used;
   for (const p of available) {
     const covered = realIngredients(dish).some((ing) => coveredBy(ing.name, [p]));
     if (covered) used.push(p);

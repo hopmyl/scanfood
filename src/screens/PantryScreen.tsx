@@ -433,8 +433,11 @@ export default function PantryScreen() {
         {match.canCook.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {match.canCook.map((dish, i) => (
-              // Первые карточки — выше первого экрана: без lazy (баг-репорт 2026-12-05 №1)
-              <DishCard key={dish.id} dish={dish} eager={i < 6} />
+              // Жадная загрузка (баг-репорт 2026-12-06): блок стоит ниже секций запасов —
+              // lazy-карточки висели серыми заглушками, пока пользователь не доскроллит.
+              // Первые 9 грузим сразу с высоким приоритетом, как на главной (/),
+              // остальным хватит обычного lazy при прокрутке.
+              <DishCard key={dish.id} dish={dish} eager={i < 9} />
             ))}
           </div>
         ) : (

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  CalendarPlus,
   Check,
   ChefHat,
   Clock,
@@ -13,6 +14,7 @@ import {
   Minus,
   NotebookPen,
   Plus,
+  RotateCcw,
   ShoppingBasket,
   Sparkles,
 } from 'lucide-react';
@@ -23,10 +25,13 @@ import {
   DISHES,
   FREE_DISHES_COUNT,
   PRO_DISHES_COUNT,
+  type Dish,
 } from '../data/dishes';
 import { coveredBy, pantryProductsUsed } from '../lib/match';
 import { DishImage } from '../components/DishCard';
 import CookMode from '../components/CookMode';
+import PlanPicker from '../components/PlanPicker';
+import { fetchProRecipe } from '../lib/pro-client';
 import { useAppStore } from '../store/useAppStore';
 import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
 
@@ -60,6 +65,42 @@ export default function DishScreen() {
   const [cookOpen, setCookOpen] = useState(false);
   /** Сколько продуктов вычтено «Приготовлено» — для короткого подтверждения */
   const [cookedInfo, setCookedInfo] = useState<number | null>(null);
+  /** Пикер «В план»: день + приём пищи + Покупки (запрос владельца 2026-12-06) */
+  const [planOpen, setPlanOpen] = useState(false);
+  /** Статус «В плане» из стора — живёт при переходах между страницами и возврате.
+   *  Строка-примитив (а не объект) — селектор Zustand 5 обязан быть стабильным. */
+  const plannedInfo = useAppStore((s) => {
+    const e = s.diary.find((x) => x.kind === 'planned' && x.dishId === dish?.id);
+    return e ? `${e.date}·${e.meal}` : null;
+  });
+
+  /* Безопасность пайволла (2026-12-06): тексты PRO-блюд приходят с
+   * api/pro-recipe только при активной подписке/триале — на клиенте у них
+   * пустые ingredients. Пока не загрузилось — скелетон, при сбое — ретрай. */
+  const [proRecipe, setProRecipe] = useState<Dish['ingredients'] | null>(null);
+  const [proSteps, setProSteps] = useState<string[] | null>(null);
+  const [proState, setProState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [proRetry, setProRetry] = useState(0);
+
+  useEffect(() => {
+    if (!dish || dish.tier !== 'pro' || !isPro || dish.ingredients.length > 0) return;
+    let alive = true;
+    setProState('loading');
+    fetchProRecipe(dish.id)
+      .then((r) => {
+        if (!alive) return;
+        setProRecipe(r.ingredients);
+        setProSteps(r.steps);
+        setProState('ready');
+      })
+      .catch(() => {
+        if (!alive) return;
+        setProState('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [dish?.id, dish?.tier, dish?.ingredients.length, isPro, proRetry]);
 
   if (!dish) {
     return (
@@ -82,6 +123,12 @@ export default function DishScreen() {
   const atCap = !isPro && portions >= MAX_PORTIONS_LITE;
   /** Авторское блюдо без подписки: показываем витрину вместо рецепта */
   const locked = dish.tier === 'pro' && !isPro;
+  /** Полный рецепт: у PRO-блюд тексты подгружаются с сервера по подписке */
+  const full: Dish =
+    proRecipe && proSteps ? { ...dish, ingredients: proRecipe, steps: proSteps } : dish;
+  /** Счётчики для витрины пайволла: текстов в бандле нет, но числа честные */
+  const ingCount = dish.ingCount ?? dish.ingredients.length;
+  const stepCount = dish.stepCount ?? dish.steps.length;
 
   /** Слот приёма пищи по текущему часу — для быстрой записи в дневник */
   const currentMeal = (): 'breakfast' | 'lunch' | 'dinner' | 'snack' => {
@@ -114,7 +161,7 @@ export default function DishScreen() {
   /** «Приготовлено» (анти-отходы): ужин в дневник + авто-вычитание продуктов из Кладовой */
   const markCookedNow = () => {
     if (!dish) return;
-    const used = pantryProductsUsed(dish, pantry);
+    const used = pantryProductsUsed(full, pantry);
     markCooked(used);
     logToDiary();
     setCookedInfo(used.length);
@@ -152,7 +199,7 @@ export default function DishScreen() {
   };
 
   const addAll = () => {
-    const items = dish.ingredients
+    const items = full.ingredients
       .filter((ing) => !coveredBy(ing.name, pantry)) // то, чего нет в запасах
       .map((ing) => ({ name: ing.name, qty: qtyLine(ing) || undefined, dishId: dish.id }));
     addToShoppingList(items);
@@ -178,19 +225,37 @@ export default function DishScreen() {
         >
           <ArrowLeft size={20} />
         </Link>
-        <button
-          type="button"
-          onClick={() => toggleFavorite(dish.id)}
-          aria-pressed={isFav}
-          aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
-          className={cn(
-            'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-colors',
-            isFav ? 'bg-accent text-on-accent' : 'bg-card text-ink hover:bg-soft',
-          )}
-        >
-          <Heart size={16} className={cn(isFav && 'fill-current')} />
-          {isFav ? 'В избранном' : 'В избранное'}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* «В план» — рядом с «В избранное»; статус ✓ из стора живёт при возврате на рецепт */}
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            aria-label={plannedInfo ? 'Уже в плане — открыть выбор дня' : 'Добавить в план'}
+            title={plannedInfo ? 'Уже в плане' : undefined}
+            className={cn(
+              'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-colors',
+              plannedInfo
+                ? 'border border-good/40 bg-good/10 text-good'
+                : 'bg-card text-ink hover:bg-soft',
+            )}
+          >
+            {plannedInfo ? <Check size={16} strokeWidth={3} /> : <CalendarPlus size={16} className="text-accent" />}
+            {plannedInfo ? 'В плане' : 'В план'}
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleFavorite(dish.id)}
+            aria-pressed={isFav}
+            aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
+            className={cn(
+              'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-colors',
+              isFav ? 'bg-accent text-on-accent' : 'bg-card text-ink hover:bg-soft',
+            )}
+          >
+            <Heart size={16} className={cn(isFav && 'fill-current')} />
+            {isFav ? 'В избранном' : 'В избранное'}
+          </button>
+        </div>
       </div>
 
       {/* Десктоп: две колонки — слева фото/название/кнопки, справа рецепт.
@@ -266,6 +331,15 @@ export default function DishScreen() {
             <Crown size={15} className="fill-current" />
             Готовить на кухне · PRO
           </Link>
+        ) : dish.tier === 'pro' && !proRecipe ? (
+          <Link
+            to="/pro"
+            aria-label="Режим готовки откроется, когда рецепт загрузится"
+            className="col-span-2 flex items-center justify-center gap-1.5 rounded-2xl bg-ink/60 py-2.5 text-xs font-semibold text-app/80"
+          >
+            <Crown size={15} className="fill-current" />
+            Рецепт загружается…
+          </Link>
         ) : (
           <>
             <button
@@ -310,9 +384,9 @@ export default function DishScreen() {
           </span>
           <h2 className="text-lg font-bold text-ink">Рецепт из PRO-коллекции</h2>
           <p className="mt-1 text-sm text-ink-2">
-            {dish.ingredients.length}{' '}
-            {pluralRu(dish.ingredients.length, 'ингредиент', 'ингредиента', 'ингредиентов')} и{' '}
-            {dish.steps.length} {pluralRu(dish.steps.length, 'шаг', 'шага', 'шагов')} откроются с
+            {ingCount}{' '}
+            {pluralRu(ingCount, 'ингредиент', 'ингредиента', 'ингредиентов')} и{' '}
+            {stepCount} {pluralRu(stepCount, 'шаг', 'шага', 'шагов')} откроются с
             подпиской PRO
           </p>
           <ul className="mt-4 space-y-2 text-left">
@@ -435,6 +509,37 @@ export default function DishScreen() {
         )}
       </section>
 
+      {/* ===== Ингредиенты и шаги: у PRO-блюд тексты приходят с api/pro-recipe
+           (сервер проверяет подписку/триал), пока грузятся — скелетон ===== */}
+      {dish.tier === 'pro' && !proRecipe ? (
+        proState === 'error' ? (
+          <section className="mt-5 rounded-2xl border border-line bg-card p-6 text-center">
+            <ChefHat size={28} className="mx-auto mb-2 text-ink-3" aria-hidden />
+            <p className="text-sm font-semibold text-ink">Рецепт не загрузился</p>
+            <p className="mt-1 text-xs text-ink-2">
+              Проверьте интернет и подписку в профиле — тексты авторских блюд отдаёт сервер
+            </p>
+            <button
+              type="button"
+              onClick={() => setProRetry((n) => n + 1)}
+              className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+            >
+              <RotateCcw size={13} />
+              Повторить
+            </button>
+          </section>
+        ) : (
+          <section className="mt-5" aria-label="Рецепт загружается">
+            <div className="mb-2 h-5 w-36 animate-pulse rounded-full bg-soft" />
+            <div className="space-y-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-12 animate-pulse rounded-2xl bg-soft" style={{ animationDelay: `${i * 120}ms` }} />
+              ))}
+            </div>
+          </section>
+        )
+      ) : (
+        <>
       {/* ===== Ингредиенты с учётом порций ===== */}
       <section className="mt-5">
         <div className="mb-2 flex items-baseline justify-between">
@@ -444,7 +549,7 @@ export default function DishScreen() {
           </span>
         </div>
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
-          {dish.ingredients.map((ing) => {
+          {full.ingredients.map((ing) => {
             const atHome = coveredBy(ing.name, pantry);
             const inList = shoppingNames.includes(ing.name.toLowerCase());
             return (
@@ -504,7 +609,7 @@ export default function DishScreen() {
       <section className="mt-6 mb-4">
         <h2 className="mb-2 text-base font-bold text-ink">Приготовление</h2>
         <ol className="space-y-2.5">
-          {dish.steps.map((step, i) => (
+          {full.steps.map((step, i) => (
             <li key={i} className="flex gap-3 rounded-2xl border border-line bg-card p-3.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-on-accent">
                 {i + 1}
@@ -516,12 +621,19 @@ export default function DishScreen() {
       </section>
         </>
       )}
+        </>
+      )}
       </div>
       </div>{/* конец двухколоночного грида */}
       {/* Режим готовки: крупный шрифт, таймеры, экран не гаснет.
-          Защита пайволла: для закрытых блюд не рендерится, даже если state остался. */}
-      {cookOpen && !locked && (
-        <CookMode dish={dish} onClose={() => setCookOpen(false)} onCooked={handleCookedFromKitchen} />
+          Защита пайволла: для закрытых блюд не рендерится, даже если state остался.
+          У PRO-блюд — только когда рецепт с сервера уже получен. */}
+      {cookOpen && !locked && (dish.tier !== 'pro' || proRecipe) && (
+        <CookMode dish={full} onClose={() => setCookOpen(false)} onCooked={handleCookedFromKitchen} />
+      )}
+      {/* Пикер «В план»: день / приём пищи / недостающие продукты в Покупки */}
+      {planOpen && (
+        <PlanPicker dish={dish} portions={portions} onClose={() => setPlanOpen(false)} />
       )}
     </div>
   );

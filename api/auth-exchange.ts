@@ -768,12 +768,27 @@ export function finishRedirect(
 
 /* ==================== Обмен кода на токен ==================== */
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Max-Age': '86400',
-};
+/**
+ * Строгий CORS (запрос владельца 2026-12-06): ACAO ставится только для
+ * собственных доменов СканРецепт. У чужих origin заголовка нет — браузер
+ * блокирует ответ; запросы без Origin (curl, мониторинг, вебхуки) CORS не
+ * касается и продолжают работать. Вариация Origin учитывается кэшами (Vary).
+ */
+const ALLOWED_ORIGINS = new Set([
+  'https://scanrecipe.ru',
+  'https://www.scanrecipe.ru',
+  'https://scanrecipe.online', // зеркало (deploy-online.sh)
+]);
+
+function setCors(res: ServerResponse, origin: string | undefined): void {
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
+  res.setHeader('Vary', 'Origin');
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+}
 
 /**
  * Платный тариф пользователя с учётом срока оплаты и семьи (этап 2):
@@ -820,13 +835,13 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    setCors(res, req.headers.origin);
     res.end(JSON.stringify(data));
   };
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
-    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    setCors(res, req.headers.origin);
     res.end();
     return;
   }

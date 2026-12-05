@@ -6,9 +6,12 @@ import {
   DIFFICULTY_META,
   DISHES,
   KCAL_RANGES,
+  MEAT_META,
   TIME_RANGES,
+  dishProteins,
   type CuisineId,
   type DishCategory,
+  type ProteinId,
 } from '../data/dishes';
 import type { Difficulty } from '../data/dish-meta';
 import { COLLECTIONS, COLLECTION_BY_ID } from '../data/collections';
@@ -99,6 +102,98 @@ function SelectMenu({
   );
 }
 
+/**
+ * Выпадающий мультивыбор «Мясо» (запрос владельца 2026-12-06: вместо одной
+ * категории «Мясо» — говядина/свинина/баранина/фарш, как в выборе кухонь).
+ * Клик по чипсу не закрывает панель — можно собрать сочетание; закрывается
+ * кликом мимо и по Escape.
+ */
+function MultiSelectMenu({
+  label,
+  selected,
+  options,
+  onToggle,
+  onClear,
+}: {
+  label: string;
+  selected: Set<string>;
+  options: Array<{ id: string; label: string }>;
+  onToggle: (id: string) => void;
+  onClear: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const active = selected.size > 0;
+  const title =
+    active
+      ? selected.size === 1
+        ? options.find((o) => o.id === [...selected][0])?.label
+        : `${label}: ${selected.size}`
+      : label;
+
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={`Фильтр: ${label}`}
+        className={cn(
+          'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+          active
+            ? 'border-accent bg-accent-soft text-accent-ink'
+            : 'border-line bg-card text-ink-2 hover:text-ink',
+        )}
+      >
+        {title}
+        {active && (
+          <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-on-accent tabular-nums">
+            {selected.size}
+          </span>
+        )}
+        <ChevronDown size={14} className={cn('shrink-0 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 z-20 mt-1.5 w-52 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-line bg-card p-3 shadow-lg">
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={onClear} aria-pressed={!active} className={panelChip(!active)}>
+              Любое
+            </button>
+            {options.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => onToggle(o.id)}
+                aria-pressed={selected.has(o.id)}
+                className={panelChip(selected.has(o.id))}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Сегментированный переключатель «Сетка / Список» */
 function ViewSwitch({ view, onChange }: { view: 'grid' | 'list'; onChange: (v: 'grid' | 'list') => void }) {
   const opts = [
@@ -150,6 +245,8 @@ export default function CatalogScreen() {
   const [timeId, setTimeId] = useState('any');
   /** Выбранные кухни: пустой набор = все кухни; несколько = объединение */
   const [cuisines, setCuisines] = useState<Set<CuisineId>>(new Set());
+  /** Виды мяса (запрос владельца 2026-12-06): пустой набор = любое; несколько = объединение */
+  const [meats, setMeats] = useState<Set<ProteinId>>(new Set());
   /** Быстрые фильтры: можно приготовить из кладовой / без PRO */
   const [onlyStock, setOnlyStock] = useState(false);
   const [onlyFree, setOnlyFree] = useState(false);
@@ -195,6 +292,15 @@ export default function CatalogScreen() {
     });
   };
 
+  const toggleMeat = (m: ProteinId) => {
+    setMeats((prev) => {
+      const next = new Set(prev);
+      if (next.has(m)) next.delete(m);
+      else next.add(m);
+      return next;
+    });
+  };
+
   const toggleKcal = (id: string) => {
     setKcalIds((prev) => {
       const next = new Set(prev);
@@ -222,6 +328,8 @@ export default function CatalogScreen() {
       if (collectionId && !COLLECTION_BY_ID.get(collectionId)?.ids.has(d.id)) return false;
       if (category !== 'all' && d.category !== category) return false;
       if (cuisines.size > 0 && !cuisines.has(d.cuisine ?? 'russian')) return false;
+      // Вид мяса: блюдо проходит, если у него есть хотя бы один из выбранных тегов
+      if (meats.size > 0 && !dishProteins(d).some((t) => meats.has(t))) return false;
       // Калории: блюдо проходит, если попадает хотя бы в один выбранный диапазон
       if (kcalRanges.length > 0) {
         const inAny = kcalRanges.some(
@@ -240,18 +348,19 @@ export default function CatalogScreen() {
       }
       return true;
     });
-  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId, pantry]);
+  }, [category, kcalIds, query, cuisines, meats, difficulties, timeId, onlyStock, onlyFree, collectionId, pantry]);
 
   // Любое изменение фильтров — показываем снова первую страницу
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId]);
+  }, [category, kcalIds, query, cuisines, meats, difficulties, timeId, onlyStock, onlyFree, collectionId]);
 
   const hasActiveFilters =
     category !== 'all' ||
     kcalIds.size > 0 ||
     query.trim() !== '' ||
     cuisines.size > 0 ||
+    meats.size > 0 ||
     difficulties.size > 0 ||
     timeId !== 'any' ||
     onlyStock ||
@@ -267,6 +376,7 @@ export default function CatalogScreen() {
     setKcalIds(new Set());
     setQuery('');
     setCuisines(new Set());
+    setMeats(new Set());
     setDifficulties(new Set());
     setTimeId('any');
     setOnlyStock(false);
@@ -308,6 +418,16 @@ export default function CatalogScreen() {
             id: c.id,
             label: c.id === 'all' ? 'Все категории' : c.labelRu,
           }))}
+        />
+        {/* «Мясо» вместо прежней категории «Мясо»: говядина/свинина/баранина/фарш */}
+        <MultiSelectMenu
+          label="Мясо"
+          selected={meats}
+          options={(Object.entries(MEAT_META) as Array<[ProteinId, { labelRu: string }]>).map(
+            ([id, m]) => ({ id, label: m.labelRu }),
+          )}
+          onToggle={(id) => toggleMeat(id as ProteinId)}
+          onClear={() => setMeats(new Set())}
         />
         <SelectMenu
           label="Время"

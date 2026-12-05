@@ -52,6 +52,10 @@ export interface Dish {
   timeMin?: number;
   /** Сложность: easy/medium/hard (dish-meta.ts, генерируется скриптом) */
   difficulty?: import('./dish-meta').Difficulty;
+  /** Сколько ингредиентов/шагов в полном рецепте (безопасность пайволла:
+   *  тексты PRO-блюд живут на сервере, в бандле — только счётчики) */
+  ingCount?: number;
+  stepCount?: number;
 }
 
 export const CATEGORY_META: Record<DishCategory, { labelRu: string; emoji: string }> = {
@@ -75,7 +79,8 @@ export const CATEGORY_FILTERS: Array<{
   { id: 'soups', labelRu: 'Супы', emoji: '🍲' },
   { id: 'salads', labelRu: 'Салаты', emoji: '🥙' },
   { id: 'chicken', labelRu: 'Курица', emoji: '🍗' },
-  { id: 'meat', labelRu: 'Мясо', emoji: '🥩' },
+  // «Мясо» заменено мультивыбором видов мяса (MEAT_META: говядина/свинина/баранина/фарш) —
+  // запрос владельца 2026-12-06; сама категория 'meat' у блюд осталась
   { id: 'fish', labelRu: 'Рыба', emoji: '🐟' },
   { id: 'veg', labelRu: 'Вег', emoji: '🥗' },
   { id: 'baking', labelRu: 'Выпечка', emoji: '🧁' },
@@ -96,6 +101,47 @@ export const KCAL_RANGES: KcalRange[] = [
   { id: '500-700', labelRu: '500–700', min: 500, max: 700 },
   { id: 'gt700', labelRu: '700+', min: 700 },
 ];
+
+/**
+ * Фильтр «Мясо» — вид основного мясного ингредиента (запрос владельца 2026-12-06:
+ * вместо одной категории «Мясо» — говядина/свинина/баранина/фарш).
+ * Птица — отдельная категория «Курица», рыба — «Рыба», поэтому сюда не входят.
+ */
+export type ProteinId = 'beef' | 'pork' | 'lamb' | 'mince';
+
+export const MEAT_META: Record<ProteinId, { labelRu: string }> = {
+  beef: { labelRu: 'Говядина' },
+  pork: { labelRu: 'Свинина' },
+  lamb: { labelRu: 'Баранина' },
+  mince: { labelRu: 'Фарш' },
+};
+
+/** Ключи для блюд вне PROTEIN_TAG_MAP (новые блюда с ингредиентами в бандле);
+ *  консервативно: неоднозначные продукты («сосиски») тегов не получают */
+const PROTEIN_KEYS: Record<ProteinId, string[]> = {
+  beef: ['говядин', 'говяж', 'рибай', 'телят'],
+  pork: ['свин', 'бекон', 'ветчин', 'пепперони', 'буженин', 'карбонад'],
+  lamb: ['баранин', 'баран', 'ягня', 'бараний', 'люля'],
+  mince: ['фарш', 'фрикадель', 'тефтел', 'биточк', 'кнели'],
+};
+
+const proteinCache = new Map<string, ProteinId[]>();
+
+/** Виды мяса в блюде (для фильтра каталога); с кэшем — вызывается на каждую карточку */
+export function dishProteins(dish: Dish): ProteinId[] {
+  const cached = proteinCache.get(dish.id);
+  if (cached) return cached;
+  const baked = PROTEIN_TAG_MAP[dish.id] as readonly ProteinId[] | undefined;
+  let tags: ProteinId[] = baked ? [...baked] : [];
+  if (tags.length === 0 && dish.ingredients.length > 0) {
+    const names = dish.ingredients.map((i) => i.name.toLowerCase());
+    tags = (Object.entries(PROTEIN_KEYS) as Array<[ProteinId, string[]]>)
+      .filter(([, keys]) => names.some((n) => keys.some((k) => n.includes(k))))
+      .map(([t]) => t);
+  }
+  proteinCache.set(dish.id, tags);
+  return tags;
+}
 
 /** Чипы фильтра сложности */
 export const DIFFICULTY_META: Record<import('./dish-meta').Difficulty, {
@@ -279,6 +325,7 @@ export const DEFAULT_PANTRY: string[] = [
 import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
 import { DISHES_BEEF } from './dishes-beef';
+import { PROTEIN_TAG_MAP } from './protein-tags';
 
 /** Полный массив до фильтра фото (экспорт для скриптов обслуживания: strip-pro-recipes и др.) */
 export const ALL_DISHES: Dish[] = [
@@ -339,19 +386,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 320,
     bju: { p: 15, f: 12, c: 38 },
     image: '/dishes/avocado-toast.jpg',
-    ingredients: [
-      { name: 'Хлеб цельнозерновой', qty: 2, unit: 'ломтика' },
-      { name: 'Авокадо', qty: 1, unit: 'шт' },
-      { name: 'Яйца', qty: 2, unit: 'шт' },
-      { name: 'Лимонный сок', qty: 1, unit: 'ч. л.' },
-      { name: 'Соль, перец, хлопья чили' },
-    ],
-    steps: [
-      'Подрумянь хлеб в тостере или на сухой сковороде.',
-      'Разомни авокадо с лимонным соком и солью.',
-      'Свари яйцо пашот 3 минуты в воде с уксусом.',
-      'Собери тост и посыпь перцем и хлопьями чили.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'oatmeal-bowl',
@@ -453,20 +489,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 330,
     bju: { p: 16, f: 12, c: 40 },
     image: '/dishes/spinach-cheese-pancake.jpg',
-    ingredients: [
-      { name: 'Сыр твёрдый', qty: 60, unit: 'г' },
-      { name: 'Шпинат', qty: 100, unit: 'г' },
-      { name: 'Яйца', qty: 2, unit: 'шт' },
-      { name: 'Мука', qty: 2, unit: 'ст. л.' },
-      { name: 'Молоко', qty: 100, unit: 'мл' },
-      { name: 'Соль, мускатный орех' },
-    ],
-    steps: [
-      'Взбей яйца с молоком и мукой до гладкого теста.',
-      'Обжарь шпинат 1–2 минуты и вмешай в тесто.',
-      'Добавь тёртый сыр и специи.',
-      'Выпекай тонкие блины по 1–2 минуты с каждой стороны.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'croissant-salmon',
@@ -476,19 +500,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 420,
     bju: { p: 19, f: 15, c: 52 },
     image: '/dishes/croissant-salmon.jpg',
-    ingredients: [
-      { name: 'Круассан', qty: 1, unit: 'шт' },
-      { name: 'Слабосолёный лосось', qty: 60, unit: 'г' },
-      { name: 'Творожный сыр', qty: 30, unit: 'г' },
-      { name: 'Огурец', qty: 3, unit: 'ломтика' },
-      { name: 'Укроп, долька лимона' },
-    ],
-    steps: [
-      'Разрежь круассан вдоль, не до конца.',
-      'Намажь творожным сыром обе половины.',
-      'Выложи лосось, огурец и укроп.',
-      'Сбрызни лимоном и подавай.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'smoothie-bowl',
@@ -498,19 +511,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 280,
     bju: { p: 12, f: 9, c: 38 },
     image: '/dishes/smoothie-bowl.jpg',
-    ingredients: [
-      { name: 'Замороженные ягоды', qty: 150, unit: 'г' },
-      { name: 'Банан', qty: 1, unit: 'шт' },
-      { name: 'Йогурт', qty: 100, unit: 'г' },
-      { name: 'Семена чиа', qty: 1, unit: 'ст. л.' },
-      { name: 'Овсяные хлопья', qty: 1, unit: 'ст. л.' },
-    ],
-    steps: [
-      'Пробей ягоды, банан и йогурт в блендере до густого смузи.',
-      'Дай семенам чиа набухнуть в смузи 5 минут.',
-      'Перелей смузи в боул.',
-      'Укрась чиа, хлопьями и ягодами.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'chicken-teriyaki',
@@ -520,20 +522,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 520,
     bju: { p: 50, f: 19, c: 37 },
     image: '/dishes/chicken-teriyaki.jpg',
-    ingredients: [
-      { name: 'Куриное бедро', qty: 400, unit: 'г' },
-      { name: 'Соевый соус', qty: 4, unit: 'ст. л.' },
-      { name: 'Мёд', qty: 2, unit: 'ст. л.' },
-      { name: 'Рис', qty: 150, unit: 'г' },
-      { name: 'Кунжут', qty: 1, unit: 'ч. л.' },
-      { name: 'Чеснок', qty: 2, unit: 'зубчика' },
-    ],
-    steps: [
-      'Отвари рис до готовности.',
-      'Обжарь курицу до золотистой корочки.',
-      'Влей соевый соус с мёдом и чесноком, туши 5 минут до глазури.',
-      'Подавай на рисе, посыпь кунжутом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'caesar-salad',
@@ -565,20 +555,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 540,
     bju: { p: 54, f: 21, c: 34 },
     image: '/dishes/sweet-sour-chicken.jpg',
-    ingredients: [
-      { name: 'Куриная грудка', qty: 400, unit: 'г' },
-      { name: 'Болгарский перец', qty: 2, unit: 'шт' },
-      { name: 'Ананас', qty: 150, unit: 'г' },
-      { name: 'Кетчуп', qty: 3, unit: 'ст. л.' },
-      { name: 'Соевый соус', qty: 2, unit: 'ст. л.' },
-      { name: 'Крахмал', qty: 1, unit: 'ст. л.' },
-    ],
-    steps: [
-      'Нарежь курицу кубиками и обваляй в крахмале.',
-      'Обжарь до румяной корочки.',
-      'Добавь перец и ананас, жарь 3 минуты.',
-      'Влей смесь кетчупа и соевого соуса, туши до загустения.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'chicken-mushroom-pasta',
@@ -611,19 +589,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 560,
     bju: { p: 58, f: 23, c: 30 },
     image: '/dishes/bbq-chicken-wings.jpg',
-    ingredients: [
-      { name: 'Крылышки', qty: 600, unit: 'г' },
-      { name: 'Соус BBQ', qty: 5, unit: 'ст. л.' },
-      { name: 'Паприка', qty: 1, unit: 'ч. л.' },
-      { name: 'Чесночный порошок', qty: 1, unit: 'ч. л.' },
-      { name: 'Масло', qty: 1, unit: 'ст. л.' },
-    ],
-    steps: [
-      'Замаринуй крылышки в специях и масле на 20 минут.',
-      'Запекай при 200°C 25 минут.',
-      'Обмажь соусом BBQ.',
-      'Верни в духовку ещё на 10 минут до глазури.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'chicken-noodle-soup',
@@ -679,20 +646,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 580,
     bju: { p: 61, f: 24, c: 30 },
     image: '/dishes/chicken-tikka-masala.jpg',
-    ingredients: [
-      { name: 'Куриные бёдра', qty: 400, unit: 'г' },
-      { name: 'Томаты', qty: 300, unit: 'г' },
-      { name: 'Сливки', qty: 100, unit: 'мл' },
-      { name: 'Паста тикка масала', qty: 2, unit: 'ст. л.' },
-      { name: 'Рис басмати', qty: 150, unit: 'г' },
-      { name: 'Имбирь, чеснок' },
-    ],
-    steps: [
-      'Замаринуй курицу в пасте тикка на 30 минут.',
-      'Обжарь до румяности.',
-      'Добавь томаты и туши 15 минут.',
-      'Влей сливки и подавай с рисом басмати.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'chicken-fajitas',
@@ -702,20 +657,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 510,
     bju: { p: 51, f: 20, c: 32 },
     image: '/dishes/chicken-fajitas.jpg',
-    ingredients: [
-      { name: 'Куриная грудка', qty: 300, unit: 'г' },
-      { name: 'Тортильи', qty: 4, unit: 'шт' },
-      { name: 'Болгарский перец', qty: 2, unit: 'шт' },
-      { name: 'Лук', qty: 1, unit: 'шт' },
-      { name: 'Специи фахита', qty: 1, unit: 'ст. л.' },
-      { name: 'Лайм, сметана' },
-    ],
-    steps: [
-      'Нарежь курицу полосками и замаринуй в специях с лаймом.',
-      'Обжарь на сильном огне 5–7 минут.',
-      'Добавь перец и лук, жарь ещё 3–4 минуты.',
-      'Заверни в тортильи со сметаной.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'chicken-stir-fry',
@@ -725,20 +668,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 470,
     bju: { p: 49, f: 19, c: 26 },
     image: '/dishes/chicken-stir-fry.jpg',
-    ingredients: [
-      { name: 'Куриная грудка', qty: 300, unit: 'г' },
-      { name: 'Овощная смесь вок', qty: 400, unit: 'г' },
-      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
-      { name: 'Кунжутное масло', qty: 1, unit: 'ч. л.' },
-      { name: 'Имбирь', qty: 20, unit: 'г' },
-      { name: 'Чеснок', qty: 2, unit: 'зубчика' },
-    ],
-    steps: [
-      'Раскали вок с маслом.',
-      'Обжарь курицу полосками 4–5 минут.',
-      'Добавь овощи, имбирь и чеснок, жарь 3 минуты, помешивая.',
-      'Влей соевый соус и прогрей 1 минуту.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'pasta-carbonara',
@@ -770,19 +701,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 680,
     bju: { p: 62, f: 29, c: 43 },
     image: '/dishes/beef-steak.jpg',
-    ingredients: [
-      { name: 'Стейк рибай', qty: 300, unit: 'г' },
-      { name: 'Розмарин', qty: 2, unit: 'веточки' },
-      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
-      { name: 'Сливочное масло', qty: 30, unit: 'г' },
-      { name: 'Соль крупная, перец' },
-    ],
-    steps: [
-      'Дай стейку согреться до комнатной температуры 30 минут.',
-      'Жарь на раскалённой сковороде по 2–3 минуты с каждой стороны.',
-      'Добавь масло, розмарин и чеснок, поливай стейк ароматным маслом.',
-      'Дай отдохнуть 5 минут под фольгой.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'soba-beef',
@@ -792,20 +712,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 520,
     bju: { p: 50, f: 23, c: 28 },
     image: '/dishes/soba-beef.jpg',
-    ingredients: [
-      { name: 'Лапша соба', qty: 100, unit: 'г' },
-      { name: 'Говядина', qty: 200, unit: 'г' },
-      { name: 'Болгарский перец', qty: 1, unit: 'шт' },
-      { name: 'Морковь', qty: 1, unit: 'шт' },
-      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
-      { name: 'Кунжут' },
-    ],
-    steps: [
-      'Отвари собу 4 минуты и промой холодной водой.',
-      'Обжарь тонкие ломтики говядины на сильном огне.',
-      'Добавь овощи, жарь 3 минуты.',
-      'Смешай с собой и соевым соусом, посыпь кунжутом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'beef-burger',
@@ -815,19 +723,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 750,
     bju: { p: 76, f: 36, c: 31 },
     image: '/dishes/beef-burger.jpg',
-    ingredients: [
-      { name: 'Булочка бриошь', qty: 1, unit: 'шт' },
-      { name: 'Котлета из говядины', qty: 150, unit: 'г' },
-      { name: 'Чеддер', qty: 2, unit: 'ломтика' },
-      { name: 'Помидор, маринованный огурец' },
-      { name: 'Бургерный соус, салат' },
-    ],
-    steps: [
-      'Сформируй котлету и посоли снаружи.',
-      'Жарь по 3–4 минуты с каждой стороны, в конце накрой сыром.',
-      'Подрумянь булочку на сковороде.',
-      'Собери бургер с соусом и овощами.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'spaghetti-bolognese',
@@ -860,19 +757,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 820,
     bju: { p: 77, f: 36, c: 47 },
     image: '/dishes/bbq-pork-ribs.jpg',
-    ingredients: [
-      { name: 'Свиные рёбра', qty: 800, unit: 'г' },
-      { name: 'Соус BBQ', qty: 6, unit: 'ст. л.' },
-      { name: 'Паприка копчёная', qty: 1, unit: 'ст. л.' },
-      { name: 'Чесночный порошок', qty: 1, unit: 'ч. л.' },
-      { name: 'Мёд', qty: 1, unit: 'ст. л.' },
-    ],
-    steps: [
-      'Натри рёбра специями и заверни в фольгу.',
-      'Запекай при 160°C 2 часа.',
-      'Разверни и обмажь BBQ-соусом.',
-      'Верни в духовку на 200°C на 15 минут до глазури.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'beef-stroganoff',
@@ -950,20 +836,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 560,
     bju: { p: 51, f: 24, c: 35 },
     image: '/dishes/beef-tacos.jpg',
-    ingredients: [
-      { name: 'Кукурузные тортильи', qty: 6, unit: 'шт' },
-      { name: 'Говяжий фарш', qty: 300, unit: 'г' },
-      { name: 'Помидоры', qty: 2, unit: 'шт' },
-      { name: 'Лук красный', qty: 0.5, unit: 'шт' },
-      { name: 'Кинза, лайм' },
-      { name: 'Специи тако' },
-    ],
-    steps: [
-      'Обжарь фарш со специями тако 7–8 минут.',
-      'Сделай сальсу: помидоры, лук, кинза и сок лайма.',
-      'Прогрей тортильи на сухой сковороде.',
-      'Собери тако: фарш, сальса и долька лайма.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'baked-salmon-quinoa',
@@ -973,20 +847,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 520,
     bju: { p: 53, f: 18, c: 37 },
     image: '/dishes/baked-salmon-quinoa.jpg',
-    ingredients: [
-      { name: 'Филе лосося', qty: 250, unit: 'г' },
-      { name: 'Киноа', qty: 100, unit: 'г' },
-      { name: 'Лимон', qty: 0.5, unit: 'шт' },
-      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
-      { name: 'Чеснок, укроп' },
-      { name: 'Спаржа', qty: 100, unit: 'г' },
-    ],
-    steps: [
-      'Отвари киноа 15 минут.',
-      'Филе сбрызни маслом и лимоном, посыпь чесноком.',
-      'Запекай лосося при 200°C 12–15 минут.',
-      'Подавай с киноа и спаржей.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'baked-dorado',
@@ -996,19 +858,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 380,
     bju: { p: 40, f: 13, c: 26 },
     image: '/dishes/baked-dorado.jpg',
-    ingredients: [
-      { name: 'Дорадо', qty: 1, unit: 'шт', note: '400 г' },
-      { name: 'Лимон', qty: 1, unit: 'шт' },
-      { name: 'Тимьян и розмарин', qty: 2, unit: 'веточки' },
-      { name: 'Оливковое масло', qty: 1, unit: 'ст. л.' },
-      { name: 'Соль крупная' },
-    ],
-    steps: [
-      'Почисти рыбу и сделай надрезы на коже.',
-      'Нафаршируй лимоном и травами.',
-      'Сбрызни маслом и запекай при 200°C 20–25 минут.',
-      'Подавай целиком с запечённым лимоном.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'shrimp-pasta',
@@ -1018,20 +869,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 640,
     bju: { p: 64, f: 21, c: 49 },
     image: '/dishes/shrimp-pasta.jpg',
-    ingredients: [
-      { name: 'Паста', qty: 120, unit: 'г' },
-      { name: 'Креветки', qty: 200, unit: 'г' },
-      { name: 'Сливочное масло', qty: 40, unit: 'г' },
-      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
-      { name: 'Сливки', qty: 100, unit: 'мл' },
-      { name: 'Петрушка, лимон' },
-    ],
-    steps: [
-      'Отвари пасту до аль денте.',
-      'Растопи масло и обжарь чеснок 1 минуту.',
-      'Добавь креветки, жарь по 2 минуты с каждой стороны.',
-      'Влей сливки, смешай с пастой и петрушкой.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'sushi-set',
@@ -1041,20 +880,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 450,
     bju: { p: 43, f: 14, c: 38 },
     image: '/dishes/sushi-set.jpg',
-    ingredients: [
-      { name: 'Рис для суши', qty: 300, unit: 'г' },
-      { name: 'Нори', qty: 4, unit: 'листа' },
-      { name: 'Лосось', qty: 150, unit: 'г' },
-      { name: 'Огурец, авокадо' },
-      { name: 'Сливочный сыр', qty: 60, unit: 'г' },
-      { name: 'Соевый соус, васаби, имбирь' },
-    ],
-    steps: [
-      'Свари суши-рис и заправь уксусной смесью.',
-      'Распредели рис по нори и выложи начинку.',
-      'Скрути роллы с помощью бамбукового коврика.',
-      'Нарежь на 8 частей мокрым ножом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'poke-bowl',
@@ -1064,20 +891,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 480,
     bju: { p: 51, f: 17, c: 31 },
     image: '/dishes/poke-bowl.jpg',
-    ingredients: [
-      { name: 'Лосось суши-класса', qty: 150, unit: 'г' },
-      { name: 'Рис', qty: 150, unit: 'г' },
-      { name: 'Авокадо', qty: 0.5, unit: 'шт' },
-      { name: 'Эдамаме', qty: 50, unit: 'г' },
-      { name: 'Соевый соус, кунжутное масло' },
-      { name: 'Кунжут, нори' },
-    ],
-    steps: [
-      'Отвари рис и остуди.',
-      'Нарежь лосось кубиками и маринуй в соевом соусе с маслом 10 минут.',
-      'Выложи рис в боул, сверху — ингредиенты секторами.',
-      'Посыпь кунжутом и полей заправкой.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'fried-calamari',
@@ -1087,20 +902,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 390,
     bju: { p: 36, f: 12, c: 35 },
     image: '/dishes/fried-calamari.jpg',
-    ingredients: [
-      { name: 'Кальмары', qty: 400, unit: 'г' },
-      { name: 'Мука', qty: 4, unit: 'ст. л.' },
-      { name: 'Крахмал', qty: 2, unit: 'ст. л.' },
-      { name: 'Масло для фритюра' },
-      { name: 'Лимон' },
-      { name: 'Чесночный соус' },
-    ],
-    steps: [
-      'Нарежь кальмаров кольцами и обсуши.',
-      'Смешай муку с крахмалом и солью.',
-      'Обваляй кольца и жарь во фритюре 1–2 минуты до золотистости.',
-      'Подавай с лимоном и соусом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'tuna-steak-sesame',
@@ -1110,19 +913,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 410,
     bju: { p: 43, f: 14, c: 28 },
     image: '/dishes/tuna-steak-sesame.jpg',
-    ingredients: [
-      { name: 'Стейк тунца', qty: 250, unit: 'г' },
-      { name: 'Кунжут белый и чёрный', qty: 3, unit: 'ст. л.' },
-      { name: 'Соевый соус', qty: 2, unit: 'ст. л.' },
-      { name: 'Кунжутное масло', qty: 1, unit: 'ч. л.' },
-      { name: 'Васаби-майонез' },
-    ],
-    steps: [
-      'Обмакни стейк в соевый соус.',
-      'Обваляй в смеси кунжута со всех сторон.',
-      'Жарь на сильном огне по 1–2 минуты с каждой стороны — внутри пусть остаётся розовым.',
-      'Подавай с васаби-майонезом.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'mussels-cream',
@@ -1132,20 +924,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 380,
     bju: { p: 40, f: 13, c: 26 },
     image: '/dishes/mussels-cream.jpg',
-    ingredients: [
-      { name: 'Мидии', qty: 500, unit: 'г' },
-      { name: 'Белое сухое вино', qty: 150, unit: 'мл' },
-      { name: 'Сливки', qty: 150, unit: 'мл' },
-      { name: 'Чеснок', qty: 3, unit: 'зубчика' },
-      { name: 'Шалот', qty: 1, unit: 'шт' },
-      { name: 'Петрушка' },
-    ],
-    steps: [
-      'Обжарь шалот и чеснок в масле.',
-      'Влей вино и доведи до кипения.',
-      'Добавь мидии, готовь под крышкой 5 минут до раскрытия створок.',
-      'Влей сливки и посыпь петрушкой. Нераскрывшиеся мидии выброси.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'tom-yum',
@@ -1155,20 +935,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 350,
     bju: { p: 33, f: 11, c: 30 },
     image: '/dishes/tom-yum.jpg',
-    ingredients: [
-      { name: 'Креветки', qty: 200, unit: 'г' },
-      { name: 'Паста том ям', qty: 2, unit: 'ст. л.' },
-      { name: 'Кокосовое молоко', qty: 200, unit: 'мл' },
-      { name: 'Лемонграсс', qty: 1, unit: 'стебель' },
-      { name: 'Шампиньоны', qty: 100, unit: 'г' },
-      { name: 'Лайм, рыбный соус' },
-    ],
-    steps: [
-      'Вскипяти 500 мл воды с лемонграссом и пастой том ям.',
-      'Добавь грибы и вари 3 минуты.',
-      'Влей кокосовое молоко и добавь креветки.',
-      'Вари 2–3 минуты, заправь соком лайма и рыбным соусом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'fish-and-chips',
@@ -1178,20 +946,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 780,
     bju: { p: 75, f: 25, c: 64 },
     image: '/dishes/fish-and-chips.jpg',
-    ingredients: [
-      { name: 'Треска', qty: 300, unit: 'г' },
-      { name: 'Картофель', qty: 500, unit: 'г' },
-      { name: 'Мука', qty: 100, unit: 'г' },
-      { name: 'Пиво светлое', qty: 150, unit: 'мл' },
-      { name: 'Масло для фритюра' },
-      { name: 'Тартар: майонез, огурец, каперсы' },
-    ],
-    steps: [
-      'Нарежь картофель и обжарь во фритюре до золотистости.',
-      'Сделай кляр из муки и ледяного пива.',
-      'Обмакни филе в кляр и жарь 4–5 минут.',
-      'Подавай с домашним тартаром и долькой лимона.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'crispy-tofu',
@@ -1201,20 +957,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 440,
     bju: { p: 17, f: 18, c: 53 },
     image: '/dishes/crispy-tofu.jpg',
-    ingredients: [
-      { name: 'Тофу плотный', qty: 300, unit: 'г' },
-      { name: 'Рис', qty: 150, unit: 'г' },
-      { name: 'Соевый соус', qty: 3, unit: 'ст. л.' },
-      { name: 'Крахмал кукурузный', qty: 3, unit: 'ст. л.' },
-      { name: 'Кунжутное масло, чеснок' },
-      { name: 'Зелёный лук, кунжут' },
-    ],
-    steps: [
-      'Нарежь тофу кубиками и обваляй в крахмале.',
-      'Обжарь до хрустящей корочки со всех сторон.',
-      'Влей соус из сои, чеснока и кунжутного масла, перемешай 30 секунд.',
-      'Подавай с рисом, зелёным луком и кунжутом.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'pumpkin-soup',
@@ -1292,19 +1036,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 460,
     bju: { p: 18, f: 19, c: 54 },
     image: '/dishes/falafel-wrap.jpg',
-    ingredients: [
-      { name: 'Фалафель', qty: 6, unit: 'шт' },
-      { name: 'Лаваш или тортилья', qty: 2, unit: 'шт' },
-      { name: 'Хумус', qty: 3, unit: 'ст. л.' },
-      { name: 'Помидор, огурец, салат' },
-      { name: 'Тахини-соус', qty: 2, unit: 'ст. л.' },
-    ],
-    steps: [
-      'Разогрей фалафель в духовке 8 минут.',
-      'Смажь лаваш хумусом.',
-      'Выложи фалафель и нарезанные овощи.',
-      'Полей тахини-соусом и заверни ролл.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'mushroom-risotto',
@@ -1314,20 +1047,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 540,
     bju: { p: 21, f: 22, c: 65 },
     image: '/dishes/mushroom-risotto.jpg',
-    ingredients: [
-      { name: 'Рис арборио', qty: 150, unit: 'г' },
-      { name: 'Шампиньоны', qty: 250, unit: 'г' },
-      { name: 'Белое вино', qty: 80, unit: 'мл' },
-      { name: 'Овощной бульон', qty: 600, unit: 'мл' },
-      { name: 'Пармезан', qty: 30, unit: 'г' },
-      { name: 'Сливочное масло, шалот' },
-    ],
-    steps: [
-      'Обжарь грибы до золотистости и отложи.',
-      'Пассеруй шалот, добавь рис и обжарь 1 минуту.',
-      'Влей вино, затем добавляй бульон по половнику, помешивая, 18 минут.',
-      'Вмешай грибы, пармезан и кусочек масла.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'roasted-roots',
@@ -1360,19 +1081,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 300,
     bju: { p: 11, f: 11, c: 39 },
     image: '/dishes/caprese-salad.jpg',
-    ingredients: [
-      { name: 'Помидоры', qty: 3, unit: 'шт' },
-      { name: 'Моцарелла', qty: 200, unit: 'г' },
-      { name: 'Базилик свежий', note: 'пучок' },
-      { name: 'Оливковое масло', qty: 2, unit: 'ст. л.' },
-      { name: 'Бальзамический крем' },
-    ],
-    steps: [
-      'Нарежь помидоры и моцареллу кружками по 5 мм.',
-      'Выложи в шахматном порядке с листьями базилика.',
-      'Полей оливковым маслом первого отжима.',
-      'Укрась бальзамическим кремом.',
-    ],
+    ingredients: [], ingCount: 5,
+    steps: [], stepCount: 4,
   },
   {
     id: 'eggplant-parmesan',
@@ -1382,20 +1092,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 420,
     bju: { p: 16, f: 17, c: 51 },
     image: '/dishes/eggplant-parmesan.jpg',
-    ingredients: [
-      { name: 'Баклажаны', qty: 2, unit: 'шт' },
-      { name: 'Томаты в соку', qty: 400, unit: 'г' },
-      { name: 'Моцарелла', qty: 150, unit: 'г' },
-      { name: 'Пармезан', qty: 40, unit: 'г' },
-      { name: 'Базилик, чеснок' },
-      { name: 'Мука для панировки' },
-    ],
-    steps: [
-      'Нарежь баклажаны пластами, посоли на 20 минут и обсуши.',
-      'Обваляй в муке и обжарь до румяности.',
-      'Выложи слоями с томатным соусом и сырами.',
-      'Запекай при 190°C 25 минут до корочки.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   {
     id: 'buddha-bowl',
@@ -1405,20 +1103,8 @@ export const ALL_DISHES: Dish[] = [
     kcal: 470,
     bju: { p: 18, f: 18, c: 59 },
     image: '/dishes/buddha-bowl.jpg',
-    ingredients: [
-      { name: 'Нут отварной', qty: 200, unit: 'г' },
-      { name: 'Батат', qty: 200, unit: 'г' },
-      { name: 'Киноа', qty: 80, unit: 'г' },
-      { name: 'Авокадо', qty: 0.5, unit: 'шт' },
-      { name: 'Шпинат', note: 'горсть' },
-      { name: 'Тахини-заправка, паприка' },
-    ],
-    steps: [
-      'Запеки кубики батата со специями 25 минут.',
-      'Отвари киноа.',
-      'Обжарь нут с паприкой 5 минут.',
-      'Собери боул секторами и полей тахини-заправкой.',
-    ],
+    ingredients: [], ingCount: 6,
+    steps: [], stepCount: 4,
   },
   // ==================== v3: +50 оригинальных домашних рецептов ====================
   ...DISHES_MORE,

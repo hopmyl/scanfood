@@ -1,29 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChefHat, Clock, Crown, Heart, Plus } from 'lucide-react';
+import { Check, ChefHat, Clock, Crown, Heart } from 'lucide-react';
 import type { Dish } from '../data/dishes';
-import type { MealSlot } from '../store/useAppStore';
 import { canCookFrom } from '../lib/match';
 import { useAppStore } from '../store/useAppStore';
-import { cn, dishImgUrl, dishImgJpgUrl, isoInDays } from '../lib/utils';
-
-/** Ближайший приём пищи — куда попадёт «+ В план» (как в планере Дневника) */
-function nextMealSlot(): MealSlot {
-  const h = new Date().getHours();
-  if (h < 11) return 'breakfast';
-  if (h < 16) return 'lunch';
-  if (h < 22) return 'dinner';
-  return 'snack';
-}
+import { cn, dishImgUrl, dishImgJpgUrl } from '../lib/utils';
 
 /**
- * Одна строка метаданных блюда — «25 мин · 6 ингр. · ~480 ккал».
+ * Одна строка метаданных блюда — «25 мин · ~480 ккал» (решение владельца
+ * 2026-12-06: карточка чистая — фото, название, время и калорийность;
+ * сценарий каталога: нажал на блюдо — открыл рецепт).
  * Табличные цифры, чтобы числа не «плясали» между карточками.
  */
 export function dishMetaLine(dish: Dish): string {
   const parts: string[] = [];
   if (dish.timeMin !== undefined) parts.push(`${dish.timeMin} мин`);
-  parts.push(`${dish.ingredients.length} ингр.`);
   parts.push(`~${dish.kcal} ккал`);
   return parts.join(' · ');
 }
@@ -100,28 +91,6 @@ export function DishImage({
   );
 }
 
-/** Кнопка «+ В план»: записывает блюдо в планер на ближайший приём пищи */
-function useAddToPlan(dish: Dish) {
-  const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
-  const [planned, setPlanned] = useState(false);
-  const addToPlan = () => {
-    addDiaryEntry({
-      date: isoInDays(0),
-      meal: nextMealSlot(),
-      kind: 'planned',
-      dishId: dish.id,
-      name: dish.nameRu,
-      kcal: dish.kcal,
-      p: dish.bju.p,
-      f: dish.bju.f,
-      c: dish.bju.c,
-    });
-    setPlanned(true);
-    window.setTimeout(() => setPlanned(false), 2400);
-  };
-  return { planned, addToPlan };
-}
-
 /** Сердечко избранного (общая для сетки и списка) */
 function FavButton({ dish, className }: { dish: Dish; className?: string }) {
   const isFav = useAppStore((s) => s.favorites.includes(dish.id));
@@ -147,33 +116,9 @@ function FavButton({ dish, className }: { dish: Dish; className?: string }) {
   );
 }
 
-/** Кнопка «+ В план» (общая для сетки и списка) */
-export function PlanButton({ dish, compact }: { dish: Dish; compact?: boolean }) {
-  const { planned, addToPlan } = useAddToPlan(dish);
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        addToPlan();
-      }}
-      aria-label={planned ? 'Добавлено в план' : 'Добавить в план на сегодня'}
-      className={cn(
-        'flex shrink-0 items-center justify-center gap-1 rounded-full border font-semibold whitespace-nowrap transition-colors',
-        compact ? 'h-8 px-2.5 text-xs' : 'h-8 flex-1 px-2 text-xs',
-        planned
-          ? 'border-transparent bg-good/10 text-good'
-          : 'border-line bg-card text-ink hover:border-accent hover:text-accent-ink',
-      )}
-    >
-      {planned ? <Check size={13} strokeWidth={3} /> : <Plus size={13} strokeWidth={2.6} />}
-      {planned ? 'В плане' : 'В план'}
-    </button>
-  );
-}
-
-/** Карточка в режиме «Сетка»: фото 16:10 · имя · строка метаданных · В план + избранное */
+/** Карточка в режиме «Сетка»: фото · имя · «время · ккал» · иконка избранного.
+ *  Кнопки «В план» на карточке больше нет (решение владельца 2026-12-06):
+ *  планер — внутри страницы блюда, каталог ведёт в рецепт одним касанием. */
 export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean }) {
   const pantry = useAppStore((s) => s.pantry);
   // Блюдо целиком готовится из текущих запасов — тихий маркер в строке метаданных
@@ -186,13 +131,17 @@ export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean 
     >
       <div className="relative">
         <DishImage dish={dish} className="aspect-[16/10] w-full rounded-xl" eager={eager} />
-        {/* PRO-бейдж ровно один, тёплый янтарный */}
+        {/* PRO-бейдж ровно один, тёплый янтарный; избранное — правый верхний угол */}
         {dish.tier === 'pro' && (
-          <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-pro px-2 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-pro px-2 py-0.5 text-[10px] font-bold text-white">
             <Crown size={10} className="fill-current" />
             PRO
           </span>
         )}
+        <FavButton
+          dish={dish}
+          className="absolute top-1.5 right-1.5 border-transparent bg-white/85 shadow-sm backdrop-blur-sm hover:bg-white"
+        />
       </div>
       <div className="flex min-h-[44px] flex-1 flex-col px-1 pt-2">
         <p className="line-clamp-2 text-sm leading-snug font-semibold text-ink">{dish.nameRu}</p>
@@ -210,15 +159,11 @@ export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean 
           )}
         </p>
       </div>
-      <div className="mt-2 flex items-center gap-1.5 px-1 pb-1">
-        <PlanButton dish={dish} />
-        <FavButton dish={dish} />
-      </div>
     </Link>
   );
 }
 
-/** Строка в режиме «Список»: миниатюра слева, метаданные и кнопки справа */
+/** Строка в режиме «Список»: миниатюра слева, метаданные и избранное справа */
 export function DishRow({ dish, eager }: { dish: Dish; eager?: boolean }) {
   const pantry = useAppStore((s) => s.pantry);
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
@@ -247,7 +192,6 @@ export function DishRow({ dish, eager }: { dish: Dish; eager?: boolean }) {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <PlanButton dish={dish} compact />
         <FavButton dish={dish} />
       </div>
     </Link>
