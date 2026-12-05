@@ -817,7 +817,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     }
     const rows = rawList
       .map(sanitizeEntry)
-      .filter((e): e is NonNullable<ReturnType<typeof sanitizeEntry>> => e !== null);
+      .filter((e): e is NonNullable<ReturnType<typeof sanitizeEntry>> => e !== null)
+      .map((e) => ({ user_id: uid, ...e })); // user_id обязательный столбец — берём из токена, не из тела
 
     const rawTarget = Number(body.kcalTarget);
     const target =
