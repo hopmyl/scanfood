@@ -20,13 +20,13 @@ export default function BottomNav() {
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/90 backdrop-blur-lg">
       {/* 6 пунктов: центральная кнопка Скан — по середине ряда; на широких экранах лента шире */}
-      <div className="mx-auto flex max-w-lg items-end justify-around px-1 pt-1.5 pb-1 lg:max-w-3xl">
+      <div className="mx-auto flex max-w-lg items-end px-1 pt-1.5 pb-1 lg:max-w-3xl">
         {items.map(({ to, label, icon: Icon, center, badge }) =>
           center ? (
             <NavLink
               key={to}
               to={to}
-              className="flex flex-col items-center gap-0.5 px-2"
+              className="flex flex-1 flex-col items-center gap-0.5"
             >
               {({ isActive }) => (
                 <>
@@ -48,7 +48,7 @@ export default function BottomNav() {
               to={to}
               className={({ isActive }) =>
                 cn(
-                  'relative flex min-w-14 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-medium transition-colors',
+                  'relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-medium transition-colors',
                   isActive ? 'text-accent' : 'text-ink-3 hover:text-ink-2',
                 )
               }
@@ -58,7 +58,7 @@ export default function BottomNav() {
                   <Icon size={21} className={cn(isActive && 'fill-accent-soft')} strokeWidth={isActive ? 2.4 : 2} />
                   <span>{label}</span>
                   {badge && toBuy > 0 && (
-                    <span className="absolute top-0.5 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-on-accent">
+                    <span className="absolute top-0.5 right-[18%] flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-on-accent">
                       {toBuy}
                     </span>
                   )}
