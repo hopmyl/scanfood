@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChefHat, Clock, Crown, Heart, Plus } from 'lucide-react';
 import type { Dish } from '../data/dishes';
@@ -31,12 +31,35 @@ export function dishMetaLine(dish: Dish): string {
 /**
  * Фото блюда с graceful-fallback: webp → jpg → нейтральная заглушка с иконкой.
  * Пока грузится — спокойный скелетон (без «мигания» пустотой).
+ *
+ * Баг-репорт 2026-12-05 №1: часть карточек оставалась серыми заглушками до
+ * переключения «Сетка / Список». Причины и леч:
+ *  1) гонка кэшированной картинки: браузер может завершить загрузку из кэша
+ *     раньше, чем React навесит onLoad → скелетон не снимался. Лечится
+ *     проверкой img.complete в ref-колбэке;
+ *  2) первые карточки (видимая часть первого экрана) теперь грузятся
+ *     eagerly с высоким приоритетом (fetchPriority=high), остальные — lazy.
  */
-export function DishImage({ dish, className }: { dish: Dish; className?: string }) {
+export function DishImage({
+  dish,
+  className,
+  eager = false,
+}: {
+  dish: Dish;
+  className?: string;
+  /** Выше первого экрана: грузим сразу, с высоким приоритетом (без lazy) */
+  eager?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // 0 — webp, 1 — фолбэк на исходный jpg (если webp ещё не сгенён), 2 — заглушка
   const [attempt, setAttempt] = useState<0 | 1>(0);
+
+  /** Кэшированные картинки грузятся синхронно — событие onLoad уже прошло,
+   *  поэтому проверяем complete/naturalWidth в момент вставки узла */
+  const imgRef = (el: HTMLImageElement | null) => {
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+  };
 
   if (failed) {
     return (
@@ -54,10 +77,12 @@ export function DishImage({ dish, className }: { dish: Dish; className?: string 
     <span className={cn('relative block overflow-hidden bg-soft', className)}>
       {!loaded && <span aria-hidden className="skeleton-wave absolute inset-0" />}
       <img
+        ref={imgRef}
         src={attempt === 0 ? dishImgUrl(dish.image) : dishImgJpgUrl(dish.image)}
         alt={dish.nameRu}
-        loading="lazy"
-        decoding="async"
+        loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={eager ? 'high' : 'auto'}
+        decoding={eager ? 'sync' : 'async'}
         onLoad={() => setLoaded(true)}
         onError={() => {
           if (attempt === 0) {
@@ -149,7 +174,7 @@ export function PlanButton({ dish, compact }: { dish: Dish; compact?: boolean })
 }
 
 /** Карточка в режиме «Сетка»: фото 16:10 · имя · строка метаданных · В план + избранное */
-export default function DishCard({ dish }: { dish: Dish }) {
+export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean }) {
   const pantry = useAppStore((s) => s.pantry);
   // Блюдо целиком готовится из текущих запасов — тихий маркер в строке метаданных
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
@@ -160,7 +185,7 @@ export default function DishCard({ dish }: { dish: Dish }) {
       className="group flex flex-col rounded-2xl border border-line bg-card p-2 transition-colors hover:border-ink-3/60"
     >
       <div className="relative">
-        <DishImage dish={dish} className="aspect-[16/10] w-full rounded-xl" />
+        <DishImage dish={dish} className="aspect-[16/10] w-full rounded-xl" eager={eager} />
         {/* PRO-бейдж ровно один, тёплый янтарный */}
         {dish.tier === 'pro' && (
           <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-pro px-2 py-0.5 text-[10px] font-bold text-white">
@@ -194,7 +219,7 @@ export default function DishCard({ dish }: { dish: Dish }) {
 }
 
 /** Строка в режиме «Список»: миниатюра слева, метаданные и кнопки справа */
-export function DishRow({ dish }: { dish: Dish }) {
+export function DishRow({ dish, eager }: { dish: Dish; eager?: boolean }) {
   const pantry = useAppStore((s) => s.pantry);
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
 
@@ -203,7 +228,7 @@ export function DishRow({ dish }: { dish: Dish }) {
       to={`/dish/${dish.id}`}
       className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-2 pr-2.5 transition-colors hover:border-ink-3/60"
     >
-      <DishImage dish={dish} className="aspect-[16/10] w-24 shrink-0 rounded-xl sm:w-28" />
+      <DishImage dish={dish} className="aspect-[16/10] w-24 shrink-0 rounded-xl sm:w-28" eager={eager} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-ink">{dish.nameRu}</p>
         <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-2 tabular-nums">

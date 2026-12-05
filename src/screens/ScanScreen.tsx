@@ -1170,8 +1170,13 @@ export default function ScanScreen() {
                       <Camera size={28} />
                     </span>
                     <p className="text-sm font-semibold text-ink">Сфотографируйте продукты</p>
+                    {/* Баг-репорт 2026-12-05 №4: на десктопе текст про камеру телефона
+                        заменён на текст про загрузку фото / веб-камеру */}
                     <p className="text-xs text-ink-2">
-                      Откроется камера телефона — автофокус и вспышка работают как обычно
+                      <span className="md:hidden">Откроется камера телефона — автофокус и вспышка работают как обычно</span>
+                      <span className="hidden md:inline">
+                        Загрузите фото продуктов — снимок с камеры или из галереи, можно и с веб-камеры
+                      </span>
                     </p>
                     <button
                       type="button"
@@ -1179,7 +1184,8 @@ export default function ScanScreen() {
                       className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
                     >
                       <Camera size={17} />
-                      Сделать фото
+                      <span className="md:hidden">Сделать фото</span>
+                      <span className="hidden md:inline">Загрузить фото</span>
                     </button>
                     <div className="grid w-full grid-cols-2 gap-2">
                       <button
@@ -1356,8 +1362,12 @@ export default function ScanScreen() {
                 </div>
               )}
 
-              <p className="mt-3 text-center text-[11px] text-ink-3">
-                Снимок обрабатывается на сервере и не сохраняется
+              <p className="mt-3 text-center text-[11px] leading-snug text-ink-3">
+                Снимок обрабатывается автоматически и не сохраняется. Для распознавания он
+                может передаваться стороннему провайдеру обработки изображений —{' '}
+                <Link to="/privacy" className="underline underline-offset-2 transition-colors hover:text-ink-2">
+                  подробнее в Политике
+                </Link>
               </p>
             </>
           )}
@@ -1562,7 +1572,7 @@ export default function ScanScreen() {
                     onChange={(e) => setManualCode(e.target.value.replace(/\D/g, '').slice(0, 14))}
                     onKeyDown={(e) => e.key === 'Enter' && submitManualCode()}
                     inputMode="numeric"
-                    placeholder="Например 3017620422003"
+                    placeholder="Например, 3017620422003"
                     className="min-w-0 flex-1 rounded-xl border border-line bg-app px-3.5 py-2.5 text-sm tracking-wider text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
                   />
                   <button

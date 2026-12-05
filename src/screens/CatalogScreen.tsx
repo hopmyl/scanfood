@@ -434,14 +434,15 @@ export default function CatalogScreen() {
         <>
           {view === 'grid' ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-              {visible.map((dish) => (
-                <DishCard key={dish.id} dish={dish} />
+              {visible.map((dish, i) => (
+                // Первые 6 карточек — выше первого экрана: грузим без lazy (баг-репорт 2026-12-05 №1)
+                <DishCard key={dish.id} dish={dish} eager={i < 6} />
               ))}
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {visible.map((dish) => (
-                <DishRow key={dish.id} dish={dish} />
+              {visible.map((dish, i) => (
+                <DishRow key={dish.id} dish={dish} eager={i < 4} />
               ))}
             </div>
           )}

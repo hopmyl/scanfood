@@ -11,23 +11,27 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  Baby,
   BarChart3,
   Bell,
   Check,
   ChefHat,
   CookingPot,
   Crown,
+  Dumbbell,
+  Droplets,
   Heart,
   Infinity as InfinityIcon,
   Loader2,
+  Milk,
   Receipt,
   Sparkles,
   Timer,
   Users,
+  Wallet,
+  WheatOff,
 } from 'lucide-react';
-import {
-  COLLECTIONS,
-} from '../data/collections';
+import { COLLECTIONS } from '../data/collections';
 import { FREE_DISHES_COUNT, PRO_DISHES_COUNT } from '../data/dishes';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -35,6 +39,20 @@ import { createPayment, type PayProduct } from '../lib/auth-client';
 import { cn, pluralRu } from '../lib/utils';
 
 const PER_MONTH_PRICE = 199;
+
+/**
+ * Иконки подборок — монохромные SVG вместо эмодзи (баг-репорт 2026-12-05 №2:
+ * единый стиль без эмодзи; на /dish и в фильтрах каталога уже чисто).
+ */
+const COLLECTION_ICONS: Record<string, typeof Baby> = {
+  'high-protein': Dumbbell,
+  kids: Baby,
+  'gluten-free': WheatOff,
+  'lactose-free': Milk,
+  'low-gi': Droplets,
+  budget: Wallet,
+  'one-pan': CookingPot,
+};
 
 interface Tier {
   id: PayProduct;
@@ -392,17 +410,20 @@ export default function ProScreen() {
       <section className="mt-6 mb-4" aria-label="Подборки под цели">
         <h2 className="mb-2 text-sm font-bold text-ink">Подборки под конкретные цели</h2>
         <div className="flex flex-wrap gap-1.5">
-          {COLLECTIONS.map((c) => (
-            <Link
-              key={c.id}
-              to="/"
-              className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
-            >
-              <span aria-hidden>{c.emoji}</span>
-              {c.titleRu}
-              <span className="text-ink-3">{c.ids.size}</span>
-            </Link>
-          ))}
+          {COLLECTIONS.map((c) => {
+            const Icon = COLLECTION_ICONS[c.id] ?? Sparkles;
+            return (
+              <Link
+                key={c.id}
+                to="/"
+                className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                <Icon size={13} aria-hidden className="text-ink-2" />
+                {c.titleRu}
+                <span className="text-ink-3 tabular-nums">{c.ids.size}</span>
+              </Link>
+            );
+          })}
         </div>
         <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-2">
           <ChefHat size={13} className="mt-0.5 shrink-0 text-accent" />

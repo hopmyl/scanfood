@@ -10,13 +10,16 @@ import { cn } from '../lib/utils';
  * Доставка недостающего в 1 клик: обычные ссылки на сервисы доставки.
  * Если когда-нибудь появятся партнёрские офферы — в ссылки добавляются метки,
  * структура блока не изменится.
+ *
+ * Баг-репорт 2026-12-05 №1: кружки-индикаторы Самоката и Ozon Fresh сливались
+ * со светлым фоном кнопок — цвета насыщеннее + нейтральная обводка всем.
  */
 const DELIVERY_SERVICES: Array<{ id: string; name: string; url: string; hint: string; bg: string }> = [
-  { id: 'lavka', name: 'Яндекс Лавка', url: 'https://lavka.yandex.ru/', hint: 'быстрая доставка за 15 минут', bg: '#FCE147' },
-  { id: 'samokat', name: 'Самокат', url: 'https://samokat.ru/', hint: 'доставка за 20–30 минут', bg: '#EAF6EC' },
+  { id: 'lavka', name: 'Яндекс Лавка', url: 'https://lavka.yandex.ru/', hint: 'быстрая доставка за 15 минут', bg: '#F5CE1E' },
+  { id: 'samokat', name: 'Самокат', url: 'https://samokat.ru/', hint: 'доставка за 20–30 минут', bg: '#57D57F' },
   { id: 'vkusvill', name: 'ВкусВилл', url: 'https://vkusvill.ru/', hint: 'продукты для здорового стола', bg: '#3E7B3E' },
-  { id: 'kuper', name: 'Купер', url: 'https://kuper.ru/', hint: 'заказ из нескольких магазинов разом', bg: '#ACF3D4' },
-  { id: 'ozon', name: 'Ozon Fresh', url: 'https://www.ozon.ru/fresh/', hint: 'продукты и бытовое одним заказом', bg: '#E6F0FF' },
+  { id: 'kuper', name: 'Купер', url: 'https://kuper.ru/', hint: 'заказ из нескольких магазинов разом', bg: '#5CE0AC' },
+  { id: 'ozon', name: 'Ozon Fresh', url: 'https://www.ozon.ru/fresh/', hint: 'продукты и бытовое одним заказом', bg: '#77ACF5' },
 ];
 
 export default function ShoppingScreen() {
@@ -125,7 +128,7 @@ export default function ShoppingScreen() {
               >
                 <span
                   aria-hidden
-                  className="h-3.5 w-3.5 rounded-full"
+                  className="h-3.5 w-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(41,37,36,0.18)]"
                   style={{ backgroundColor: s.bg }}
                 />
                 {s.name}

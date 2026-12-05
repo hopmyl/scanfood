@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Crown, LogIn, LogOut, Mail, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
+import { Crown, LogIn, LogOut, Mail, MailCheck, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
+import { requestPasswordReset } from '../lib/auth-client';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn } from '../lib/utils';
 
@@ -14,8 +15,11 @@ import { cn } from '../lib/utils';
  * Аудит 2026-12-04: кнопка «Войти через Яндекс» убрана — OAuth на сервере ещё
  * не настроен (api/auth-yandex-start отвечает error=oauth_not_configured).
  * Вернём вместе с настройкой OAuth; роут /auth/finish остаётся как фолбэк.
- * «Забыли пароль?» — рабочая мини-форма: собирает готовое письмо в почтовом
- * приложении (авто-рассылка появится вместе с SMTP-отправкой почты).
+ *
+ * «Забыли пароль?» (баг-репорт 2026-12-05 №3): обычная форма ввода email с
+ * отправкой ссылки сброса через бэкенд (POST /api/auth action=reset_request,
+ * письмо со ссылкой /auth/reset?token=…). Mailto-фолбэк остаётся только для
+ * случая, когда на сервере ещё не задан RESEND_API_KEY (авто-отправка писем).
  */
 export default function AccountSection() {
   const status = useAuthStore((s) => s.status);
@@ -32,16 +36,13 @@ export default function AccountSection() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  /** Панель «Забыли пароль?» (баг-репорт 2026-12-04 №4) — email для письма о сбросе */
+  /** Панель «Забыли пароль?» (баг-репорт 2026-12-05 №3) — сброс через бэкенд */
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
-
-  /** Готовое письмо о сбросе пароля: тема + текст, открывается в почтовом приложении */
-  const forgotMailto = `mailto:support@scanrecipe.ru?subject=${encodeURIComponent(
-    'Сброс пароля — СканРецепт',
-  )}&body=${encodeURIComponent(
-    `Здравствуйте!\nПрошу сбросить пароль для аккаунта ${forgotEmail.trim() || email.trim() || '(укажите ваш email)'}.\n`,
-  )}`;
+  const [forgotBusy, setForgotBusy] = useState(false);
+  /** null — форма; иначе результат запроса ссылки сброса */
+  const [forgotResult, setForgotResult] = useState<{ sent: boolean } | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
 
   // Проверяем сохранённый токен один раз при появлении блока
   useEffect(() => {
@@ -55,6 +56,18 @@ export default function AccountSection() {
     else await register(email.trim(), password);
     setBusy(false);
     setPassword('');
+  };
+
+  /** Запрос письма со ссылкой сброса (баг-репорт 2026-12-05 №3) */
+  const submitForgot = async () => {
+    const mail = forgotEmail.trim();
+    if (forgotBusy || !mail) return;
+    setForgotBusy(true);
+    setForgotError(null);
+    const res = await requestPasswordReset(mail);
+    setForgotBusy(false);
+    if (res.ok) setForgotResult({ sent: res.sent });
+    else setForgotError(res.error);
   };
 
   const resetDate = quota?.resetsAt
@@ -204,14 +217,18 @@ export default function AccountSection() {
             </label>
           </div>
 
-          {/* Забыли пароль? (баг-репорт 2026-12-04 №4): рабочая мини-форма —
-              подставляем email и открываем почтовое приложение с готовым письмом.
-              Авто-сброс по ссылке появится вместе с SMTP-отправкой почты */}
+          {/* Забыли пароль? (баг-репорт 2026-12-05 №3): форма ввода email —
+              ссылку сброса шлёт бэкенд письмом (экран /auth/reset) */}
           {tab === 'login' && (
             <div className="mt-2 text-right">
               <button
                 type="button"
-                onClick={() => setShowForgot((v) => !v)}
+                onClick={() => {
+                  setShowForgot((v) => !v);
+                  setForgotResult(null);
+                  setForgotError(null);
+                  if (!forgotEmail.trim() && email.trim()) setForgotEmail(email.trim());
+                }}
                 aria-expanded={showForgot}
                 className="text-[11px] font-medium text-ink-2 underline underline-offset-2 transition-colors hover:text-accent"
               >
@@ -221,30 +238,59 @@ export default function AccountSection() {
           )}
           {showForgot && tab === 'login' && (
             <div className="mt-1 rounded-xl bg-soft px-3 py-2.5 text-[11px] leading-snug text-ink-2">
-              <p>
-                Укажите email аккаунта — откроем почтовое приложение с готовым письмом о сбросе.
-              </p>
-              <div className="mt-1.5 flex gap-1.5">
-                <input
-                  type="email"
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (window.location.href = forgotMailto)}
-                  placeholder="email аккаунта"
-                  autoComplete="email"
-                  className="w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs text-ink outline-none placeholder:text-ink-3 focus:border-accent"
-                />
-                <a
-                  href={forgotMailto}
-                  className="shrink-0 self-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-opacity hover:opacity-90"
-                >
-                  Составить письмо
-                </a>
-              </div>
-              <p className="mt-1.5">
-                Отправьте письмо с адреса своего аккаунта — пришлём ссылку для сброса пароля.
-                После входа пароль меняется в Профиле, раздел «Личный кабинет».
-              </p>
+              {forgotResult ? (
+                forgotResult.sent ? (
+                  <>
+                    <p className="flex items-start gap-1.5 font-medium text-good">
+                      <MailCheck size={13} className="mt-0.5 shrink-0" />
+                      Письмо со ссылкой для сброса отправлено на {forgotEmail.trim()}.
+                    </p>
+                    <p className="mt-1.5">
+                      Ссылка живёт один час — если письма нет, проверьте папку «Спам».
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>Авто-отправка писем ещё настраивается на сервере.</p>
+                    <p className="mt-1.5">
+                      Напишите нам с адреса своего аккаунта на{' '}
+                      <a
+                        href="mailto:support@scanrecipe.ru?subject=%D0%A1%D0%B1%D1%80%D0%BE%D1%81%20%D0%BF%D0%B0%D1%80%D0%BE%D0%BB%D1%8F%20%E2%80%94%20%D0%A1%D0%BA%D0%B0%D0%BD%D0%A0%D0%B5%D1%86%D0%B5%D0%BF%D1%82"
+                        className="font-semibold text-accent underline underline-offset-2"
+                      >
+                        support@scanrecipe.ru
+                      </a>{' '}
+                      — пришлём ссылку для сброса вручную.
+                    </p>
+                  </>
+                )
+              ) : (
+                <>
+                  <p>Укажите email аккаунта — отправим письмо со ссылкой для сброса пароля.</p>
+                  <div className="mt-1.5 flex gap-1.5">
+                    <input
+                      type="email"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && void submitForgot()}
+                      placeholder="email аккаунта"
+                      autoComplete="email"
+                      className="w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs text-ink outline-none placeholder:text-ink-3 focus:border-accent"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void submitForgot()}
+                      disabled={forgotBusy || !forgotEmail.trim()}
+                      className="shrink-0 self-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {forgotBusy ? 'Отправляем…' : 'Отправить ссылку'}
+                    </button>
+                  </div>
+                  {forgotError && (
+                    <p className="mt-1.5 font-medium text-red-500">{forgotError}</p>
+                  )}
+                </>
+              )}
             </div>
           )}
 

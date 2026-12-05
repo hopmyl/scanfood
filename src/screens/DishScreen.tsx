@@ -7,6 +7,7 @@ import {
   Clock,
   CookingPot,
   Crown,
+  Globe,
   Heart,
   Lock,
   Minus,
@@ -198,7 +199,7 @@ export default function DishScreen() {
       <div className="lg:sticky lg:top-4">
       {/* Фото */}
       <div className="relative overflow-hidden rounded-3xl shadow-sm">
-        <DishImage dish={dish} className="aspect-[4/3] w-full" />
+        <DishImage dish={dish} className="aspect-[4/3] w-full" eager />
         <span className="absolute top-3 left-3 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
           {formatKcal(dish.kcal)}
         </span>
@@ -208,10 +209,10 @@ export default function DishScreen() {
       <div className="mt-4 mb-1">
         <h1 className="font-sans text-xl leading-tight font-bold text-ink">{dish.nameRu}</h1>
       </div>
-      {/* Теги: категория, время, сложность и кухня — раньше были только фильтрами каталога */}
+      {/* Теги: категория, время, сложность и кухня — раньше были только фильтрами каталога.
+          Без эмодзи (баг-репорт 2026-12-05 №2): текстовые чипы + монохромные SVG-иконки */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent-ink">
-          <span aria-hidden>{meta.emoji}</span>
           {meta.labelRu}
         </span>
         {dish.timeMin !== undefined && (
@@ -228,7 +229,7 @@ export default function DishScreen() {
         )}
         {dish.cuisine && (
           <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-3 py-1 text-xs font-medium text-ink-2">
-            <span aria-hidden>{CUISINE_META[dish.cuisine].emoji}</span>
+            <Globe size={12} aria-hidden />
             {CUISINE_META[dish.cuisine].labelRu} кухня
           </span>
         )}

@@ -78,6 +78,10 @@ export default function CookMode({
 
   const step = dish.steps[stepIdx];
   const timerSec = parseTimerSec(step);
+  /** Финальный шаг — единственный, где появляется большая зелёная «Готово».
+   *  Баг-репорт 2026-12-05 №3: раньше кнопка стояла на каждом шаге —
+   *  случайно завершить готовку и списать продукты можно было с первого же шага. */
+  const isLastStep = stepIdx === dish.steps.length - 1;
 
   // Экран не гаснет: Wake Lock + перезахват после возврата в приложение
   useEffect(() => {
@@ -260,15 +264,22 @@ export default function CookMode({
             <ChevronRight size={20} />
           </button>
         </div>
-        <button
-          type="button"
-          onClick={finish}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-lg shadow-good/25 transition-opacity hover:opacity-95"
-        >
-          Готово
-        </button>
+        {/* «Готово» — только на последнем шаге, чтобы её не нажали случайно
+            в начале готовки (баг-репорт 2026-12-05 №3) */}
+        {isLastStep && (
+          <button
+            type="button"
+            onClick={finish}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-lg shadow-good/25 transition-opacity hover:opacity-95"
+          >
+            Готово
+          </button>
+        )}
         <p className="mt-1.5 text-center text-[11px] text-ink-3">
-          Экран не погаснет, пока открыта готовка · «Готово» запишет блюдо в дневник и вычтет продукты из запасов
+          Экран не погаснет, пока открыта готовка
+          {isLastStep
+            ? ' · «Готово» запишет блюдо в дневник и вычтет продукты из запасов'
+            : ` · «Готово» появится на шаге ${dish.steps.length}`}
         </p>
       </footer>
     </div>

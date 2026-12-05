@@ -4,6 +4,10 @@
  * GET  /api/auth   → Bearer-токен → { user, quota } (профиль + остаток сканов)
  * POST /api/auth   → { action: 'register' | 'login', email, password }
  *                    → { token, user, quota }
+ *                  → { action: 'reset_request', email }
+ *                    → { ok, sent, mailConfigured } (письмо со ссылкой сброса)
+ *                  → { action: 'reset_confirm', token, password }
+ *                    → { ok } (одноразовая ссылка из письма, см. низ файла)
  *
  * Пробный ПРО (этап 1.1): при регистрации в users.trial_ends_at пишется
  * now+7 дней — неделю аккаунт работает с лимитами PRO (см. auth-core),
@@ -25,6 +29,13 @@
  *   DATABASE_URL   — Postgres (Vercel Postgres/Neon). Без него функции auth
  *                    отвечают 503 db_not_configured, а сканер работает как раньше.
  *   SESSION_SECRET — секрет HMAC для токенов (>= 32 символов).
+ *   RESEND_API_KEY — (сброс пароля) ключ Resend: авто-письмо со ссылкой сброса.
+ *                    Без него reset_request отвечает sent=false, и форма
+ *                    показывает фолбэк «напишите на support@scanrecipe.ru».
+ *   MAIL_FROM      — (сброс пароля) адрес отправителя, например
+ *                    «СканРецепт <support@scanrecipe.ru>» (домен — верифицированный
+ *                    в Resend; onboarding@resend.dev пишет только владельцу ключа).
+ *   RESET_URL_BASE — (сброс пароля) база ссылки, дефолт https://scanrecipe.ru.
  *
  * Сессии — stateless Bearer-токены (Authorization: Bearer …): сайт и API живут
  * на разных доменах (scanrecipe.ru / api.scanrecipe.ru), cookie-сессии там
@@ -694,6 +705,101 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/* ==================== Сброс пароля (баг-репорт 2026-12-05 №3) ====================
+ * Стандартный флоу: форма → reset_request → письмо со ссылкой /auth/reset?token=…
+ * → reset_confirm (новый пароль). Токен — HMAC-подпись от {uid, exp, chk}, где
+ * chk — префикс ТЕКУЩЕГО хеша пароля: после смены пароля подпись перестаёт
+ * совпадать, и ссылка автоматически становится одноразовой — без таблицы в БД.
+ * Письмо шлётся через Resend HTTP API (fetch, без зависимостей); пока на сервере
+ * не задан RESEND_API_KEY, sent=false и форма показывает mailto-фолбэк.
+ */
+
+const RESET_TTL_MS = 60 * 60_000; // ссылка живёт 1 час
+
+/** Привязка токена к текущему паролю (одноразовость без БД) */
+function resetCheck(passwordHashHex: string): string {
+  return passwordHashHex.slice(0, 12);
+}
+
+function signResetToken(uid: string, passwordHashHex: string, secret: string, now: Date = new Date()): string {
+  const payload = {
+    uid,
+    exp: now.getTime() + RESET_TTL_MS,
+    act: 'reset',
+    chk: resetCheck(passwordHashHex),
+  };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyResetToken(token: string, secret: string, now: Date = new Date()): { uid: string; chk: string } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const expected = createHmac('sha256', secret).update(parts[0]).digest();
+  const got = Buffer.from(parts[1], 'base64url');
+  if (got.length !== expected.length || !timingSafeEqual(got, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      uid?: unknown;
+      exp?: unknown;
+      act?: unknown;
+      chk?: unknown;
+    };
+    if (payload.act !== 'reset') return null;
+    if (typeof payload.uid !== 'string' || typeof payload.chk !== 'string') return null;
+    if (typeof payload.exp !== 'number' || payload.exp < now.getTime()) return null;
+    return { uid: payload.uid, chk: payload.chk };
+  } catch {
+    return null;
+  }
+}
+
+/** Настроена ли авто-отправка писем (ключ Resend в Environment Variables Vercel) */
+function mailConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim());
+}
+
+/** Письмо со ссылкой сброса. true — письмо ушло провайдеру без ошибки. */
+async function sendResetEmail(to: string, link: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY?.trim();
+  if (!key) return false;
+  const from = process.env.MAIL_FROM?.trim() || 'СканРецепт <onboarding@resend.dev>';
+  const subject = 'Сброс пароля — СканРецепт';
+  const text = [
+    'Здравствуйте!',
+    '',
+    'Вы запросили сброс пароля для аккаунта на scanrecipe.ru.',
+    'Перейдите по ссылке и задайте новый пароль — она живёт один час:',
+    link,
+    '',
+    'Если это были не вы — просто проигнорируйте письмо, пароль не изменится.',
+  ].join('\n');
+  const html = [
+    '<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#292524">',
+    '<h2 style="font-size:18px;margin:0 0 12px">Сброс пароля — СканРецепт</h2>',
+    '<p style="margin:0 0 12px;font-size:14px;line-height:1.5">Вы запросили сброс пароля для аккаунта на scanrecipe.ru. Перейдите по ссылке и задайте новый пароль — она живёт один час:</p>',
+    `<p style="margin:0 0 16px"><a href="${link}" style="display:inline-block;background:#65A30D;color:#ffffff;padding:10px 18px;border-radius:10px;font-size:14px;font-weight:bold;text-decoration:none">Задать новый пароль</a></p>`,
+    '<p style="margin:0;font-size:12px;color:#6B7280;line-height:1.5">Если это были не вы — просто проигнорируйте письмо, пароль не изменится.</p>',
+    '</div>',
+  ].join('');
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, text, html }),
+    });
+    if (!r.ok) {
+      console.error('[auth] reset email send failed:', r.status);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('[auth] reset email send error:', errMsg(e));
+    return false;
+  }
+}
+
 type Req = IncomingMessage & { method?: string; body?: unknown };
 
 export default async function handler(req: Req, res: ServerResponse): Promise<void> {
@@ -768,11 +874,80 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       });
     }
 
-    let body: { action?: unknown; email?: unknown; password?: unknown };
+    let body: { action?: unknown; email?: unknown; password?: unknown; token?: unknown };
     try {
       body = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as typeof body);
     } catch {
       return sendJson(400, { error: 'bad_json' });
+    }
+
+    // ---------- Сброс пароля (баг-репорт 2026-12-05 №3) ----------
+    // Отдельная ветка ДО валидации email+password: у reset_request пароля нет,
+    // а у reset_confirm вместо email токен из письма.
+    const actionRaw = typeof body.action === 'string' ? body.action : '';
+    if (actionRaw === 'reset_request' || actionRaw === 'reset_confirm') {
+      if (actionRaw === 'reset_request') {
+        const mail = normalizeEmail(body.email);
+        if (!mail) {
+          return sendJson(400, { error: 'bad_request', detail: 'укажите корректный email' });
+        }
+        // Антифарм: ≤5 писем в час с одного IP и ≤3 на один email
+        const emailHash = hashIp(mail, secret);
+        if (
+          rateLimited(`reset_ip:${ipHash}`, 5, 3600_000) ||
+          rateLimited(`reset_mail:${emailHash}`, 3, 3600_000)
+        ) {
+          return sendJson(429, {
+            error: 'rate_limited',
+            detail: 'слишком много запросов сброса — попробуйте через час',
+          });
+        }
+        const rows = await sql`
+          SELECT id, password_hash FROM users WHERE email = ${mail} LIMIT 1`;
+        const u = rows[0] as { id: string; password_hash: string } | undefined;
+        let sent = false;
+        if (u) {
+          const token = signResetToken(u.id, u.password_hash, secret);
+          const base = (process.env.RESET_URL_BASE?.trim() || 'https://scanrecipe.ru').replace(/\/+$/, '');
+          sent = await sendResetEmail(mail, `${base}/auth/reset?token=${encodeURIComponent(token)}`);
+        }
+        // Ответ одинаков для существующего и несуществующего аккаунта —
+        // по нему нельзя вычислить, кто зарегистрирован
+        return sendJson(200, { ok: true, sent, mailConfigured: mailConfigured() });
+      }
+
+      // reset_confirm: устанавливаем новый пароль по одноразовой ссылке
+      const resetToken = typeof body.token === 'string' ? body.token.trim() : '';
+      const newPassword = validatePassword(body.password);
+      if (!newPassword) {
+        return sendJson(400, {
+          error: 'bad_request',
+          detail: 'пароль от 8 символов, буквы и цифры',
+        });
+      }
+      const payload = verifyResetToken(resetToken, secret);
+      if (!payload) {
+        return sendJson(400, {
+          error: 'bad_code',
+          detail: 'ссылка устарела или уже использована — запросите сброс ещё раз',
+        });
+      }
+      const rows = await sql`
+        SELECT id, password_hash FROM users WHERE id = ${payload.uid} LIMIT 1`;
+      const u = rows[0] as { id: string; password_hash: string } | undefined;
+      if (!u || resetCheck(u.password_hash) !== payload.chk) {
+        return sendJson(400, {
+          error: 'bad_code',
+          detail: 'ссылка устарела или уже использована — запросите сброс ещё раз',
+        });
+      }
+      const { salt, hash } = hashPassword(newPassword);
+      await sql`
+        UPDATE users
+        SET password_hash = ${hash}, password_salt = ${salt},
+            failed_count = 0, failed_until = NULL
+        WHERE id = ${u.id}`;
+      return sendJson(200, { ok: true });
     }
 
     const email = normalizeEmail(body.email);
@@ -786,7 +961,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
 
     const action = body.action === 'register' ? 'register' : body.action === 'login' ? 'login' : null;
     if (!action) return sendJson(400, { error: 'bad_action' });
-
     if (action === 'register') {
       // Этап 1.2: антифарм пробных — не больше SIGNUPS_PER_IP_PER_DAY
       // регистраций в сутки с одного адреса (signup_log).

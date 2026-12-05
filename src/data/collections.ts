@@ -38,7 +38,6 @@ export interface Collection {
   id: string;
   titleRu: string;
   descRu: string;
-  emoji: string;
   /** id блюд, попавших в подборку (вычисляется один раз при загрузке) */
   ids: ReadonlySet<string>;
 }
@@ -52,14 +51,12 @@ export const COLLECTIONS: Collection[] = [
     id: 'high-protein',
     titleRu: 'Высокобелковое',
     descRu: 'Для зала и сушки: от 25 г белка на порцию',
-    emoji: '🏋️',
     ids: build((d) => d.bju.p >= 30 || (d.bju.p >= 25 && d.kcal <= 450)),
   },
   {
     id: 'kids',
     titleRu: 'Детское меню',
     descRu: 'Без острого, алкоголя и экзотики — быстро и просто',
-    emoji: '🧒',
     ids: build(
       (d) =>
         (d.timeMin ?? 999) <= 45 &&
@@ -71,21 +68,18 @@ export const COLLECTIONS: Collection[] = [
     id: 'gluten-free',
     titleRu: 'Без глютена',
     descRu: 'Без пшеницы, пасты и хлеба. Ориентир, а не мед. рекомендация',
-    emoji: '🌾',
     ids: build((d) => !d.ingredients.some((i) => GLUTEN_RE.test(i.name))),
   },
   {
     id: 'lactose-free',
     titleRu: 'Без лактозы',
     descRu: 'Без молока, сливок, сыра и творога',
-    emoji: '🥛',
     ids: build((d) => !d.ingredients.some((i) => LACTOSE_RE.test(i.name))),
   },
   {
     id: 'low-gi',
     titleRu: 'Низкий ГИ',
     descRu: 'До 40 г углеводов на порцию, без сахара и картофеля',
-    emoji: '🩸',
     ids: build(
       (d) =>
         d.bju.c <= 40 &&
@@ -96,7 +90,6 @@ export const COLLECTIONS: Collection[] = [
     id: 'budget',
     titleRu: 'Ужин до 300 ₽',
     descRu: 'Курица, яйца, бобовые и крупы — антикризисное меню',
-    emoji: '💸',
     ids: build(
       (d) => !d.ingredients.some((i) => EXPENSIVE_RE.test(i.name)) && d.ingredients.length <= 9,
     ),
@@ -105,7 +98,6 @@ export const COLLECTIONS: Collection[] = [
     id: 'one-pan',
     titleRu: 'Минимум посуды',
     descRu: 'Одна сковорода или одна кастрюля — аэрогриль и мультиварка тоже подойдут',
-    emoji: '🍳',
     ids: build(
       (d) =>
         (d.steps.length <= 4 &&

@@ -8,6 +8,40 @@ import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { cn, daysLeft, isoInDays, pluralRu } from '../lib/utils';
 
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** ISO «YYYY-MM-DD» → «ДД.ММ.ГГГГ» (пустая строка, если ISO нет) */
+function isoToRu(iso: string): string {
+  const m = ISO_DATE_RE.exec(iso);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+
+/**
+ * «ДД.ММ.ГГГГ» → ISO «YYYY-MM-DD» или null.
+ * Баг-репорт 2026-12-05 №3: нативный <input type="date"> в части браузеров
+ * показывает маску mm/dd/yyyy — заменили на явный русский формат с маской.
+ * Календарные несуществующие даты (31.02) отсекаются через Date-проверку.
+ */
+function parseRuDate(text: string): string | null {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
+/** Маска ввода: цифры → «ДД.ММ.ГГГГ», точки расставляются сами */
+function maskRuDate(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  let out = digits.slice(0, 2);
+  if (digits.length > 2) out += `.${digits.slice(2, 4)}`;
+  if (digits.length > 4) out += `.${digits.slice(4, 8)}`;
+  return out;
+}
+
 /**
  * Плитка продукта в запасах (дизайн «Спокойный планировщик»):
  * нейтральная карточка вместо «баночки» — эмодзи-пиктограмма продукта,
@@ -99,7 +133,8 @@ export default function PantryScreen() {
   const [addedNames, setAddedNames] = useState<string[]>([]);
   /** Продукт, для которого открыт диалог срока годности */
   const [expiryFor, setExpiryFor] = useState<string | null>(null);
-  const [expiryDraft, setExpiryDraft] = useState('');
+  /** Черновик даты в русском формате ДД.ММ.ГГГГ (в стор пишем ISO «YYYY-MM-DD») */
+  const [expiryRu, setExpiryRu] = useState('');
 
   const match = useMemo(() => matchDishes(pantry), [pantry]);
 
@@ -133,12 +168,12 @@ export default function PantryScreen() {
 
   const openExpiryDialog = (name: string) => {
     setExpiryFor(name);
-    setExpiryDraft(pantryExpiry[name] ?? '');
+    setExpiryRu(isoToRu(pantryExpiry[name] ?? ''));
   };
 
   const saveExpiry = () => {
     if (!expiryFor) return;
-    setPantryExpiry(expiryFor, expiryDraft || undefined);
+    setPantryExpiry(expiryFor, parseRuDate(expiryRu) || undefined);
     setExpiryFor(null);
   };
 
@@ -254,12 +289,34 @@ export default function PantryScreen() {
               Когда продукт испортится — подскажем, что из него приготовить
             </p>
             <input
-              type="date"
-              value={expiryDraft}
-              onChange={(e) => setExpiryDraft(e.target.value)}
+              type="text"
+              value={expiryRu}
+              onChange={(e) => setExpiryRu(maskRuDate(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (expiryRu.trim() === '' || parseRuDate(expiryRu))) saveExpiry();
+                if (e.key === 'Escape') setExpiryFor(null);
+              }}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={10}
+              placeholder="ДД.ММ.ГГГГ"
+              aria-label="Срок годности в формате ДД.ММ.ГГГГ"
               autoFocus
-              className="mt-3 w-full rounded-2xl border border-line bg-soft px-4 py-3 text-sm text-ink outline-none focus:border-accent"
+              className={cn(
+                'mt-3 w-full rounded-2xl border bg-soft px-4 py-3 text-sm tabular-nums text-ink outline-none focus:border-accent',
+                expiryRu.trim() !== '' && !parseRuDate(expiryRu) ? 'border-red-400' : 'border-line',
+              )}
             />
+            <p
+              className={cn(
+                'mt-1 text-[11px] leading-snug',
+                expiryRu.trim() !== '' && !parseRuDate(expiryRu) ? 'font-medium text-red-500' : 'text-ink-3',
+              )}
+            >
+              {expiryRu.trim() !== '' && !parseRuDate(expiryRu)
+                ? 'Такой даты не существует — проверьте день и месяц'
+                : 'Введите дату в формате ДД.ММ.ГГГГ — например 07.12.2026'}
+            </p>
             {/* Быстрые пресеты — на телефоне/date-пикере долго возиться руками */}
             <div className="mt-2 flex flex-wrap gap-1.5">
               {[
@@ -272,7 +329,7 @@ export default function PantryScreen() {
                 <button
                   type="button"
                   key={p.d}
-                  onClick={() => setExpiryDraft(isoInDays(p.d))}
+                  onClick={() => setExpiryRu(isoToRu(isoInDays(p.d)))}
                   className="rounded-full border border-line bg-soft px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-accent-ink"
                 >
                   {p.l}
@@ -283,7 +340,8 @@ export default function PantryScreen() {
               <button
                 type="button"
                 onClick={saveExpiry}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+                disabled={expiryRu.trim() !== '' && !parseRuDate(expiryRu)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
                 <Check size={15} strokeWidth={3} />
                 Сохранить
@@ -374,8 +432,9 @@ export default function PantryScreen() {
 
         {match.canCook.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            {match.canCook.map((dish) => (
-              <DishCard key={dish.id} dish={dish} />
+            {match.canCook.map((dish, i) => (
+              // Первые карточки — выше первого экрана: без lazy (баг-репорт 2026-12-05 №1)
+              <DishCard key={dish.id} dish={dish} eager={i < 6} />
             ))}
           </div>
         ) : (

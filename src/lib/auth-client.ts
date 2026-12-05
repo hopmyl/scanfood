@@ -109,7 +109,7 @@ function errorText(status: number, code: string | null, detail: string | null): 
     case 'account_locked':
       return detail ?? 'слишком много неверных паролей — вход временно заблокирован';
     case 'bad_code':
-      return detail ?? 'ссылка входа устарела — попробуйте войти заново';
+      return detail ?? 'ссылка устарела или уже использована — попробуйте ещё раз';
     case 'wrong_password':
       return 'неверный пароль';
     case 'confirm_required':
@@ -229,6 +229,44 @@ export async function login(email: string, password: string): Promise<AuthResult
   const res = parseMe(status, json);
   if (res.ok && typeof json.token === 'string') setToken(json.token);
   return res;
+}
+
+/* ==================== Сброс пароля (баг-репорт 2026-12-05 №3) ====================
+ *
+ * Стандартный флоу вместо mailto: форма → POST /api/auth action=reset_request →
+ * сервер шлёт письмо со ссылкой /auth/reset?token=… (письмо — через RESEND_API_KEY
+ * на сервере; пока ключ не задан, ответ придёт sent=false и в форме показывается
+ * fallback на support@scanrecipe.ru). Ссылка одноразовая: сброс меняет хеш пароля,
+ * и подпись токена перестаёт совпадать.
+ */
+
+export type ResetRequestResult =
+  | { ok: true; sent: boolean; mailConfigured: boolean }
+  | { ok: false; error: string };
+
+/** Просьба прислать письмо со ссылкой сброса. Ответ не раскрывает,
+ *  существует ли аккаунт — текст ответа одинаков для любого email. */
+export async function requestPasswordReset(email: string): Promise<ResetRequestResult> {
+  const { status, json } = await postJson('/api/auth', { action: 'reset_request', email });
+  if (status === 200 && json.ok === true) {
+    return {
+      ok: true,
+      sent: json.sent === true,
+      mailConfigured: json.mailConfigured === true,
+    };
+  }
+  const code = typeof json.error === 'string' ? json.error : null;
+  const detail = typeof json.detail === 'string' ? json.detail : null;
+  return { ok: false, error: errorText(status, code, detail) };
+}
+
+/** Установка нового пароля по токену из письма. Токен одноразовый. */
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  const { status, json } = await postJson('/api/auth', { action: 'reset_confirm', token, password });
+  if (status === 200 && json.ok === true) return { ok: true };
+  const code = typeof json.error === 'string' ? json.error : null;
+  const detail = typeof json.detail === 'string' ? json.detail : null;
+  return { ok: false, error: errorText(status, code, detail) };
 }
 
 /**

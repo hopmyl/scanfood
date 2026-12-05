@@ -44,7 +44,10 @@ export default defineConfig({
             // ⚠️ CacheFirst живёт 30 дней и переживает обновления SW. Инвалидация
             // версий фото — через ?v=N в URL (DISH_IMG_V в src/lib/utils.ts):
             // новый параметр = новый ключ кэша = телефон видит свежее фото.
-            urlPattern: /\/dishes\/.+\.(jpg|png)$/i,
+            // С 2026-12-02 отдаём WebP (dishImgUrl) — webp обязан кэшироваться
+            // наравне с jpg, иначе повторные визиты снова качают все фото
+            // (баг-репорт 2026-12-05: серые заглушки на первом экране).
+            urlPattern: /\/dishes\/.+\.(jpe?g|png|webp)$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'dish-photos',

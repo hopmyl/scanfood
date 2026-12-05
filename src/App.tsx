@@ -12,6 +12,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import ProScreen from './screens/ProScreen';
 import LegalScreen from './screens/LegalScreen';
 import AuthFinishScreen from './screens/AuthFinishScreen';
+import AuthResetScreen from './screens/AuthResetScreen';
 import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
 
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
           <Route path="/offer" element={<LegalScreen doc="offer" />} />
           <Route path="/auth/finish" element={<AuthFinishScreen />} />
+          <Route path="/auth/reset" element={<AuthResetScreen />} />
           <Route path="*" element={<CatalogScreen />} />
         </Routes>
         <SiteFooter />
