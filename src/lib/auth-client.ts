@@ -74,8 +74,9 @@ export function clearToken(): void {
   }
 }
 
-/** База API: '' (same-origin) или внешний деплой из сборки зеркала */
-function apiBase(): string {
+/** База API: '' (same-origin) или внешний деплой из сборки зеркала.
+ *  Экспорт: используется и модулем синхронизации дневника (diary-sync). */
+export function apiBase(): string {
   const alt = (import.meta.env.VITE_SCAN_API_URL as string | undefined)?.trim();
   if (!alt) return '';
   return alt.replace(/\/+$/, '').replace(/\/api\/(scan|auth|barcode)$/i, '');

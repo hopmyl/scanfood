@@ -41,6 +41,10 @@ export interface DiaryEntry {
   p?: number;
   f?: number;
   c?: number;
+  /** Мгновение последнего изменения записи (мс) — ключ слияния при
+   *  синхронизации между устройствами (этап 4, diary-sync). У старых
+   *  локальных записей метки нет — при конфликте остаётся локальная копия. */
+  updatedAt?: number;
 }
 
 export interface NewShoppingItem {
@@ -222,7 +226,11 @@ export const useAppStore = create<AppState>()(
         set((state) => ({
           diary: [
             ...state.diary,
-            { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+            {
+              ...entry,
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+              updatedAt: Date.now(),
+            },
           ],
         })),
 
@@ -232,7 +240,9 @@ export const useAppStore = create<AppState>()(
       planToDiary: (id) =>
         set((state) => ({
           diary: state.diary.map((e) =>
-            e.id === id ? { ...e, kind: 'eaten' as const } : e,
+            e.id === id
+              ? { ...e, kind: 'eaten' as const, updatedAt: Date.now() }
+              : e,
           ),
         })),
 

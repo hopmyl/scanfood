@@ -30,6 +30,7 @@ const GROUPS = [
       'api/auth-yandex-callback.ts',
       'api/auth-exchange.ts',
       'api/account.ts',
+      'api/diary.ts',
       'api/pay.ts',
       'api/pay-webhook.ts',
     ],

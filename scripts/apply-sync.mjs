@@ -5,7 +5,8 @@
  *
  *   auth-core  (server/auth-core.ts)  → api/auth.ts, api/scan.ts, api/admin.ts,
  *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts,
- *                                       api/account.ts, api/pay.ts, api/pay-webhook.ts
+ *                                       api/account.ts, api/diary.ts, api/pay.ts,
+ *                                       api/pay-webhook.ts
  *   oauth-core (server/oauth-core.ts) → api/auth-yandex-start.ts,
  *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts
  *
@@ -38,6 +39,7 @@ const CANONICS = [
       'api/auth-yandex-callback.ts',
       'api/auth-exchange.ts',
       'api/account.ts',
+      'api/diary.ts',
       'api/pay.ts',
       'api/pay-webhook.ts',
     ],

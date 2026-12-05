@@ -119,3 +119,30 @@ CREATE TABLE IF NOT EXISTS family_invites (
 );
 
 CREATE INDEX IF NOT EXISTS family_invites_family_idx ON family_invites (family_id, created_at);
+
+-- Этап 4 «Синхронизация дневника» (идемпотентно; те же таблицы сам поднимает
+-- ensureSchema в api/diary.ts): записи дневника калорий и планера по аккаунту.
+-- Синхронизация снапшотами: клиент шлёт ПОЛНЫЙ текущий список (POST) и забирает
+-- его целиком (GET) — конфликты решает клиент слиянием по entry.id + updatedAt.
+CREATE TABLE IF NOT EXISTS diary_entries (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id   text NOT NULL,
+  date       text NOT NULL,            -- 'YYYY-MM-DD', локальная дата пользователя
+  meal       text NOT NULL,            -- breakfast | lunch | dinner | snack
+  kind       text NOT NULL,            -- eaten | planned
+  dish_id    text,
+  name       text NOT NULL,
+  kcal       integer NOT NULL DEFAULT 0,
+  p          real,
+  f          real,
+  c          real,
+  client_ts  bigint,                   -- метка изменения с клиента (мс) — ключ слияния
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS diary_entries_user_date_idx ON diary_entries (user_id, date);
+
+-- Дневная цель калорий — часть дневника, синхронизируется вместе с ним
+-- (NULL у старых аккаунтов = не задавалась на сервере).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS kcal_target integer;

@@ -589,6 +589,31 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 
 CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at);
+
+-- Этап 4 «Синхронизация дневника» (api/diary.ts): записи дневника калорий и
+-- планера по аккаунту. Синхронизация снапшотами: клиент шлёт ПОЛНЫЙ текущий
+-- список (POST) и забирает целиком (GET); слияние — на клиенте по entry.id.
+CREATE TABLE IF NOT EXISTS diary_entries (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id   text NOT NULL,
+  date       text NOT NULL,            -- 'YYYY-MM-DD', локальная дата пользователя
+  meal       text NOT NULL,            -- breakfast | lunch | dinner | snack
+  kind       text NOT NULL,            -- eaten | planned
+  dish_id    text,
+  name       text NOT NULL,
+  kcal       integer NOT NULL DEFAULT 0,
+  p          real,
+  f          real,
+  c          real,
+  client_ts  bigint,                   -- метка изменения с клиента (мс) — ключ слияния
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS diary_entries_user_date_idx ON diary_entries (user_id, date);
+
+-- Дневная цель калорий — часть дневника, синхронизируется вместе с ним.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS kcal_target integer;
 `;
 
 /**
