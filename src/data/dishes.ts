@@ -280,7 +280,8 @@ import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
 import { DISHES_BEEF } from './dishes-beef';
 
-const ALL_DISHES: Dish[] = [
+/** Полный массив до фильтра фото (экспорт для скриптов обслуживания: strip-pro-recipes и др.) */
+export const ALL_DISHES: Dish[] = [
   {
     id: 'cottage-cheese-pancakes',
     nameEn: 'Cottage cheese pancakes with berries',
