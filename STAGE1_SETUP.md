@@ -145,3 +145,27 @@ curl -s -X POST $API/api/admin -H 'Content-Type: application/json' \
 - Пароль хранится как scrypt(N=16384)+случайная соль; пароль админки — только
   в env Vercel, в бандл сайта не попадает; сравнение — постоянновременное.
 - CORS: `Authorization` добавлен в Allow-Headers scan/auth-эндпоинтов.
+
+## Сброс пароля (добавлено 2026-12-05)
+
+Стандартный флоу вместо mailto (баг-репорт 2026-12-05 №3): в Профиле «Забыли
+пароль?» → форма email → POST `/api/auth` action=`reset_request` → письмо со
+ссылкой `/auth/reset?token=…` (живёт 1 час, одноразовая — привязана к текущему
+хешу пароля) → экран нового пароля → `reset_confirm`.
+
+Чтобы авто-письма уходили сами, в Vercel Environment Variables добавить:
+
+- `RESEND_API_KEY` — ключ с resend.com (проверенный домен scanrecipe.ru);
+- `MAIL_FROM` — «СканРецепт <support@scanrecipe.ru>» (адрес на верифицированном
+  домене; дефолт `onboarding@resend.dev` пишет только владельцу ключа);
+- `RESET_URL_BASE` — необязательно, дефолт `https://scanrecipe.ru`.
+
+Без ключа эндпоинт отвечает `{ok:true, sent:false, mailConfigured:false}` и
+форма показывает фолбэк «напишите на support@scanrecipe.ru» — аккаунт при этом
+не раскрывается (ответ одинаков для существующего и несуществующего email).
+Лимиты: ≤5 писем/час с IP, ≤3 на email. Смоук-тест:
+
+```
+curl -s -X POST $API/api/auth -H 'Content-Type: application/json' \
+  -d '{"action":"reset_request","email":"probe@example.com"}'; echo
+```
