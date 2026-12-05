@@ -278,6 +278,7 @@ export const DEFAULT_PANTRY: string[] = [
 
 import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
+import { DISHES_BEEF } from './dishes-beef';
 
 const ALL_DISHES: Dish[] = [
   {
@@ -1422,6 +1423,7 @@ const ALL_DISHES: Dish[] = [
   ...DISHES_MORE,
   // ==================== v4: +300 блюд 9 мировых кухонь ====================
   ...DISHES_WORLD,
+  ...DISHES_BEEF,
 ];
 
 // ==================== Кухни: тип и подписи фильтра ====================
@@ -1540,6 +1542,16 @@ export const PRO_DISH_IDS: ReadonlySet<string> = new Set([
   'ny-cheesecake',
   // Кухни мира: авторская коллекция целиком
   ...WORLD_PRO_IDS,
+  // Партия B01 «Говядина × 30»: ресторанные и авторские позиции (30%)
+  'goan-beef-vindaloo',
+  'kerala-beef-biryani',
+  'birria-quesatacos',
+  'osso-buco',
+  'hongshao-beef',
+  'panang-beef-curry',
+  'stifado-beef',
+  'bbq-beef-brisket',
+  'braised-beef-short-ribs',
 ]);
 
 // Фото-манифест: карточки без фото скрыты (решение пользователя 2026-10-31),

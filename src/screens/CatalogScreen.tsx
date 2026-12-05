@@ -10,6 +10,7 @@ import {
   type CuisineId,
   type DishCategory,
 } from '../data/dishes';
+import type { Difficulty } from '../data/dish-meta';
 import { COLLECTIONS, COLLECTION_BY_ID } from '../data/collections';
 import DishCard, { DishRow } from '../components/DishCard';
 import SiteHeader from '../components/SiteHeader';
@@ -140,10 +141,11 @@ export default function CatalogScreen() {
   const pantry = useAppStore((s) => s.pantry);
 
   const [category, setCategory] = useState<DishCategory | 'all'>('all');
-  const [kcalId, setKcalId] = useState('any');
+  /** Калорийность: пустой набор = любая; несколько диапазонов = объединение */
+  const [kcalIds, setKcalIds] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
-  /** Сложность: 'any' | 'easy' | 'medium' | 'hard' */
-  const [difficultyId, setDifficultyId] = useState('any');
+  /** Сложность: пустой набор = любая; несколько = объединение */
+  const [difficulties, setDifficulties] = useState<Set<Difficulty>>(new Set());
   /** Время: 'any' | 'le15' | 'le30' | 'le60' */
   const [timeId, setTimeId] = useState('any');
   /** Выбранные кухни: пустой набор = все кухни; несколько = объединение */
@@ -193,8 +195,26 @@ export default function CatalogScreen() {
     });
   };
 
+  const toggleKcal = (id: string) => {
+    setKcalIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleDifficulty = (d: Difficulty) => {
+    setDifficulties((prev) => {
+      const next = new Set(prev);
+      if (next.has(d)) next.delete(d);
+      else next.add(d);
+      return next;
+    });
+  };
+
   const filtered = useMemo(() => {
-    const range = KCAL_RANGES.find((r) => r.id === kcalId);
+    const kcalRanges = KCAL_RANGES.filter((r) => kcalIds.has(r.id));
     const timeRange = TIME_RANGES.find((r) => r.id === timeId);
     const q = query.trim().toLowerCase();
 
@@ -202,9 +222,16 @@ export default function CatalogScreen() {
       if (collectionId && !COLLECTION_BY_ID.get(collectionId)?.ids.has(d.id)) return false;
       if (category !== 'all' && d.category !== category) return false;
       if (cuisines.size > 0 && !cuisines.has(d.cuisine ?? 'russian')) return false;
-      if (range?.min !== undefined && d.kcal < range.min) return false;
-      if (range?.max !== undefined && d.kcal > range.max) return false;
-      if (difficultyId !== 'any' && d.difficulty !== difficultyId) return false;
+      // Калории: блюдо проходит, если попадает хотя бы в один выбранный диапазон
+      if (kcalRanges.length > 0) {
+        const inAny = kcalRanges.some(
+          (r) =>
+            (r.min === undefined || d.kcal >= r.min) &&
+            (r.max === undefined || d.kcal <= r.max),
+        );
+        if (!inAny) return false;
+      }
+      if (difficulties.size > 0 && (!d.difficulty || !difficulties.has(d.difficulty))) return false;
       if (timeRange?.max !== undefined && (d.timeMin ?? Infinity) > timeRange.max) return false;
       if (onlyStock && !canCookFrom(d, pantry)) return false;
       if (onlyFree && d.tier === 'pro') return false;
@@ -213,19 +240,19 @@ export default function CatalogScreen() {
       }
       return true;
     });
-  }, [category, kcalId, query, cuisines, difficultyId, timeId, onlyStock, onlyFree, collectionId, pantry]);
+  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId, pantry]);
 
   // Любое изменение фильтров — показываем снова первую страницу
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, kcalId, query, cuisines, difficultyId, timeId, onlyStock, onlyFree, collectionId]);
+  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId]);
 
   const hasActiveFilters =
     category !== 'all' ||
-    kcalId !== 'any' ||
+    kcalIds.size > 0 ||
     query.trim() !== '' ||
     cuisines.size > 0 ||
-    difficultyId !== 'any' ||
+    difficulties.size > 0 ||
     timeId !== 'any' ||
     onlyStock ||
     onlyFree ||
@@ -233,14 +260,14 @@ export default function CatalogScreen() {
 
   /** Активны скрытые фильтры (панель «Все фильтры») — индикатор-точка на кнопке */
   const hiddenFiltersActive =
-    cuisines.size > 0 || kcalId !== 'any' || difficultyId !== 'any' || onlyStock;
+    cuisines.size > 0 || kcalIds.size > 0 || difficulties.size > 0 || onlyStock;
 
   const reset = () => {
     setCategory('all');
-    setKcalId('any');
+    setKcalIds(new Set());
     setQuery('');
     setCuisines(new Set());
-    setDifficultyId('any');
+    setDifficulties(new Set());
     setTimeId('any');
     setOnlyStock(false);
     setOnlyFree(false);
@@ -347,34 +374,47 @@ export default function CatalogScreen() {
               </div>
               <p className="mt-3 mb-1.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">Калории</p>
               <div className="flex flex-wrap gap-1.5">
-                {KCAL_RANGES.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setKcalId(r.id)}
-                    className={panelChip(kcalId === r.id)}
-                  >
-                    {r.id === 'any' ? 'Любая' : `${r.labelRu} ккал`}
-                  </button>
-                ))}
+                {KCAL_RANGES.map((r) => {
+                  const isAny = r.id === 'any';
+                  const active = isAny ? kcalIds.size === 0 : kcalIds.has(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => (isAny ? setKcalIds(new Set()) : toggleKcal(r.id))}
+                      aria-pressed={active}
+                      className={panelChip(active)}
+                    >
+                      {isAny ? 'Любая' : `${r.labelRu} ккал`}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-3 mb-1.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">Сложность</p>
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: 'any', labelRu: 'Любая' },
-                    ...Object.entries(DIFFICULTY_META).map(([id, m]) => ({ id, labelRu: m.labelRu })),
-                  ] as Array<{ id: string; labelRu: string }>
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setDifficultyId(r.id)}
-                    className={panelChip(difficultyId === r.id)}
-                  >
-                    {r.labelRu}
-                  </button>
-                ))}
+                    { id: 'any' as const, labelRu: 'Любая' },
+                    ...(Object.entries(DIFFICULTY_META).map(([id, m]) => ({ id, labelRu: m.labelRu })) as Array<{
+                      id: Difficulty;
+                      labelRu: string;
+                    }>),
+                  ]
+                ).map((r) => {
+                  const isAny = r.id === 'any';
+                  const active = isAny ? difficulties.size === 0 : difficulties.has(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => (isAny ? setDifficulties(new Set()) : toggleDifficulty(r.id))}
+                      aria-pressed={active}
+                      className={panelChip(active)}
+                    >
+                      {r.labelRu}
+                    </button>
+                  );
+                })}
               </div>
               <label className="mt-3.5 flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-soft/60 px-3 py-2.5">
                 <span className="text-sm font-medium text-ink">Только из запасов</span>
