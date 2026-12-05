@@ -8,7 +8,7 @@
  * Скрипт делает (однократно, идемпотентно):
  *  1) собирает полные тексты всех PRO-блюд (PRO_DISH_IDS) из текущей базы
  *     через esbuild-бандл src/data/dishes.ts;
- *  2) генерирует server/pro-recipes-data.ts — серверный источник рецептов
+ *  2) генерирует api/pro-recipes-data.ts — серверный источник рецептов
  *     (импортируется ТОЛЬКО api/pro-recipe.ts, в клиентскую сборку не попадает);
  *  3) генерирует src/data/protein-tags.ts — теги белка для фильтра
  *     «говядина/свинина/баранина/фарш» (считаются ДО вырезания текстов);
@@ -92,7 +92,7 @@ for (const t of Object.values(proteinMap)) for (const x of t) tagStat[x] = (tagS
 console.log('теги белка:', JSON.stringify(tagStat));
 
 // ---------- 3. Генерация server/pro-recipes-data.ts (только если есть что переносить) ----------
-const SERVER_OUT = join(ROOT, 'server', 'pro-recipes-data.ts');
+const SERVER_OUT = join(ROOT, 'api', 'pro-recipes-data.ts');
 if (recipes.size > 0) {
   /** Объектный литерал ингредиента без кавычек на ключах — как в src/data */
   const ingLit = (i) => {
@@ -132,11 +132,11 @@ ${entries.join('\n')}
 };
 `;
   writeFileSync(SERVER_OUT, body);
-  console.log(`server/pro-recipes-data.ts: ${recipes.size} рецептов, ${(body.length / 1024).toFixed(0)} KB`);
+  console.log(`api/pro-recipes-data.ts: ${recipes.size} рецептов, ${(body.length / 1024).toFixed(0)} KB`);
 } else if (!existsSync(SERVER_OUT)) {
-  throw new Error('Тексты уже вырезаны, но server/pro-recipes-data.ts отсутствует — данных для эндпоинта нет!');
+  throw new Error('Тексты уже вырезаны, но api/pro-recipes-data.ts отсутствует — данных для эндпоинта нет!');
 } else {
-  console.log('server/pro-recipes-data.ts уже существует, тексты уже вырезаны — файл не трогаю');
+  console.log('api/pro-recipes-data.ts уже существует, тексты уже вырезаны — файл не трогаю');
 }
 
 // ---------- 4. Генерация src/data/protein-tags.ts ----------
