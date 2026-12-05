@@ -24,10 +24,10 @@ export default function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto w-fit"
+      className="fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto w-fit max-w-[calc(100vw-1rem)]"
       aria-label="Основная навигация"
     >
-      <div className="flex items-end justify-around gap-0.5 rounded-full border border-line bg-card/90 px-1.5 py-1.5 shadow-[0_10px_36px_rgba(41,37,36,0.16),0_2px_8px_rgba(41,37,36,0.08)] backdrop-blur-xl">
+      <div className="flex items-end justify-around gap-0.5 rounded-full border border-line bg-card/90 px-1.5 py-1.5 shadow-[0_10px_36px_rgba(41,37,36,0.16),0_2px_8px_rgba(41,37,36,0.08)] backdrop-blur-xl max-[389px]:gap-0">
         {items.map(({ to, label, icon: Icon, center, badge }) =>
           center ? (
             <NavLink key={to} to={to} className="flex flex-col items-center gap-0.5 px-1.5" title={label}>
@@ -43,7 +43,7 @@ export default function BottomNav() {
                   >
                     <Icon size={22} strokeWidth={2.2} />
                   </span>
-                  <span className={cn('text-[10px] font-medium', isActive ? 'text-accent-ink' : 'text-ink-3')}>{label}</span>
+                  <span className={cn('text-[10px] font-medium max-[389px]:text-[9px] max-[339px]:hidden', isActive ? 'text-accent-ink' : 'text-ink-3')}>{label}</span>
                 </>
               )}
             </NavLink>
@@ -54,7 +54,7 @@ export default function BottomNav() {
               title={label}
               className={({ isActive }) =>
                 cn(
-                  'relative flex min-w-[52px] flex-col items-center gap-0.5 rounded-full px-2 py-1.5 text-[10px] font-medium transition-colors',
+                  'relative flex min-w-[52px] max-[389px]:min-w-0 flex-col items-center gap-0.5 rounded-full px-2 max-[389px]:px-1 py-1.5 text-[10px] max-[389px]:text-[9px] font-medium transition-colors',
                   isActive ? 'bg-soft text-accent-ink' : 'text-ink-3 hover:text-ink-2',
                 )
               }
@@ -62,7 +62,7 @@ export default function BottomNav() {
               {({ isActive }) => (
                 <>
                   <Icon size={19} strokeWidth={isActive ? 2.3 : 2} />
-                  <span>{label}</span>
+                  <span className="max-[339px]:hidden">{label}</span>
                   {badge && toBuy > 0 && (
                     <span className="absolute top-0 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-pro px-1 text-[10px] font-semibold text-white tabular-nums">
                       {toBuy}
