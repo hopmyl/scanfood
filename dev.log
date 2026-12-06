@@ -138,3 +138,434 @@ Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
 10:29:33 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
 10:29:41 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
 10:29:51 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+11:03:16 AM [vite] (client) hmr update /src/index.css, /src/screens/PantryScreen.tsx
+11:03:16 AM [vite] (client) hmr update /src/index.css, /src/screens/PantryScreen.tsx
+11:03:47 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx
+11:03:47 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx
+11:03:47 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx
+11:03:55 AM [vite] (client) hmr update /src/index.css, /src/components/SiteFooter.tsx
+11:03:55 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+11:04:05 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:04:06 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:04:12 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:04:13 AM [vite] (client) hmr update /src/index.css, /src/screens/ScanScreen.tsx
+11:04:13 AM [vite] (client) hmr update /src/index.css, /src/screens/ScanScreen.tsx
+11:04:13 AM [vite] (client) hmr update /src/index.css, /src/screens/DiaryScreen.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:07:42 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:08:15 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:09:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+11:11:54 AM [vite] (client) page reload index.html
+11:11:54 AM [vite] (client) page reload index.html
+11:12:25 AM [vite] (client) hmr update /src/index.css, /src/screens/ProfileScreen.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:51:15
+49 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+50 |      </script>
+51 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+52 |      <!-- /Yandex.Metrika counter -->
+53 |    </head>
+11:13:25 AM [vite] vite.config.ts changed, restarting server...
+11:13:25 AM [vite] server restarted.
+11:13:26 AM [vite] (client) page reload index.html
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+11:13:29 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/CatalogScreen.tsx, /src/components/PlanPicker.tsx, /src/screens/ScanScreen.tsx, /src/components/DishCard.tsx, /src/screens/FavoritesScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/components/SiteHeader.tsx, /src/components/AccountSection.tsx, /src/screens/AuthFinishScreen.tsx, /src/screens/ProScreen.tsx, /src/components/CabinetSection.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+11:13:47 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/CatalogScreen.tsx, /src/components/PlanPicker.tsx, /src/screens/ScanScreen.tsx, /src/components/DishCard.tsx, /src/screens/FavoritesScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/components/SiteHeader.tsx, /src/components/AccountSection.tsx, /src/screens/AuthFinishScreen.tsx, /src/screens/ProScreen.tsx, /src/components/CabinetSection.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+11:16:30 AM [vite] (client) hmr update /src/screens/DishScreen.tsx, /src/index.css
+11:16:31 AM [vite] (client) hmr update /src/index.css, /src/components/PlanPicker.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+11:16:31 AM [vite] (client) hmr update /src/index.css, /src/components/PlanPicker.tsx
+11:16:41 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/CatalogScreen.tsx, /src/components/PlanPicker.tsx, /src/screens/ScanScreen.tsx, /src/components/DishCard.tsx, /src/screens/FavoritesScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/components/SiteHeader.tsx, /src/components/AccountSection.tsx, /src/screens/AuthFinishScreen.tsx, /src/screens/ProScreen.tsx, /src/components/CabinetSection.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>

@@ -19,14 +19,15 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'СканРецепт — рецепты из твоих продуктов',
+        name: 'СканРецепт — рецепты из ваших продуктов',
         short_name: 'СканРецепт',
         description:
-          'Сканируй продукты камерой или штрих-код и получай рецепты из своих продуктов. Лайт и PRO режимы.',
+          'Сканируйте продукты камерой или штрих-код и получайте рецепты из своих продуктов. Лайт и PRO режимы.',
         lang: 'ru',
         dir: 'ltr',
-        theme_color: '#65A30D',
-        background_color: '#F6F7F4',
+        // Цвет шапки установленного приложения — как у сайта (мета theme-color)
+        theme_color: '#F6F7F4',
+        background_color: '#FDF9F3',
         display: 'standalone',
         orientation: 'portrait',
         start_url: BASE,

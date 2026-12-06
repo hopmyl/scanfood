@@ -1,7 +1,7 @@
 /**
  * Сгенерировано scripts/add-dish-meta.mjs — НЕ редактировать вручную.
  * timeMin — оценка времени приготовления (мин): явные указания из шагов
- * («запекай 25 минут») + 5 мин подготовки; без указаний — база по категории.
+ * («запекайте 25 минут») + 5 мин подготовки; без указаний — база по категории.
  * difficulty — эвристика по числу шагов и ингредиентов.
  */
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -423,7 +423,9 @@ export const DISH_META: Record<string, DishMeta> = {
   'ukha': { timeMin: 45, difficulty: 'medium' },
   'veg-biryani': { timeMin: 35, difficulty: 'medium' },
   'vegetable-stew': { timeMin: 35, difficulty: 'easy' },
-  'vinaigrette': { timeMin: 10, difficulty: 'easy' },
+  // 'vinaigrette': время поправлено вручную (баг-репорт 2026-12-06): варка свёклы/
+  // картофеля/моркови ~45 мин + сборка — «10 мин» было нереальным
+  'vinaigrette': { timeMin: 50, difficulty: 'easy' },
   'walnut-shrimp': { timeMin: 25, difficulty: 'medium' },
   'wedge-salad': { timeMin: 15, difficulty: 'medium' },
   'white-bean-tuna-salad': { timeMin: 30, difficulty: 'medium' },

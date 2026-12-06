@@ -33,6 +33,18 @@ function parseRuDate(text: string): string | null {
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
+/**
+ * Чип «Скоро испортится»: просрочено / сегодня / завтра / «3 дня» / «12 дней».
+ * Баг-репорт 2026-12-06 №1: pluralRu возвращает только форму слова («дня»),
+ * без числа — в чип выводилось «Молоко ·  дня». Число подставляем здесь.
+ */
+function expiryChip(days: number): string {
+  if (days < 0) return 'просрочено';
+  if (days === 0) return 'сегодня';
+  if (days === 1) return 'завтра';
+  return `${days} ${pluralRu(days, 'день', 'дня', 'дней')}`;
+}
+
 /** Маска ввода: цифры → «ДД.ММ.ГГГГ», точки расставляются сами */
 function maskRuDate(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 8);
@@ -77,8 +89,8 @@ function ProductTile({
         : expiresIn === 0
           ? 'Истекает сегодня'
           : expiresIn === 1
-            ? '1 день'
-            : `${expiresIn} дн.`;
+            ? 'Истекает завтра'
+            : `Осталось ${expiresIn} дн.`;
 
   return (
     <div className="group relative w-[74px]">
@@ -394,7 +406,7 @@ export default function PantryScreen() {
                 )}
               >
                 {e.name}
-                {e.days < 0 ? ' · просрочено' : ` · ${e.days === 0 ? 'сегодня' : `${pluralRu(e.days, 'день', 'дня', 'дней')}`}`}
+                {` · ${expiryChip(e.days)}`}
               </button>
             ))}
           </div>

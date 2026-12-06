@@ -57,11 +57,14 @@ export default function PlanPicker({
   dish,
   onClose,
   portions = 1,
+  scale = 1,
 }: {
   dish: Dish;
   onClose: () => void;
-  /** Текущие порции со страницы блюда — для граммовки в Покупках */
+  /** Текущие порции со страницы блюда — для подписи в Покупках */
   portions?: number;
+  /** Множитель относительно базового рецепта (Борщ: 6 порций => scale 1 при 6) */
+  scale?: number;
 }) {
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
@@ -102,7 +105,7 @@ export default function PlanPicker({
         .map((i) => ({
           name: i.name,
           qty: i.qty !== undefined
-            ? [formatAmount(i.qty * portions), i.unit].filter(Boolean).join(' ')
+            ? [formatAmount(i.qty * scale), i.unit].filter(Boolean).join(' ')
             : i.note,
           dishId: dish.id,
         }));

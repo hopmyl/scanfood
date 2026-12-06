@@ -59,10 +59,9 @@ export default function DishScreen() {
     [shoppingList],
   );
 
-  const [portions, setPortions] = useState(1);
+  const [portions, setPortions] = useState(dish?.servings ?? 1);
   const [justAdded, setJustAdded] = useState(false);
   const [portionHint, setPortionHint] = useState(false);
-  const [diaryLogged, setDiaryLogged] = useState(false);
   /** «Ссылка скопирована» — подтверждение после фолбэка копирования (без navigator.share) */
   const [linkCopied, setLinkCopied] = useState(false);
   /** Режим готовки на кухне (крупный шрифт + таймеры) */
@@ -77,6 +76,24 @@ export default function DishScreen() {
     const e = s.diary.find((x) => x.kind === 'planned' && x.dishId === dish?.id);
     return e ? `${e.date}·${e.meal}` : null;
   });
+
+  /** Записано ли блюдо в дневник СЕГОДНЯ — из стора, а не из таймера.
+   *  Баг-репорт 2026-12-06 №3: статус «Записано в дневник»/«Приготовлено»
+   *  сбрасывался через 2 секунды и после закрытия «Готовить на кухне».
+   *  Теперь кнопки остаются активными, пока запись сегодняшнего дня есть в дневнике. */
+  const eatenToday = useAppStore((s) => {
+    if (!dish) return false;
+    const t = new Date();
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    return s.diary.some((x) => x.kind === 'eaten' && x.dishId === dish.id && x.date === today);
+  });
+
+  /** Смена блюда: возвращаем порции к базовым и чистим транзиентные подтверждения */
+  useEffect(() => {
+    setPortions(dish?.servings ?? 1);
+    setJustAdded(false);
+    setCookedInfo(null);
+  }, [dish?.id]);
 
   /* Безопасность пайволла (2026-12-06): тексты PRO-блюд приходят с
    * api/pro-recipe только при активной подписке/триале — на клиенте у них
@@ -164,6 +181,7 @@ export default function DishScreen() {
 
   const logToDiary = () => {
     if (!dish) return;
+    if (eatenToday) return; // уже в дневнике сегодня — не дублируем запись
     const p = new Date();
     const iso = `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}-${String(p.getDate()).padStart(2, '0')}`;
     addDiaryEntry({
@@ -177,9 +195,7 @@ export default function DishScreen() {
       f: dish.bju.f,
       c: dish.bju.c,
     });
-    setDiaryLogged(true);
     ymGoal('diary_add'); // цель: блюдо записано в дневник
-    window.setTimeout(() => setDiaryLogged(false), 2200);
   };
 
   /** «Приготовлено» (анти-отходы): ужин в дневник + авто-вычитание продуктов из Кладовой */
@@ -208,10 +224,13 @@ export default function DishScreen() {
     setPortions(next);
   };
 
-  /** Количество с учётом порций: «400 г», «1,5 шт», «горсть» */
+  /** Количество с учётом порций: «400 г», «1,5 шт», «горсть».
+   *  У блюд с базой на несколько порций (Борщ: 6) множитель относительный —
+   *  при базовых порциях показываем граммовку рецепта как есть (баг-репорт 2026-12-06). */
+  const scale = portions / (dish.servings ?? 1);
   const qtyLine = (ing: { qty?: number; unit?: string; note?: string }): string => {
     if (ing.qty !== undefined) {
-      return [formatAmount(ing.qty * portions), ing.unit].filter(Boolean).join(' ');
+      return [formatAmount(ing.qty * scale), ing.unit].filter(Boolean).join(' ');
     }
     return ing.note ?? '';
   };
@@ -346,13 +365,13 @@ export default function DishScreen() {
           aria-live="polite"
           className={cn(
             'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border py-2.5 text-sm font-semibold transition-colors',
-            diaryLogged
+            eatenToday
               ? 'border-good/40 bg-good/10 text-good'
               : 'border-line bg-card text-ink hover:bg-soft',
           )}
         >
-          {diaryLogged ? <Check size={16} strokeWidth={3} /> : <NotebookPen size={16} className="text-accent" />}
-          {diaryLogged ? 'Записано в дневник' : `Записать в дневник · ~${dish.kcal} ккал`}
+          {eatenToday ? <Check size={16} strokeWidth={3} /> : <NotebookPen size={16} className="text-accent" />}
+          {eatenToday ? 'Записано в дневник' : `Записать в дневник · ~${dish.kcal} ккал`}
         </button>
       )}
 
@@ -392,13 +411,13 @@ export default function DishScreen() {
               onClick={markCookedNow}
               className={cn(
                 'flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition-colors',
-                cookedInfo !== null
+                eatenToday
                   ? 'bg-good/10 text-good'
                   : 'bg-card border border-line text-ink-2 hover:text-ink',
               )}
             >
               <Check size={15} strokeWidth={3} />
-              Приготовлено
+              {eatenToday ? 'Приготовлено · в дневнике' : 'Приготовлено'}
             </button>
           </>
         )}
@@ -670,7 +689,7 @@ export default function DishScreen() {
       )}
       {/* Пикер «В план»: день / приём пищи / недостающие продукты в Покупки */}
       {planOpen && (
-        <PlanPicker dish={dish} portions={portions} onClose={() => setPlanOpen(false)} />
+        <PlanPicker dish={dish} portions={portions} scale={portions / (dish.servings ?? 1)} onClose={() => setPlanOpen(false)} />
       )}
     </div>
   );

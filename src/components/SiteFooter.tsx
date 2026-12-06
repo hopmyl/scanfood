@@ -25,7 +25,7 @@ export default function SiteFooter() {
         <a
           href="https://t.me/scanrecipe_ru"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
         >
           Telegram-канал

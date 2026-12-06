@@ -509,8 +509,11 @@ export default function CatalogScreen() {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {visible.map((dish, i) => (
-                <DishRow key={dish.id} dish={dish} eager={i < 4} />
+              {visible.map((dish) => (
+                // Все строки списка — eager (запрос владельца 2026-12-06): в «Списке»
+                // фото оставались серыми заглушками, как в «Сетке» быть не должно.
+                // Строки компактные (до 24 шт.), суммарный вес миниатюр небольшой.
+                <DishRow key={dish.id} dish={dish} eager />
               ))}
             </div>
           )}

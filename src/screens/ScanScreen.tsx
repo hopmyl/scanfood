@@ -1213,17 +1213,17 @@ export default function ScanScreen() {
                       onClick={() => setLiveCam(true)}
                       className="mt-0.5 text-xs font-semibold text-accent underline-offset-2 hover:underline"
                     >
-                      Открыть живой видоискатель
+                      Открыть камеру
                     </button>
                   </div>
                 )}
 
-                {/* Закрыть живой видоискатель */}
+                {/* Закрыть камеру */}
                 {liveCam && phase !== 'scanning' && (
                   <button
                     type="button"
                     onClick={() => setLiveCam(false)}
-                    aria-label="Закрыть живой видоискатель"
+                    aria-label="Закрыть камеру"
                     className="absolute top-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
                   >
                     <X size={16} />
@@ -1245,7 +1245,7 @@ export default function ScanScreen() {
                       <>
                         <p className="text-sm font-semibold text-ink">Нет доступа к камере</p>
                         <p className="text-xs text-ink-2">
-                          Разреши доступ в настройках браузера или загрузи фото из галереи
+                          Разрешите доступ в настройках браузера или загрузите фото из галереи
                         </p>
                       </>
                     ) : (

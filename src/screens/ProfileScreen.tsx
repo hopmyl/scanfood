@@ -17,6 +17,7 @@ import {
 import AccountSection from '../components/AccountSection';
 import SiteHeader from '../components/SiteHeader';
 import CabinetSection from '../components/CabinetSection';
+import InstallApp from '../components/InstallApp';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
@@ -129,6 +130,9 @@ export default function ProfileScreen() {
           </div>
         ))}
       </div>
+
+      {/* ===== Ярлык на рабочий стол / домашний экран (PWA, запрос владельца 2026-12-06) ===== */}
+      <InstallApp />
 
       {/* ===== Аккаунт (этап 1): вход/регистрация, тариф, остаток недельных сканов ===== */}
       <AccountSection />
