@@ -89,3 +89,37 @@
 10:10:49 AM [vite] (client) hmr update /src/index.css, /src/screens/ProScreen.tsx
 10:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
 10:11:09 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:49:15
+47 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+48 |      </script>
+49 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+50 |      <!-- /Yandex.Metrika counter -->
+51 |    </head>
+10:21:01 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+10:21:18 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+10:21:18 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+10:21:18 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+10:21:27 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+10:21:35 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+10:21:45 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx

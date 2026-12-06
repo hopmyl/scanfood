@@ -6,12 +6,12 @@ import {
   DIFFICULTY_META,
   DISHES,
   KCAL_RANGES,
-  MEAT_META,
+  MEAT_FILTERS,
   TIME_RANGES,
   dishProteins,
   type CuisineId,
   type DishCategory,
-  type ProteinId,
+  type MeatFilterId,
 } from '../data/dishes';
 import type { Difficulty } from '../data/dish-meta';
 import { COLLECTIONS, COLLECTION_BY_ID } from '../data/collections';
@@ -143,9 +143,12 @@ const panelChip = (active: boolean) =>
 export default function CatalogScreen() {
   const pantry = useAppStore((s) => s.pantry);
 
-  /** Категория — единый список: обычные категории + виды мяса как «категории-теги»
-   *  (говядина/свинина/баранина/фарш, запрос владельца 2026-12-06) */
-  const [category, setCategory] = useState<DishCategory | ProteinId | 'all'>('all');
+  /** Категория — только типы блюд (завтрак/суп/салат…, запрос владельца 2026-12-06:
+   *  виды мяса вынесены в отдельный фильтр «Мясо») */
+  const [category, setCategory] = useState<DishCategory | 'all'>('all');
+  /** Мясо — отдельный фильтр: курица/рыба по категории, говядина/свинина/
+   *  баранина/фарш по тегам белка (dishProteins) */
+  const [meat, setMeat] = useState<MeatFilterId | 'all'>('all');
   /** Калорийность: пустой набор = любая; несколько диапазонов = объединение */
   const [kcalIds, setKcalIds] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
@@ -225,12 +228,13 @@ export default function CatalogScreen() {
 
     return DISHES.filter((d) => {
       if (collectionId && !COLLECTION_BY_ID.get(collectionId)?.ids.has(d.id)) return false;
-      if (category !== 'all') {
-        // Виды мяса — «категории-теги» (запрос владельца 2026-12-06): говядина/свинина/
-        // баранина/фарш ищутся по тегам белка; остальные категории — по dish.category
-        if (category in MEAT_META) {
-          if (!dishProteins(d).includes(category as ProteinId)) return false;
-        } else if (d.category !== category) return false;
+      if (category !== 'all' && d.category !== category) return false;
+      if (meat !== 'all') {
+        // Курица/рыба — по категории блюда; остальные виды — по тегам белка,
+        // поэтому супы и салаты с говядиной/фаршем тоже попадают в фильтр
+        if (meat === 'chicken' || meat === 'fish') {
+          if (d.category !== meat) return false;
+        } else if (!dishProteins(d).includes(meat)) return false;
       }
       // Калории: блюдо проходит, если попадает хотя бы в один выбранный диапазон
       if (kcalRanges.length > 0) {
@@ -250,15 +254,16 @@ export default function CatalogScreen() {
       }
       return true;
     });
-  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId, pantry]);
+  }, [category, meat, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId, pantry]);
 
   // Любое изменение фильтров — показываем снова первую страницу
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId]);
+  }, [category, meat, kcalIds, query, cuisines, difficulties, timeId, onlyStock, onlyFree, collectionId]);
 
   const hasActiveFilters =
     category !== 'all' ||
+    meat !== 'all' ||
     kcalIds.size > 0 ||
     query.trim() !== '' ||
     cuisines.size > 0 ||
@@ -274,6 +279,7 @@ export default function CatalogScreen() {
 
   const reset = () => {
     setCategory('all');
+    setMeat('all');
     setKcalIds(new Set());
     setQuery('');
     setCuisines(new Set());
@@ -313,11 +319,23 @@ export default function CatalogScreen() {
         <SelectMenu
           label="Категория"
           value={category}
-          onChange={(id) => setCategory(id as DishCategory | ProteinId | 'all')}
+          onChange={(id) => setCategory(id as DishCategory | 'all')}
           options={CATEGORY_FILTERS.map((c) => ({
             id: c.id,
             label: c.id === 'all' ? 'Все категории' : c.labelRu,
           }))}
+        />
+        <SelectMenu
+          label="Мясо"
+          value={meat}
+          onChange={(id) => setMeat(id as MeatFilterId | 'all')}
+          options={[
+            { id: 'all', label: 'Все виды' },
+            ...MEAT_FILTERS.map((m) => ({
+              id: m.id,
+              label: m.labelRu,
+            })),
+          ]}
         />
         <SelectMenu
           label="Время"

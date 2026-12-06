@@ -70,7 +70,7 @@ export const CATEGORY_META: Record<DishCategory, { labelRu: string; emoji: strin
 };
 
 export const CATEGORY_FILTERS: Array<{
-  id: DishCategory | ProteinId | 'all';
+  id: DishCategory | 'all';
   labelRu: string;
   emoji: string;
 }> = [
@@ -78,15 +78,6 @@ export const CATEGORY_FILTERS: Array<{
   { id: 'breakfast', labelRu: 'Завтраки', emoji: '🥐' },
   { id: 'soups', labelRu: 'Супы', emoji: '🍲' },
   { id: 'salads', labelRu: 'Салаты', emoji: '🥙' },
-  { id: 'chicken', labelRu: 'Курица', emoji: '🍗' },
-  { id: 'fish', labelRu: 'Рыба', emoji: '🐟' },
-  // Виды мяса — в одном ряду с курицей и рыбой (запрос владельца 2026-12-06):
-  // фильтруются по тегам белка (dishProteins), а не по dish.category;
-  // сама категория 'meat' у блюд осталась, но в фильтре больше не показывается
-  { id: 'beef', labelRu: 'Говядина', emoji: '🥩' },
-  { id: 'pork', labelRu: 'Свинина', emoji: '🐖' },
-  { id: 'lamb', labelRu: 'Баранина', emoji: '🐑' },
-  { id: 'mince', labelRu: 'Фарш', emoji: '🍡' },
   { id: 'veg', labelRu: 'Вег', emoji: '🥗' },
   { id: 'baking', labelRu: 'Выпечка', emoji: '🧁' },
 ];
@@ -108,19 +99,24 @@ export const KCAL_RANGES: KcalRange[] = [
 ];
 
 /**
- * Виды мяса — категории каталога в одном ряду с «Курицей» и «Рыбой»
- * (запрос владельца 2026-12-06: единый список категорий без отдельного фильтра «Мясо»).
+ * Отдельный фильтр «Мясо» (запрос владельца 2026-12-06: категории — только типы блюд,
+ * все виды мяса, включая курицу и рыбу, живут в отдельном выпадающем фильтре).
  * Курица — dish.category='chicken', рыба — 'fish'; говядина/свинина/баранина/фарш
  * ищутся по тегам белка (dishProteins), поэтому супы и салаты с этим мясом тоже попадают.
  */
 export type ProteinId = 'beef' | 'pork' | 'lamb' | 'mince';
 
-export const MEAT_META: Record<ProteinId, { labelRu: string }> = {
-  beef: { labelRu: 'Говядина' },
-  pork: { labelRu: 'Свинина' },
-  lamb: { labelRu: 'Баранина' },
-  mince: { labelRu: 'Фарш' },
-};
+/** Вариант фильтра «Мясо»: четыре вида мяса по тегам + курица/рыба по категории */
+export type MeatFilterId = ProteinId | 'chicken' | 'fish';
+
+export const MEAT_FILTERS: Array<{ id: MeatFilterId; labelRu: string; emoji: string }> = [
+  { id: 'chicken', labelRu: 'Курица', emoji: '🍗' },
+  { id: 'fish', labelRu: 'Рыба', emoji: '🐟' },
+  { id: 'beef', labelRu: 'Говядина', emoji: '🥩' },
+  { id: 'pork', labelRu: 'Свинина', emoji: '🐖' },
+  { id: 'lamb', labelRu: 'Баранина', emoji: '🐑' },
+  { id: 'mince', labelRu: 'Фарш', emoji: '🍡' },
+];
 
 /** Ключи для блюд вне PROTEIN_TAG_MAP (новые блюда с ингредиентами в бандле);
  *  консервативно: неоднозначные продукты («сосиски») тегов не получают */
