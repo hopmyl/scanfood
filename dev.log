@@ -70,3 +70,10 @@
 9:18:10 AM [vite] (client) page reload skills/design/design-templates/wechat-cover-pair/pattern.html
 9:18:10 AM [vite] (client) page reload skills/design/design-templates/wireframe-sketch/foolscap-wireframe.html
 9:18:10 AM [vite] (client) page reload skills/design/design-templates/xianying-tool/index.standalone.html
+9:28:39 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
+9:29:43 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
