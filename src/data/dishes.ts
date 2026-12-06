@@ -70,7 +70,7 @@ export const CATEGORY_META: Record<DishCategory, { labelRu: string; emoji: strin
 };
 
 export const CATEGORY_FILTERS: Array<{
-  id: DishCategory | 'all';
+  id: DishCategory | ProteinId | 'all';
   labelRu: string;
   emoji: string;
 }> = [
@@ -79,9 +79,14 @@ export const CATEGORY_FILTERS: Array<{
   { id: 'soups', labelRu: 'Супы', emoji: '🍲' },
   { id: 'salads', labelRu: 'Салаты', emoji: '🥙' },
   { id: 'chicken', labelRu: 'Курица', emoji: '🍗' },
-  // «Мясо» заменено мультивыбором видов мяса (MEAT_META: говядина/свинина/баранина/фарш) —
-  // запрос владельца 2026-12-06; сама категория 'meat' у блюд осталась
   { id: 'fish', labelRu: 'Рыба', emoji: '🐟' },
+  // Виды мяса — в одном ряду с курицей и рыбой (запрос владельца 2026-12-06):
+  // фильтруются по тегам белка (dishProteins), а не по dish.category;
+  // сама категория 'meat' у блюд осталась, но в фильтре больше не показывается
+  { id: 'beef', labelRu: 'Говядина', emoji: '🥩' },
+  { id: 'pork', labelRu: 'Свинина', emoji: '🐖' },
+  { id: 'lamb', labelRu: 'Баранина', emoji: '🐑' },
+  { id: 'mince', labelRu: 'Фарш', emoji: '🍡' },
   { id: 'veg', labelRu: 'Вег', emoji: '🥗' },
   { id: 'baking', labelRu: 'Выпечка', emoji: '🧁' },
 ];
@@ -103,9 +108,10 @@ export const KCAL_RANGES: KcalRange[] = [
 ];
 
 /**
- * Фильтр «Мясо» — вид основного мясного ингредиента (запрос владельца 2026-12-06:
- * вместо одной категории «Мясо» — говядина/свинина/баранина/фарш).
- * Птица — отдельная категория «Курица», рыба — «Рыба», поэтому сюда не входят.
+ * Виды мяса — категории каталога в одном ряду с «Курицей» и «Рыбой»
+ * (запрос владельца 2026-12-06: единый список категорий без отдельного фильтра «Мясо»).
+ * Курица — dish.category='chicken', рыба — 'fish'; говядина/свинина/баранина/фарш
+ * ищутся по тегам белка (dishProteins), поэтому супы и салаты с этим мясом тоже попадают.
  */
 export type ProteinId = 'beef' | 'pork' | 'lamb' | 'mince';
 
