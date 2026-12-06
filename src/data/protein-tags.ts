@@ -36,6 +36,9 @@ export const PROTEIN_TAG_MAP: Readonly<Record<string, readonly string[]>> = {
   'carpaccio': ['beef'],
   'char-siu-pork': ['pork'],
   'cheese-ham-omelette': ['pork'],
+  // ручная запись (2026-12-06): хот-дог = сосиска (свинина), ингредиентов в бандле
+  // нет (пайволл) — автоматом не тегируется; регенерация карты не выполнялась
+  'chicago-hot-dog': ['pork'],
   'chicken-cutlets': ['mince'],
   'chili-con-carne': ['beef', 'mince'],
   'clam-chowder': ['pork'],

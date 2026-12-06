@@ -15,6 +15,7 @@ import {
   NotebookPen,
   Plus,
   RotateCcw,
+  Share2,
   ShoppingBasket,
   Sparkles,
 } from 'lucide-react';
@@ -62,6 +63,8 @@ export default function DishScreen() {
   const [justAdded, setJustAdded] = useState(false);
   const [portionHint, setPortionHint] = useState(false);
   const [diaryLogged, setDiaryLogged] = useState(false);
+  /** «Ссылка скопирована» — подтверждение после фолбэка копирования (без navigator.share) */
+  const [linkCopied, setLinkCopied] = useState(false);
   /** Режим готовки на кухне (крупный шрифт + таймеры) */
   const [cookOpen, setCookOpen] = useState(false);
   /** Сколько продуктов вычтено «Приготовлено» — для короткого подтверждения */
@@ -138,6 +141,25 @@ export default function DishScreen() {
     if (h < 16) return 'lunch';
     if (h < 22) return 'dinner';
     return 'snack';
+  };
+
+  /** Поделиться рецептом: системный шеринг на телефоне (iOS/Android),
+   *  на десктопе без navigator.share — копирование ссылки в буфер */
+  const shareDish = async () => {
+    if (!dish) return;
+    const url = window.location.href;
+    const payload = { title: dish.nameRu, text: `${dish.nameRu} — рецепт на СканРецепт`, url };
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share(payload);
+      } else {
+        await navigator.clipboard.writeText(url);
+        setLinkCopied(true);
+        window.setTimeout(() => setLinkCopied(false), 2200);
+      }
+    } catch {
+      /* пользователь закрыл шэр-лист — ничего не делаем */
+    }
   };
 
   const logToDiary = () => {
@@ -256,6 +278,19 @@ export default function DishScreen() {
           >
             <Heart size={16} className={cn(isFav && 'fill-current')} />
             {isFav ? 'В избранном' : 'В избранное'}
+          </button>
+          {/* Поделиться: иконка-пилл рядом с «В избранное»; системный шэринг/копирование ссылки */}
+          <button
+            type="button"
+            onClick={shareDish}
+            aria-label="Поделиться рецептом"
+            title="Поделиться рецептом"
+            className={cn(
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition-colors',
+              linkCopied ? 'bg-good/10 text-good' : 'bg-card text-ink hover:bg-soft',
+            )}
+          >
+            {linkCopied ? <Check size={16} strokeWidth={3} /> : <Share2 size={16} />}
           </button>
         </div>
       </div>

@@ -81,7 +81,9 @@ export const DISHES_WORLD_MEX_B: Dish[] = [
     id: 'tortas',
     nameEn: 'Mexican torta sandwich with avocado',
     nameRu: 'Торта — мексиканский сэндвич',
-    category: 'meat',
+    // категория 'chicken' (было 'meat'): внутри только куриное филе — иначе блюдо
+    // недостижимо в фильтрах (проверка scripts/check-meat-coverage.mjs, 2026-12-06)
+    category: 'chicken',
     cuisine: 'mexican',
     kcal: 520,
     bju: { p: 26, f: 22, c: 54 },
