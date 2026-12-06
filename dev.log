@@ -77,3 +77,15 @@
 9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
 9:29:05 AM [vite] (client) hmr update /src/index.css, /src/screens/CatalogScreen.tsx
 9:29:43 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+10:10:07 AM [vite] (client) page reload index.html
+10:10:13 AM [vite] (client) hmr update /src/App.tsx, /src/index.css
+10:10:20 AM [vite] (client) hmr update /src/index.css, /src/screens/ScanScreen.tsx
+10:10:20 AM [vite] (client) hmr update /src/index.css, /src/screens/ScanScreen.tsx
+10:10:26 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx
+10:10:27 AM [vite] (client) hmr update /src/index.css, /src/screens/DiaryScreen.tsx
+10:10:33 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx
+10:10:33 AM [vite] (client) hmr update /src/index.css, /src/screens/DiaryScreen.tsx
+10:10:44 AM [vite] (client) hmr update /src/index.css, /src/components/AccountSection.tsx
+10:10:49 AM [vite] (client) hmr update /src/index.css, /src/screens/ProScreen.tsx
+10:10:59 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx
+10:11:09 AM [vite] (client) hmr update /src/index.css, /src/screens/DishScreen.tsx, /src/screens/CatalogScreen.tsx, /src/screens/FavoritesScreen.tsx, /src/screens/PantryScreen.tsx, /src/screens/ShoppingScreen.tsx, /src/screens/DiaryScreen.tsx, /src/screens/ScanScreen.tsx, /src/App.tsx, /src/components/BottomNav.tsx, /src/screens/ProfileScreen.tsx, /src/screens/ProScreen.tsx, /src/components/DishCard.tsx, /src/components/PlanPicker.tsx, /src/components/SiteHeader.tsx, /src/screens/AuthFinishScreen.tsx, /src/components/AccountSection.tsx, /src/components/CabinetSection.tsx

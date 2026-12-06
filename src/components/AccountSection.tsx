@@ -3,6 +3,7 @@ import { Crown, LogIn, LogOut, Mail, MailCheck, RefreshCw, ShieldCheck, UserPlus
 import { requestPasswordReset } from '../lib/auth-client';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn } from '../lib/utils';
+import { ymGoal } from '../lib/analytics';
 
 /**
  * Блок «Аккаунт» в Профиле (этап 1): вход/регистрация по email+пароль,
@@ -52,8 +53,14 @@ export default function AccountSection() {
   const submit = async () => {
     if (busy || !email.trim() || !password) return;
     setBusy(true);
-    if (tab === 'login') await login(email.trim(), password);
-    else await register(email.trim(), password);
+    if (tab === 'login') {
+      await login(email.trim(), password);
+    } else {
+      await register(email.trim(), password);
+      // цель: успешная регистрация по email (OAuth-вход различает «новый/старый»
+      // только на сервере — там флага пока нет, поэтому цель вешаем здесь)
+      if (useAuthStore.getState().status === 'authed') ymGoal('register_done');
+    }
     setBusy(false);
     setPassword('');
   };

@@ -34,6 +34,7 @@ import PlanPicker from '../components/PlanPicker';
 import { fetchProRecipe } from '../lib/pro-client';
 import { useAppStore } from '../store/useAppStore';
 import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
+import { ymGoal } from '../lib/analytics';
 
 const MAX_PORTIONS_LITE = 2;
 const MAX_PORTIONS_PRO = 12;
@@ -155,6 +156,7 @@ export default function DishScreen() {
       c: dish.bju.c,
     });
     setDiaryLogged(true);
+    ymGoal('diary_add'); // цель: блюдо записано в дневник
     window.setTimeout(() => setDiaryLogged(false), 2200);
   };
 

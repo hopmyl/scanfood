@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import BottomNav from './components/BottomNav';
 import CatalogScreen from './screens/CatalogScreen';
@@ -15,13 +15,21 @@ import AuthFinishScreen from './screens/AuthFinishScreen';
 import AuthResetScreen from './screens/AuthResetScreen';
 import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
+import { ymHit } from './lib/analytics';
 
-/** При переходе на новый экран скроллим окно наверх */
+/** При переходе на новый экран скроллим окно наверх и шлём просмотр в Метрику */
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const firstRender = useRef(true);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [pathname]);
+    // init счётчика сам отправил первый просмотр — hit только на сменах маршрута
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    ymHit(pathname + search);
+  }, [pathname, search]);
   return null;
 }
 

@@ -20,6 +20,7 @@ import { coveredBy } from '../lib/match';
 import { useAppStore, type DiaryEntry, type MealSlot } from '../store/useAppStore';
 import SiteHeader from '../components/SiteHeader';
 import { cn, formatAmount, pluralRu } from '../lib/utils';
+import { ymGoal } from '../lib/analytics';
 
 // ============================================================================
 // Хелперы дат (локальная таймзона, ISO «YYYY-MM-DD»)
@@ -112,6 +113,7 @@ function DishPicker({
 
   const add = (e: Omit<DiaryEntry, 'id'>) => {
     addDiaryEntry(e);
+    ymGoal('diary_add'); // цель: запись добавлена в дневник вручную
     onClose();
   };
 

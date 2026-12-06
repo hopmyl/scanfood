@@ -28,6 +28,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 import { scanProducts } from '../lib/scan-client';
+import { ymGoal } from '../lib/analytics';
 
 type Phase = 'idle' | 'scanning' | 'result';
 type ScanMode = 'products' | 'barcode' | 'receipt';
@@ -661,6 +662,7 @@ export default function ScanScreen() {
   // ================= Распознавание фото =================
   const runRecognition = async (dataUrl: string) => {
     setPhase('scanning');
+    ymGoal('scan_start'); // цель: пользователь запустил распознавание
     setScanFailed(null);
     setScanDetail(null);
     setQuotaFail(null);
@@ -719,6 +721,7 @@ export default function ScanScreen() {
       setAddedNames([]);
       setRenaming(null);
       setPhase('result');
+      ymGoal('scan_done'); // цель: распознавание успешно (на фото нашлись продукты)
     } catch (err) {
       setPhase('idle');
       setScanFailed('generic');

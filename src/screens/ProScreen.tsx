@@ -37,6 +37,7 @@ import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppS
 import { useAuthStore } from '../store/useAuthStore';
 import { createPayment, type PayProduct } from '../lib/auth-client';
 import { cn, pluralRu } from '../lib/utils';
+import { ymGoal } from '../lib/analytics';
 
 const PER_MONTH_PRICE = 199;
 
@@ -171,6 +172,7 @@ export default function ProScreen() {
   const checkout = async (product: PayProduct) => {
     if (paying) return;
     setPaying(product);
+    ymGoal('pro_pay_click'); // цель: клик по кнопке тарифа (уход на оплату ЮKassa)
     setPayError(null);
     const res = await createPayment(product);
     setPaying(null);
