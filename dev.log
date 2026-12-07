@@ -88,3 +88,196 @@ Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
 5:00:35 AM [vite] (client) page reload skills/design/design-templates/wireframe-sketch/foolscap-wireframe.html
 5:00:35 AM [vite] (client) page reload skills/design/design-templates/xianying-tool/index.standalone.html
 5:00:35 AM [vite] (client) page reload skills/gaokao-generate-report/templates/volunteer_report.html
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+5:48:10 AM [vite] (client) hmr update /src/index.css
+5:48:10 AM [vite] (client) hmr update /src/index.css
+5:48:28 AM [vite] (client) hmr update /src/index.css
+5:48:28 AM [vite] (client) hmr update /src/index.css
+5:48:28 AM [vite] (client) hmr update /src/index.css
+5:48:46 AM [vite] (client) hmr update /src/index.css
+5:48:46 AM [vite] (client) hmr update /src/index.css
+5:48:46 AM [vite] (client) hmr update /src/index.css
+5:48:50 AM [vite] (client) hmr update /src/index.css
+5:48:55 AM [vite] (client) hmr update /src/index.css
+5:48:55 AM [vite] (client) hmr update /src/index.css
+5:49:07 AM [vite] changed tsconfig file detected: /home/z/my-project/tsconfig.json - Clearing cache and forcing full-reload to ensure TypeScript is compiled with updated config values.
+5:49:07 AM [vite] (client) hmr update /src/index.css
+5:49:08 AM [vite] (client) hmr update /src/index.css
+5:49:15 AM [vite] (client) hmr update /src/index.css
+5:49:52 AM [vite] (client) hmr update /src/index.css
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+
+Unable to parse HTML; parse5 error code disallowed-content-in-noscript-in-head
+ at /home/z/my-project/index.html:50:15
+48 |          ym(114908696, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.refe...
+49 |      </script>
+50 |      <noscript><div><img src="https://mc.yandex.ru/watch/114908696" style="position:absolute; left:-9999px;" alt="" />...
+   |                ^^^^^
+51 |      <!-- /Yandex.Metrika counter -->
+52 |    </head>
+6:03:51 AM [vite] (client) hmr update /src/index.css
+6:03:51 AM [vite] (client) hmr update /src/index.css
+6:04:14 AM [vite] (client) hmr update /src/index.css
+6:04:14 AM [vite] (client) hmr update /src/index.css
+6:04:14 AM [vite] changed tsconfig file detected: /home/z/my-project/tsconfig.json - Clearing cache and forcing full-reload to ensure TypeScript is compiled with updated config values.
+6:04:34 AM [vite] (client) hmr update /src/index.css
