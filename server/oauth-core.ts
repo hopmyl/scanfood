@@ -17,8 +17,9 @@
  *
  * ⚠️ ПРАВИЛО ПРОЕКТА (см. DEPLOY.md): serverless-функции Vercel (api/*.ts)
  * собираются как самодостаточные ESM — относительные импорты туда тащат
- * FUNCTION_INVOCATION_FAILED. Поэтому каноник ДУБЛИРУЕТСЯ в api/auth-yandex-start.ts,
- * api/auth-yandex-callback.ts и api/auth-exchange.ts между маркерами
+ * FUNCTION_INVOCATION_FAILED. Поэтому каноник ДУБЛИРУЕТСЯ в api/auth-yandex.ts
+ * (одна функция на /api/auth-yandex-start и /api/auth-yandex-callback — лимит
+ * Hobby ≤ 12 функций) и api/auth-exchange.ts между маркерами
  * //<SYNC:oauth-core> … //</SYNC:oauth-core>. После правки этого файла:
  *   node scripts/apply-sync.mjs && node scripts/check-api-sync.mjs
  *   node scripts/test-oauth.mjs

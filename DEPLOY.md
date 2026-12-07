@@ -26,6 +26,22 @@
   `entry.id` (конфликт — по `updatedAt`). Локальный localStorage остаётся
   источником UX; гость при регистрации переносит записи в аккаунт.
   Проверка на проде: `node scripts/test-diary-prod.mjs` (10 тестов).
+- **Лимит 12 функций (2026-12-07, деплой падал)**: на Hobby-плане Vercel —
+  не больше 12 Serverless Functions, а каждый файл в `api/` считается
+  функцией. Решение без смены публичных URL:
+  - `api/auth-yandex-start.ts` + `api/auth-yandex-callback.ts` объединены в
+    **`api/auth-yandex.ts`** (диспетчер `detectRoute`: `?route=` от rewrites →
+    путь в `req.url` → `x-vercel-rewrite` → `?code` от Яндекса → по умолчанию
+    start). Оба старых адреса работают через rewrites в `vercel.json`
+    (`/api/auth-yandex-start` → `/api/auth-yandex?route=start` и т. д.);
+    redirect_uri в приложении oauth.yandex.ru менять не нужно.
+  - `api/pro-recipes-data.ts` (чистые данные, не эндпоинт) вынесен в
+    **`lib/pro-recipes-data.ts`**; импортируется только `api/pro-recipe.ts`
+    (`../lib/pro-recipes-data`). Путь регенерации — `SERVER_OUT` в
+    `scripts/strip-pro-recipes.mjs`; tsconfig include содержит `lib`.
+  - Итого функций ровно 12: account, admin, auth, auth-exchange, auth-yandex,
+    barcode, diary, pay, pay-webhook, ping, pro-recipe, scan. Новые эндпоинты
+    добавляй только парой к объединению, иначе деплой снова упадёт.
 
 ## Провайдеры распознавания (`server.mjs` и `api/scan.ts`)
 

@@ -4,11 +4,10 @@
  * их SYNC-блоков. Парный инструмент к check-api-sync.mjs (тот только сверяет).
  *
  *   auth-core  (server/auth-core.ts)  → api/auth.ts, api/scan.ts, api/admin.ts,
- *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts,
+ *                                       api/auth-yandex.ts, api/auth-exchange.ts,
  *                                       api/account.ts, api/diary.ts, api/pay.ts,
  *                                       api/pay-webhook.ts
- *   oauth-core (server/oauth-core.ts) → api/auth-yandex-start.ts,
- *                                       api/auth-yandex-callback.ts, api/auth-exchange.ts
+ *   oauth-core (server/oauth-core.ts) → api/auth-yandex.ts, api/auth-exchange.ts
  *
  * ⚠️ После правки каноников запускай:
  *   node scripts/apply-sync.mjs && node scripts/check-api-sync.mjs
@@ -36,7 +35,7 @@ const CANONICS = [
       'api/auth.ts',
       'api/scan.ts',
       'api/admin.ts',
-      'api/auth-yandex-callback.ts',
+      'api/auth-yandex.ts',
       'api/auth-exchange.ts',
       'api/account.ts',
       'api/diary.ts',
@@ -49,8 +48,7 @@ const CANONICS = [
     file: 'server/oauth-core.ts',
     importLine: "import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';\n",
     targets: [
-      'api/auth-yandex-start.ts',
-      'api/auth-yandex-callback.ts',
+      'api/auth-yandex.ts',
       'api/auth-exchange.ts',
     ],
   },

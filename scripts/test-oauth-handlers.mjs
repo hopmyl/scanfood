@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Смоук-тесты OAuth-обработчиков без Vercel: бандлим api/auth-yandex-start.ts
- * и api/auth-exchange.ts (callback требует Postgres — проверяем только start
- * и «нет БД»-ветки), дёргаем дефолтные handler с макетами req/res.
+ * Смоук-тесты OAuth-обработчиков без Vercel: бандлим api/auth-yandex.ts
+ * (start-ветка; callback требует Postgres — проверяем start и «нет БД»-ветки)
+ * и api/auth-exchange.ts, дёргаем дефолтный handler с макетами req/res.
  *
  *   node scripts/test-oauth-handlers.mjs
  */
@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 const out = mkdtempSync(path.resolve('scripts', '.smoke-'));
 
 await build({
-  entryPoints: ['api/auth-yandex-start.ts'],
+  entryPoints: ['api/auth-yandex.ts'],
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -69,7 +69,7 @@ const ok = (name, fn) => {
 
 ok('start: без YANDEX_CLIENT_ID → /auth/finish?error=oauth_not_configured', () => {
   const res = mockRes();
-  start.default({ method: 'GET', headers: { host: 'api.scanrecipe.ru' } }, res);
+  start.default({ method: 'GET', url: '/api/auth-yandex-start', headers: { host: 'api.scanrecipe.ru' } }, res);
   assert.equal(res.statusCode, 302);
   assert.equal(res.headers.location, 'https://scanrecipe.ru/auth/finish?error=oauth_not_configured');
 });
@@ -82,7 +82,7 @@ process.env.SITE_URL = 'https://scanrecipe.ru/';
 ok('start: 302 на oauth.yandex.ru с state и redirect_uri из хоста', () => {
   const res = mockRes();
   start.default(
-    { method: 'GET', headers: { host: 'api.scanrecipe.ru', 'x-forwarded-proto': 'https' } },
+    { method: 'GET', url: '/api/auth-yandex-start?route=start', headers: { host: 'api.scanrecipe.ru', 'x-forwarded-proto': 'https' } },
     res,
   );
   assert.equal(res.statusCode, 302);
@@ -97,25 +97,52 @@ ok('start: 302 на oauth.yandex.ru с state и redirect_uri из хоста', (
 
 ok('start: POST отклонён (405 JSON)', () => {
   const res = mockRes();
-  start.default({ method: 'POST', headers: {} }, res);
+  start.default({ method: 'POST', url: '/api/auth-yandex-start', headers: {} }, res);
   assert.equal(res.statusCode, 405);
   assert.match(res.body, /method_not_allowed/);
 });
 
 ok('start: SITE_URL с хвостовым слэшем не даёт двойного слэша в finish', () => {
   const res = mockRes();
-  start.default({ method: 'GET', headers: {} }, res);
+  start.default({ method: 'GET', url: '/api/auth-yandex-start', headers: {} }, res);
   assert.equal(res.statusCode, 302);
   assert.ok(res.headers.location.startsWith('https://oauth.yandex.ru/'));
 });
 
+/* ---------- диспетчер: детект callback-ветки без rewrites ---------- */
+
+process.env.YANDEX_CLIENT_ID = 'test-client-id';
+process.env.SESSION_SECRET = SECRET;
+delete process.env.YANDEX_CLIENT_SECRET;
+
+ok('dispatch: путь /api/auth-yandex-callback детектится как callback (без БД → db_not_configured)', () => {
+  const res = mockRes();
+  start.default({ method: 'GET', url: '/api/auth-yandex-callback?code=abc&state=st.ate.sig', headers: {} }, res);
+  assert.equal(res.statusCode, 302);
+  assert.match(res.headers.location, /error=db_not_configured/);
+});
+
+ok('dispatch: rewrite-параметр ?route=callback детектится как callback', () => {
+  const res = mockRes();
+  start.default({ method: 'GET', url: '/api/auth-yandex?route=callback', headers: {} }, res);
+  assert.equal(res.statusCode, 302);
+  assert.match(res.headers.location, /error=db_not_configured/);
+});
+
 /* ---------- exchange: без БД и без секрета ---------- */
 
-ok('exchange: OPTIONS → 204 с CORS', () => {
+ok('exchange: OPTIONS → 204; без Origin ACAO не ставится (строгий CORS)', () => {
   const res = mockRes();
   exchange.default({ method: 'OPTIONS', headers: {} }, res);
   assert.equal(res.statusCode, 204);
-  assert.equal(res.headers['access-control-allow-origin'], '*');
+  assert.equal(res.headers['access-control-allow-origin'], undefined);
+});
+
+ok('exchange: OPTIONS с Origin scanrecipe.ru → ACAO с этим Origin', () => {
+  const res = mockRes();
+  exchange.default({ method: 'OPTIONS', headers: { origin: 'https://scanrecipe.ru' } }, res);
+  assert.equal(res.statusCode, 204);
+  assert.equal(res.headers['access-control-allow-origin'], 'https://scanrecipe.ru');
 });
 
 ok('exchange: без DATABASE_URL → 503 db_not_configured', () => {

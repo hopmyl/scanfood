@@ -27,7 +27,7 @@ const GROUPS = [
       'api/auth.ts',
       'api/scan.ts',
       'api/admin.ts',
-      'api/auth-yandex-callback.ts',
+      'api/auth-yandex.ts',
       'api/auth-exchange.ts',
       'api/account.ts',
       'api/diary.ts',
@@ -39,8 +39,7 @@ const GROUPS = [
     marker: 'oauth-core',
     canonical: 'server/oauth-core.ts',
     files: [
-      'api/auth-yandex-start.ts',
-      'api/auth-yandex-callback.ts',
+      'api/auth-yandex.ts',
       'api/auth-exchange.ts',
     ],
   },

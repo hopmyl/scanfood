@@ -5,8 +5,9 @@
  * GET /api/pro-recipe?id=<dish-id> → Bearer → { ok, id, ingredients, steps }
  *
  * Тексты ингредиентов и шагов авторских (PRO) блюд НЕ лежат в статическом
- * JS на GitHub Pages — их держит api/pro-recipes-data.ts (генерирует
- * scripts/strip-pro-recipes.mjs). Сервер отдаёт рецепт только пользователю
+ * JS на GitHub Pages — их держит lib/pro-recipes-data.ts (генерирует
+ * scripts/strip-pro-recipes.mjs; файл вне api/ — лимит Vercel Hobby ≤ 12
+ * функций). Сервер отдаёт рецепт только пользователю
  * с активным доступом: платный PRO/Семья (учитывая paid_until и членство в
  * семье владельца) или пробный период (trial_ends_at). Истёкшая подписка
  * или триал → 403 pro_required, фронт показывает витрину.
@@ -15,7 +16,8 @@
  * у /api/auth, /api/scan и /api/diary; всплесковый лимитер по uid.
  *
  * ⚠️ Файл самодостаточный: каноники auth-core продублированы ниже (как в
- * api/diary.ts), единая точка текстов — api/pro-recipes-data.ts (рядом с функцией, в бандл vite не импортируется).
+ * api/diary.ts), единая точка текстов — lib/pro-recipes-data.ts (вне api/
+ * из-за лимита Vercel Hobby; в бандл vite не импортируется).
  *
  * Env Vercel: DATABASE_URL, SESSION_SECRET.
  */
@@ -24,7 +26,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import postgres from 'postgres';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { PRO_RECIPES } from './pro-recipes-data';
+import { PRO_RECIPES } from '../lib/pro-recipes-data';
 
 /* ==================== Токены (каноник auth-core) ==================== */
 

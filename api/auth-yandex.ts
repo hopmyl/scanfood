@@ -1,15 +1,30 @@
 /**
- * Vercel serverless function: GET /api/auth-yandex-callback — возврат с Яндекс ID.
+ * Vercel serverless function: GET /api/auth-yandex — вход через Яндекс ID.
  *
- * Яндекс возвращает ?code&state. Здесь: проверка CSRF-метки → обмен code на
- * access_token (oauth.yandex.ru/token) → профиль (login.yandex.ru/info) →
- * находим пользователя по email (или создаём: без пароля, провайдер 'yandex',
- * пробный ПРО 7 дней как при обычной регистрации) → пишем в oauth_handshake
- * одноразовый код (5 мин) → 302 на SITE_URL/auth/finish?code=….
- * Сам Bearer-токен в URL не попадает: фронт меняет код через /api/auth-exchange.
+ * ОДИН обработчик на два публичных URL: лимит Hobby-плана Vercel — не больше
+ * 12 Serverless Functions, а в api/ стало 14 (запрошено владельцем
+ * 2026-12-07). Оба старых адреса работают через rewrites в vercel.json:
+ *   /api/auth-yandex-start    → /api/auth-yandex?route=start
+ *   /api/auth-yandex-callback → /api/auth-yandex?route=callback
+ * redirect_uri в приложении oauth.yandex.ru менять НЕ нужно: Яндекс по-
+ * прежнему возвращает пользователя на /api/auth-yandex-callback.
+ *
+ *   route=start → 302 на oauth.yandex.ru/authorize с CSRF-меткой state
+ *     (state = ts.rand.HMAC(secret, 'yandex-oauth:ts:rand'), см.
+ *     server/oauth-core.ts). БД не трогает: только подпись и редирект.
+ *   route=callback → возврат с Яндекса (?code&state): проверка state →
+ *     обмен code на access_token → профиль (login.yandex.ru/info) →
+ *     находим/создаём пользователя (без пароля, провайдер 'yandex', пробный
+ *     ПРО 7 дней как при обычной регистрации) → одноразовый код (5 мин) в
+ *     oauth_handshake → 302 на SITE_URL/auth/finish?code=… . Сам Bearer-токен
+ *     в URL не попадает: фронт меняет код через /api/auth-exchange.
+ *
+ * Какой из двух URL пришёл — detectRoute() (см. комментарий у функции):
+ * переписанный ?route=, оригинальный путь (req.url / x-vercel-rewrite),
+ * fallback по ?code от Яндекса.
  *
  * Env Vercel:
- *   DATABASE_URL           — Postgres; без него error=db_not_configured;
+ *   DATABASE_URL           — Postgres; нужен только колбэку (error=db_not_configured);
  *   SESSION_SECRET         — HMAC-секрет токенов и state;
  *   YANDEX_CLIENT_ID / YANDEX_CLIENT_SECRET — приложение oauth.yandex.ru;
  *   SITE_URL               — (опц.) сайт для возврата, по умолчанию scanrecipe.ru.
@@ -807,7 +822,7 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function callbackHandler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const redirectTo = (params: { code?: string; error?: string }) => {
     res.statusCode = 302;
     res.setHeader('Location', finishRedirect(siteUrl(), params));
@@ -915,4 +930,69 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   } finally {
     sql.end();
   }
+}
+
+/* ==================== Старт: 302 на oauth.yandex.ru/authorize ==================== */
+
+async function startHandler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const finish = (error: string) => {
+    res.statusCode = 302;
+    res.setHeader('Location', finishRedirect(siteUrl(), { error }));
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+  };
+
+  const clientId = (process.env.YANDEX_CLIENT_ID ?? '').trim();
+  const secret = (process.env.SESSION_SECRET ?? '').trim();
+  if (!clientId || !secret || secret.length < 32) return finish('oauth_not_configured');
+  if (req.method !== 'GET') {
+    res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: 'method_not_allowed' }));
+    return;
+  }
+
+  res.statusCode = 302;
+  res.setHeader(
+    'Location',
+    buildAuthorizeUrl(clientId, callbackUri(req), signOAuthState(secret)),
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.end();
+}
+
+/* ==================== Диспетчер: start или callback ==================== */
+
+/**
+ * Лимит Hobby-плана Vercel — 12 функций (запрошено владельцем 2026-12-07):
+ * два публичных URL ведут в один обработчик. Детект — от самого надёжного
+ * признака к дешёвому fallback:
+ *   1) путь в req.url (часть слоёв Vercel отдаёт функции оригинальный путь);
+ *   2) ?route=start|callback — так их переписывают rewrites в vercel.json;
+ *   3) заголовок x-vercel-rewrite (оригинальный путь при internal rewrite);
+ *   4) ?code в запросе — так отвечает только Яндекс (это колбэк);
+ *   5) ничего из перечисленного — считаем стартом (безопасный редирект).
+ */
+function detectRoute(req: IncomingMessage): 'start' | 'callback' {
+  const url = new URL(req.url ?? '/', 'https://localhost');
+  if (url.pathname.endsWith('/api/auth-yandex-start')) return 'start';
+  if (url.pathname.endsWith('/api/auth-yandex-callback')) return 'callback';
+
+  const route = url.searchParams.get('route');
+  if (route === 'start' || route === 'callback') return route;
+
+  const orig = req.headers['x-vercel-rewrite'];
+  const origStr = Array.isArray(orig) ? orig[0] : orig;
+  if (typeof origStr === 'string') {
+    if (origStr.includes('auth-yandex-start')) return 'start';
+    if (origStr.includes('auth-yandex-callback')) return 'callback';
+  }
+
+  if (url.searchParams.has('code')) return 'callback';
+  return 'start';
+}
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (detectRoute(req) === 'start') return startHandler(req, res);
+  return callbackHandler(req, res);
 }

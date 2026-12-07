@@ -9,6 +9,8 @@
   "rewrites": [
     { "source": "/admin", "destination": "/api/admin" },
     { "source": "/admin/", "destination": "/api/admin" },
+    { "source": "/api/auth-yandex-start", "destination": "/api/auth-yandex?route=start" },
+    { "source": "/api/auth-yandex-callback", "destination": "/api/auth-yandex?route=callback" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
