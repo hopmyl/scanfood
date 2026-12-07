@@ -35,10 +35,13 @@
     start). Оба старых адреса работают через rewrites в `vercel.json`
     (`/api/auth-yandex-start` → `/api/auth-yandex?route=start` и т. д.);
     redirect_uri в приложении oauth.yandex.ru менять не нужно.
-  - `api/pro-recipes-data.ts` (чистые данные, не эндпоинт) вынесен в
-    **`lib/pro-recipes-data.ts`**; импортируется только `api/pro-recipe.ts`
-    (`../lib/pro-recipes-data`). Путь регенерации — `SERVER_OUT` в
-    `scripts/strip-pro-recipes.mjs`; tsconfig include содержит `lib`.
+  - `api/pro-recipes-data.ts` (чистые данные, не эндпоинт) вынесен из api/:
+    сначала в `lib/` с относительным импортом — деплой прошёл, но функция
+    `/api/pro-recipe` упала с FUNCTION_INVOCATION_FAILED (рантайм Vercel не
+    разрешает относительные импорты даже для чистых данных). Итог: тексты
+    инлайнятся в `api/pro-recipe.ts` между маркерами
+    `//<SYNC:pro-recipes-data>`; регенерация — `scripts/strip-pro-recipes.mjs`
+    (пишет в блок), разовая миграция — `scripts/inline-pro-recipes-data.mjs`.
   - Итого функций ровно 12: account, admin, auth, auth-exchange, auth-yandex,
     barcode, diary, pay, pay-webhook, ping, pro-recipe, scan. Новые эндпоинты
     добавляй только парой к объединению, иначе деплой снова упадёт.

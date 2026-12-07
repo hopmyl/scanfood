@@ -8,9 +8,11 @@
  * Скрипт делает (однократно, идемпотентно):
  *  1) собирает полные тексты всех PRO-блюд (PRO_DISH_IDS) из текущей базы
  *     через esbuild-бандл src/data/dishes.ts;
- *  2) генерирует lib/pro-recipes-data.ts — серверный источник рецептов
- *     (импортируется ТОЛЬКО api/pro-recipe.ts, в клиентскую сборку не попадает;
- *     файл вне api/ — лимит Vercel Hobby ≤ 12 Serverless Functions);
+ *  2) инлайнит тексты рецептов в api/pro-recipe.ts между маркерами
+ *     //<SYNC:pro-recipes-data> … //</SYNC:pro-recipes-data> (в клиентскую
+ *     сборку не попадает). НЕ выносить в отдельный файл с относительным
+ *     импортом: рантайм Vercel не разрешает его даже для чистых данных —
+ *     FUNCTION_INVOCATION_FAILED, проверено живым деплоем 2026-12-07.
  *  3) генерирует src/data/protein-tags.ts — теги белка для фильтра
  *     «говядина/свинина/баранина/фарш» (считаются ДО вырезания текстов);
  *  4) правит src/data/*.ts: у PRO-блюд ingredients/steps заменяются на []
@@ -92,8 +94,10 @@ const tagStat = {};
 for (const t of Object.values(proteinMap)) for (const x of t) tagStat[x] = (tagStat[x] ?? 0) + 1;
 console.log('теги белка:', JSON.stringify(tagStat));
 
-// ---------- 3. Генерация lib/pro-recipes-data.ts (только если есть что переносить) ----------
-const SERVER_OUT = join(ROOT, 'lib', 'pro-recipes-data.ts');
+// ---------- 3. Инлайн данных в api/pro-recipe.ts (только если есть что переносить) ----------
+const TARGET = join(ROOT, 'api', 'pro-recipe.ts');
+const BEGIN = '//<SYNC:pro-recipes-data>';
+const END = '//</SYNC:pro-recipes-data>';
 if (recipes.size > 0) {
   /** Объектный литерал ингредиента без кавычек на ключах — как в src/data */
   const ingLit = (i) => {
@@ -108,38 +112,35 @@ if (recipes.size > 0) {
     const steps = r.steps.map((s) => `      ${JSON.stringify(s)},`).join('\n');
     return `  '${id}': {\n    ingredients: [\n${ings}\n    ],\n    steps: [\n${steps}\n    ],\n  },`;
   });
-  const body = `/**
- * GENERATED FILE — не править руками.
- * Источник: scripts/strip-pro-recipes.mjs (запрос владельца 2026-12-06: тексты
- * PRO-рецептов не уходят в статический JS на GitHub Pages, их отдаёт
- * api/pro-recipe.ts после проверки подписки/триала).
- * Путь: lib/pro-recipes-data.ts — вне api/, потому что Vercel Hobby считает
- * функцией КАЖДЫЙ файл в api/ (лимит 12, запрошено владельцем 2026-12-07).
- * Реципиент: api/pro-recipe.ts. В клиентскую сборку (vite) не импортируется.
- */
+  const body = `export interface ProIngredient {
+    name: string;
+    qty?: number;
+    unit?: string;
+    note?: string;
+  }
 
-export interface ProIngredient {
-  name: string;
-  qty?: number;
-  unit?: string;
-  note?: string;
-}
+  export interface ProRecipe {
+    ingredients: ProIngredient[];
+    steps: string[];
+  }
 
-export interface ProRecipe {
-  ingredients: ProIngredient[];
-  steps: string[];
-}
-
-export const PRO_RECIPES: Record<string, ProRecipe> = {
-${entries.join('\n')}
-};
-`;
-  writeFileSync(SERVER_OUT, body);
-  console.log(`lib/pro-recipes-data.ts: ${recipes.size} рецептов, ${(body.length / 1024).toFixed(0)} KB`);
-} else if (!existsSync(SERVER_OUT)) {
-  throw new Error('Тексты уже вырезаны, но lib/pro-recipes-data.ts отсутствует — данных для эндпоинта нет!');
+  export const PRO_RECIPES: Record<string, ProRecipe> = {
+  ${entries.join('\n')}
+  };
+  `;
+  let target = readFileSync(TARGET, 'utf8');
+  if (!target.includes(BEGIN) || !target.includes(END)) {
+    throw new Error('api/pro-recipe.ts: нет маркеров //<SYNC:pro-recipes-data>');
+  }
+  const bStart = target.indexOf(BEGIN);
+  const bEnd = target.indexOf(END);
+  target = target.slice(0, bStart + BEGIN.length) + '\n' + body.trim() + '\n' + target.slice(bEnd);
+  writeFileSync(TARGET, target, 'utf8');
+  console.log(`api/pro-recipe.ts: инлайн ${recipes.size} рецептов, ${(body.length / 1024).toFixed(0)} KB`);
+} else if (!readFileSync(TARGET, 'utf8').includes('export const PRO_RECIPES')) {
+  throw new Error('Тексты уже вырезаны, но в api/pro-recipe.ts нет блока PRO_RECIPES — данных для эндпоинта нет!');
 } else {
-  console.log('lib/pro-recipes-data.ts уже существует, тексты уже вырезаны — файл не трогаю');
+  console.log('api/pro-recipe.ts: блок PRO_RECIPES уже заполнен — файл не трогаю');
 }
 
 // ---------- 4. Генерация src/data/protein-tags.ts ----------
