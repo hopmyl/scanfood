@@ -8,10 +8,13 @@
  * После успешной оплаты ЮKassa шлёт уведомление на /api/pay-webhook (см. там):
  * включается тариф users.plan и продлевается users.paid_until.
  *
- * Чеки НПД: ЮKassa регистрирует чек в «Мой налог» автоматически при
- * payment.succeeded, если передан receipt (email покупателя + позиция) и в
- * кабинете ЮKassa подключена интеграция с «Мой налог». vat_code не передаём —
- * это поле 54-ФЗ, у НПД его нет.
+ * Чеки НПД: владелец — самозанятый (НПД, онлайн-кассы 54-ФЗ в ЮKassa нет),
+ * поэтому receipt по умолчанию НЕ передаётся: с чеком ЮKassa отвечала
+ * 400 invalid_request — Invalid request parameter: receipt.items[0].vat_code
+ * (создание платежа падало целиком, 2026-12-07). Чек регистрируется в
+ * «Мой налог» со стороны ЮKassa. Если позже понадобится чек 54-ФЗ (ИП/касса) —
+ * включить env YKASSA_SEND_RECEIPT=true: тогда receipt уйдёт с vat_code: 1
+ * (integer — строка невалидна; 1 = «без НДС»).
  *
  * Env Vercel: DATABASE_URL, SESSION_SECRET (как у api/auth.ts),
  * YKASSA_SECRET_KEY (секретный ключ магазина ЮKassa). shopId зашит дефолтом
@@ -761,27 +764,39 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     const info = PAY_PRODUCTS[product];
     const amountValue = (info.amountKop / 100).toFixed(2);
 
-    // Чек НПД: позиция + email покупателя. vat_code не нужен (это 54-ФЗ,
-    // у НПД налога нет); payment_subject 'service' — цифровая услуга-подписка.
-    const paymentBody = {
+    // Тело платежа: только базовые поля. receipt НЕ передаём — владелец
+    // самозанятый (НПД): ЮKassa отвечала 400 invalid_request
+    // receipt.items[0].vat_code. Для будущего ИП/кассы: YKASSA_SEND_RECEIPT=true
+    // (vat_code — строго integer, строка тоже даёт 400).
+    const paymentBody: Record<string, unknown> = {
       amount: { value: amountValue, currency: 'RUB' },
       capture: true, // одностадийный платёж — списание сразу
       confirmation: { type: 'redirect', return_url: RETURN_URL },
       description: info.description,
       metadata: { uid: u.id, product },
-      receipt: {
-        customer: { email: u.email },
-        items: [
-          {
-            description: info.description,
-            quantity: '1.00',
-            amount: { value: amountValue, currency: 'RUB' },
-            payment_mode: 'full_payment',
-            payment_subject: 'service',
-          },
-        ],
-      },
     };
+
+    // Чек 54-ФЗ — только по явному флагу (ИП/ООО с кассой). Нужен email
+    // покупателя; vat_code: 1 — integer (строка невалидна для API).
+    if (process.env.YKASSA_SEND_RECEIPT === 'true') {
+      if (u.email) {
+        paymentBody.receipt = {
+          customer: { email: u.email },
+          items: [
+            {
+              description: info.description,
+              quantity: '1.00',
+              amount: { value: amountValue, currency: 'RUB' },
+              payment_mode: 'full_payment',
+              payment_subject: 'service',
+              vat_code: 1,
+            },
+          ],
+        };
+      } else {
+        console.warn('[pay] YKASSA_SEND_RECEIPT=true, но у пользователя нет email — чек пропущен');
+      }
+    }
 
     let ykRes: Response;
     try {
