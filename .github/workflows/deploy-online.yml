@@ -1,0 +1,35 @@
+name: Deploy to .online
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Ветка для сборки'
+        required: true
+        default: 'online-experiments'
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm install
+      - run: npm run build
+        env:
+          VITE_SCAN_API_URL: https://scanfood-lac.vercel.app
+      - name: Push to scanrecipe.online
+        run: |
+          cd dist
+          git init -q -b main
+          git config user.name deploy-bot
+          git config user.email deploy@local
+          git add -A
+          git commit -qm "deploy-online from ${{ inputs.branch }}"
+          git push -q --force "https://x-access-token:${{ secrets.DEPLOY_TOKEN }}@github.com/hopmyl/scanrecipe-online.git" main
+          echo "Done: https://scanrecipe.online"
