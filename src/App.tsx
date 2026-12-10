@@ -17,12 +17,15 @@ import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
 import { ymHit } from './lib/analytics';
 
-/** При переходе на новый экран скроллим окно наверх и шлём просмотр в Метрику */
+/** При переходе на новый экран скроллим main наверх и шлём просмотр в Метрику */
 function ScrollToTop() {
   const { pathname, search } = useLocation();
   const firstRender = useRef(true);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    // Скролл в main (layout h-dvh), не в window — иначе после правки меню страница «залипает»
+    const main = document.querySelector('main');
+    if (main) main.scrollTop = 0;
+    else window.scrollTo(0, 0);
     // init счётчика сам отправил первый просмотр — hit только на сменах маршрута
     if (firstRender.current) {
       firstRender.current = false;
@@ -42,11 +45,10 @@ export default function App() {
   }, [theme]);
 
   return (
-    <div className="min-h-screen bg-app text-ink">
+    <div className="flex h-dvh flex-col bg-app text-ink">
       <ScrollToTop />
-      <main className="mx-auto w-full max-w-[1160px] px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-5 md:px-6">
-        {/* Контейнер 1160px с отступами 16–24px; нижний отступ ≥96px —
-            парящая капсула навигации никогда не перекрывает футер и кнопки */}
+      {/* Скролл только в main: капсула навигации снизу в dock, не поверх текста */}
+      <main className="mx-auto w-full max-w-[1160px] flex-1 overflow-y-auto px-4 pt-3 pb-4 sm:px-5 md:px-6">
         <Routes>
           <Route path="/" element={<CatalogScreen />} />
           <Route path="/dish/:id" element={<DishScreen />} />

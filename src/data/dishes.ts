@@ -311,8 +311,11 @@ export const SCAN_POOL: string[] = FRIDGE_PRODUCTS.filter((p) => p.inFridge).map
 /** Подборка «пополнить запасы» на экране шкафчика */
 export const SHELF_POOL: string[] = FRIDGE_PRODUCTS.filter((p) => p.inShelf).map((p) => p.name);
 
-/** Стартовый набор запасов для новых пользователей */
-export const DEFAULT_PANTRY: string[] = [
+/**
+ * Старый демо-набор (13 позиций) — нужен migrate в store,
+ * чтобы у гостей, которые его не трогали, остался только пример.
+ */
+export const LEGACY_DEFAULT_PANTRY: string[] = [
   'Мука',
   'Яйца',
   'Молоко',
@@ -327,6 +330,9 @@ export const DEFAULT_PANTRY: string[] = [
   'Сыр',
   'Картофель',
 ];
+
+/** Стартовый набор запасов: минимальный пример (сахар и соль), не полный холодильник */
+export const DEFAULT_PANTRY: string[] = ['Сахар', 'Соль'];
 
 import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';

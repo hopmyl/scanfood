@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_PANTRY } from '../data/dishes';
+import { DEFAULT_PANTRY, LEGACY_DEFAULT_PANTRY } from '../data/dishes';
+
+/** Сравнить два списка запасов без учёта порядка */
+function samePantry(a: string[] | undefined, b: string[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((name, i) => name === right[i]);
+}
 
 /** Профиль пользователя — ровно та же структура, что в твоём проекте */
 export interface UserProfile {
@@ -278,9 +286,14 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'skan-recept-store', // ключ в localStorage
-      version: 7,
+      version: 8,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<AppState>;
+        // v8: демо-кладовая — сахар и соль. Меняем только нетронутый старый набор из 13.
+        const pantry =
+          version < 8 && samePantry(state.pantry, LEGACY_DEFAULT_PANTRY)
+            ? DEFAULT_PANTRY
+            : (state.pantry ?? DEFAULT_PANTRY);
         return {
           userProfile: state.userProfile ?? {
             isPro: false,
@@ -289,7 +302,7 @@ export const useAppStore = create<AppState>()(
           },
           favorites: state.favorites ?? [],
           shoppingList: state.shoppingList ?? [],
-          pantry: state.pantry ?? DEFAULT_PANTRY,
+          pantry,
           pantryExpiry: state.pantryExpiry ?? {},
           // v7: дизайн «Спокойный планировщик» — дефолт снова светлый; явно
           // выбранная тема пользователя сохраняется (включая тёмные)
