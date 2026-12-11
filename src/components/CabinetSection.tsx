@@ -170,7 +170,7 @@ function SubscriptionCard({ data }: { data: CabinetData }) {
             className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
             <Crown size={14} className="fill-current" />
-            Оформить PRO — от 199 ₽/мес
+            Оформить PRO — от 399 ₽/мес
           </Link>
         </>
       ) : (
@@ -184,7 +184,7 @@ function SubscriptionCard({ data }: { data: CabinetData }) {
             className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
             <Crown size={14} className="fill-current" />
-            Оформить PRO — от 199 ₽/мес
+            Оформить PRO — от 399 ₽/мес
           </Link>
         </>
       )}
@@ -346,7 +346,7 @@ function FamilyCard({ data, reload }: { data: CabinetData; reload: () => Promise
             className="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-pro py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
             <Crown size={14} className="fill-current" />
-            Тариф Семья — 890 ₽/мес (8 900 ₽/год)
+            Тариф Семья — 1 490 ₽/мес (12 900 ₽/год)
           </Link>
           <JoinBlock reload={reload} />
         </>

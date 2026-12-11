@@ -1,7 +1,7 @@
 /**
- * Тарифы PRO (финал, 02.12):
- *   Лайт 0 ₽ — 1 скан/нед · PRO 199 ₽/мес или 1 490 ₽/год — 5 скан/нед ·
- *   PRO Семья 890 ₽/мес или 8 900 ₽/год — 25 скан/нед, до 5 устройств.
+ * Тарифы PRO (запуск):
+ *   Лайт 0 ₽ — 1 скан/нед · PRO 399 ₽/мес или 3 490 ₽/год — 5 скан/нед ·
+ *   PRO Семья 1 490 ₽/мес или 12 900 ₽/год — 25 скан/нед, до 5 устройств.
  *
  * Этап 2 (оплата, ЮKassa): кнопка тарифа создаёт платёж (redirect на
  * страницу ЮKassa — карты, SberPay, T-Pay, СБП), после оплаты возвращаемся
@@ -43,7 +43,10 @@ import { createPayment, type PayProduct } from '../lib/auth-client';
 import { cn, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 
-const PER_MONTH_PRICE = 199;
+const PER_MONTH_PRICE = 399;
+const FAMILY_MONTH_PRICE = 1490;
+const PRO_YEAR_PRICE = 3490;
+const FAMILY_YEAR_PRICE = 12900;
 
 /**
  * Иконки подборок — монохромные SVG вместо эмодзи (баг-репорт 2026-12-05 №2:
@@ -77,15 +80,15 @@ const TIERS: Tier[] = [
     titleRu: 'PRO Месяц',
     priceRub: PER_MONTH_PRICE,
     perShort: '/мес',
-    perLine: `${PER_MONTH_PRICE} ₽ в месяц`,
-    noteRu: 'Попробовать без обязательств',
+    perLine: `${PER_MONTH_PRICE} ₽ в месяц · ≈ ${Math.round(PER_MONTH_PRICE / 30)} ₽/день`,
+    noteRu: 'ИИ-скан, БЖУ и авторские рецепты',
   },
   {
     id: 'pro_year',
     titleRu: 'PRO Год',
-    priceRub: 1490,
+    priceRub: PRO_YEAR_PRICE,
     perShort: '/год',
-    perLine: '≈ 124 ₽ в месяц',
+    perLine: `≈ ${Math.round(PRO_YEAR_PRICE / 12)} ₽ в месяц`,
     hit: true,
     oldPrice: PER_MONTH_PRICE * 12,
     noteRu: 'Один платёж за год — без ежемесячных списаний',
@@ -93,7 +96,7 @@ const TIERS: Tier[] = [
   {
     id: 'family_month',
     titleRu: 'PRO Семья',
-    priceRub: 890,
+    priceRub: FAMILY_MONTH_PRICE,
     perShort: '/мес',
     perLine: '25 сканов в неделю · до 5 устройств',
     noteRu: 'Общая Кладовая и синхронный список покупок',
@@ -101,10 +104,10 @@ const TIERS: Tier[] = [
   {
     id: 'family_year',
     titleRu: 'PRO Семья Год',
-    priceRub: 8900,
+    priceRub: FAMILY_YEAR_PRICE,
     perShort: '/год',
-    perLine: '≈ 742 ₽ в месяц',
-    oldPrice: 890 * 12,
+    perLine: `≈ ${Math.round(FAMILY_YEAR_PRICE / 12)} ₽ в месяц`,
+    oldPrice: FAMILY_MONTH_PRICE * 12,
     noteRu: 'Год семейного доступа · до 5 устройств',
   },
 ];
@@ -172,7 +175,7 @@ export default function ProScreen() {
     return setPageMeta({
       title: 'Тарифы PRO — СканРецепт',
       description:
-        'PRO 199 ₽/мес, год 1 490 ₽, Семья 890 ₽/мес или 8 900 ₽/год. Скан продуктов, Кладовая, КБЖУ.',
+        'PRO 399 ₽/мес, год 3 490 ₽, Семья 1 490 ₽/мес или 12 900 ₽/год. Скан продуктов, Кладовая, КБЖУ.',
       path: '/pro',
     });
   }, []);
