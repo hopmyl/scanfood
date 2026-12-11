@@ -61,13 +61,15 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
         run: |
-          if [ -z "$TG_BOT_TOKEN" ] || [ -z "$TG_CHANNEL" ]; then
-            echo "Нужны секреты TG_BOT_TOKEN и TG_CHANNEL (не DEPLOY_TOKEN)."
-            echo "Канал: @scanrecipe. Бот должен быть админом канала."
+          if [ -z "$TG_BOT_TOKEN" ]; then
+            echo "Нужен секрет TG_BOT_TOKEN (не DEPLOY_TOKEN)."
+            echo "Бот должен быть админом канала @scanrecipe."
             exit 1
           fi
+          CHANNEL="${TG_CHANNEL:-@scanrecipe}"
           umask 077
-          printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$TG_CHANNEL" > scripts/.env
+          printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$CHANNEL" > scripts/.env
+          echo "Канал: $CHANNEL"
 
       - name: Publish slot
         run: node scripts/tg-content.mjs --publish --slot "${{ steps.slot.outputs.value }}"

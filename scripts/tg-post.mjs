@@ -23,11 +23,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export function loadTgEnv() {
   const env = {};
   const p = resolve(ROOT, 'scripts/.env');
-  if (!existsSync(p)) return env;
-  for (const line of readFileSync(p, 'utf8').split('\n')) {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  if (existsSync(p)) {
+    for (const line of readFileSync(p, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
   }
+  // Секреты CI / окружение имеют приоритет над файлом
+  if (process.env.TG_BOT_TOKEN) env.TG_BOT_TOKEN = process.env.TG_BOT_TOKEN;
+  if (process.env.TG_CHANNEL) env.TG_CHANNEL = process.env.TG_CHANNEL;
+  // Канал по умолчанию — https://t.me/scanrecipe
+  if (!env.TG_CHANNEL) env.TG_CHANNEL = '@scanrecipe';
   return env;
 }
 
