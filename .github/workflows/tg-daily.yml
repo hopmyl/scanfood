@@ -1,0 +1,69 @@
+# Автопостинг в Telegram-канал СканРецепт
+# 11:00 МСК = 08:00 UTC, 17:00 МСК = 14:00 UTC
+#
+# Секреты репозитория (Settings → Secrets → Actions):
+#   TG_BOT_TOKEN  — токен бота от @BotFather (бот — админ канала)
+#   TG_CHANNEL    — @scanrecipe или числовой id канала
+name: Telegram daily posts
+
+on:
+  schedule:
+    - cron: '0 8 * * *' # 11:00 Europe/Moscow
+    - cron: '0 14 * * *' # 17:00 Europe/Moscow
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Слот: morning (11:00 рецепт) или day (17:00 совет)'
+        required: true
+        default: 'morning'
+        type: choice
+        options:
+          - morning
+          - day
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Determine slot
+        id: slot
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 8 * * *" ]; then
+            echo "value=morning" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=day" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write Telegram env
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+        run: |
+          if [ -z "$TG_BOT_TOKEN" ] || [ -z "$TG_CHANNEL" ]; then
+            echo "Нужны секреты TG_BOT_TOKEN и TG_CHANNEL в настройках репозитория."
+            exit 1
+          fi
+          umask 077
+          printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$TG_CHANNEL" > scripts/.env
+
+      - name: Publish slot
+        run: node scripts/tg-content.mjs --publish --slot "${{ steps.slot.outputs.value }}"
+
+      - name: Scrub env
+        if: always()
+        run: rm -f scripts/.env

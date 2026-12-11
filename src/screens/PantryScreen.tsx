@@ -203,8 +203,11 @@ export default function PantryScreen() {
       <header className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-ink">Кладовая</h1>
         <p className="text-xs text-ink-2 tabular-nums">
-          {pantry.length} {pluralRu(pantry.length, 'продукт', 'продукта', 'продуктов')} в запасах —
-          из них подбираются рецепты
+          {pantry.length === 0
+            ? 'Запасы пусты — добавьте продукты, чтобы подобрать рецепты'
+            : pantry.length <= 2
+              ? `${pantry.length} ${pluralRu(pantry.length, 'продукт', 'продукта', 'продуктов')} — пример; пополните кладовую для подбора`
+              : `${pantry.length} ${pluralRu(pantry.length, 'продукт', 'продукта', 'продуктов')} в запасах — из них подбираются рецепты`}
         </p>
       </header>
 

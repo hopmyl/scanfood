@@ -7,6 +7,7 @@ import {
   DISHES,
   FRIDGE_PRODUCTS,
   PRODUCT_BY_NAME,
+  SHELF_POOL,
   isBaseIngredient,
   type Dish,
 } from '../data/dishes';
@@ -76,6 +77,7 @@ export interface MatchResult {
 /** Сопоставить все блюда базы с доступными продуктами */
 export function matchDishes(available: string[]): MatchResult {
   const canCook: Dish[] = [];
+  /** Ключ — канонический продукт («Курица»), иначе сырое имя ингредиента */
   const missingMap = new Map<string, Dish[]>();
   let far = 0;
 
@@ -88,9 +90,12 @@ export function matchDishes(available: string[]): MatchResult {
     if (missing.length === 0) {
       canCook.push(dish);
     } else if (missing.length === 1) {
-      const arr = missingMap.get(missing[0]) ?? [];
-      arr.push(dish);
-      missingMap.set(missing[0], arr);
+      const raw = missing[0];
+      const key = canonicalProduct(raw) ?? raw;
+      const arr = missingMap.get(key) ?? [];
+      // одно блюдо не дублируем, если несколько ингредиентов схлопнулись в один продукт
+      if (!arr.some((d) => d.id === dish.id)) arr.push(dish);
+      missingMap.set(key, arr);
     } else {
       far++;
     }
@@ -102,7 +107,12 @@ export function matchDishes(available: string[]): MatchResult {
       emoji: emojiFor(ingredient),
       dishes: [...dishes].sort((a, b) => a.kcal - b.kcal),
     }))
-    .sort((a, b) => b.dishes.length - a.dishes.length);
+    // Не предлагаем «добавь отбивные → откроется отбивная» и прочий шум
+    .filter((g) => !isTrivialHeroMissing(g.ingredient, g.dishes))
+    .filter((g) => !UMBRELLA_PRODUCTS.has(g.ingredient))
+    // Сначала то, что открывает больше рецептов; одиночки — только полка/частые продукты
+    .filter((g) => g.dishes.length >= 2 || SHELF_POOL.includes(g.ingredient))
+    .sort((a, b) => b.dishes.length - a.dishes.length || a.ingredient.localeCompare(b.ingredient, 'ru'));
 
   return { canCook, missingGroups, far };
 }
@@ -135,4 +145,46 @@ export function emojiFor(ingredientName: string): string {
     if (p.keys.some((k) => n.includes(k))) return p.emoji;
   }
   return '🥫';
+}
+
+/**
+ * Каноническое имя продукта из справочника (для «В запасы» и группировки
+ * «не хватает одного»). «Куриные бёдра» / «куриное филе» → «Курица».
+ * Берём самое длинное совпадение ключа, чтобы «арахисовая паста» не
+ * схлопывалась в макаронную «Паста».
+ */
+export function canonicalProduct(ingredientName: string): string | null {
+  const n = ingredientName.toLowerCase();
+  const isPaste = PASTE_INGREDIENT_RE.test(n);
+  let best: { name: string; score: number } | null = null;
+  for (const p of FRIDGE_PRODUCTS) {
+    for (const k of p.keys) {
+      if (!n.includes(k)) continue;
+      // Макаронная «Паста» не покрывает арахисовую/томатную/мисо-пасту
+      if (isPaste && p.name === 'Паста') continue;
+      if (isPaste && !PASTE_KEY_RE.test(k) && !PASTE_KEY_RE.test(p.name.toLowerCase())) continue;
+      const score = k.length;
+      if (!best || score > best.score) best = { name: p.name, score };
+    }
+  }
+  return best?.name ?? null;
+}
+
+/** Слишком общие позиции справочника — плохие подсказки «добавь X» */
+const UMBRELLA_PRODUCTS = new Set(['Соусы и заправки']);
+
+/**
+ * Подсказка «добавь X» бессмысленна, если X — суть единственного блюда
+ * («свиные отбивные» → «свиная отбивная»). Такие строки не показываем.
+ */
+function isTrivialHeroMissing(ingredient: string, dishes: Dish[]): boolean {
+  if (dishes.length !== 1) return false;
+  const dishName = dishes[0].nameRu.toLowerCase();
+  const tokens = ingredient
+    .toLowerCase()
+    .split(/[^a-zа-яё0-9]+/i)
+    .filter((t) => t.length >= 4);
+  if (tokens.length === 0) return false;
+  const hits = tokens.filter((t) => dishName.includes(t) || dishName.includes(t.slice(0, 5)));
+  return hits.length >= Math.ceil(tokens.length / 2);
 }
