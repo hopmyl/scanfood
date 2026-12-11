@@ -52,8 +52,8 @@ export type Plan = 'lite' | 'pro' | 'family';
 /** Недельные лимиты сканов НА АККАУНТ (финальные тарифы, согласованы 2026-12-01) */
 export const PLAN_SCANS_PER_WEEK: Record<Plan, number> = {
   lite: 1, // Лайт 0₽
-  pro: 5, // PRO 199₽/мес или 1490₽/год
-  family: 25, // Семья 890₽/мес или 8900₽/год
+  pro: 5, // PRO 399₽/мес или 3490₽/год
+  family: 25, // Семья 1490₽/мес или 12900₽/год
 };
 
 export const PLAN_LABELS_RU: Record<Plan, string> = {
@@ -262,35 +262,36 @@ export interface PayProductInfo {
 }
 
 /**
- * Продукты подписки. Суммы совпадают с Офертой v2 и ProScreen (финал 02.12):
- * PRO 199 ₽/мес или 1 490 ₽/год; PRO Семья 890 ₽/мес или 8 900 ₽/год.
+ * Продукты подписки. Суммы совпадают с Офертой и ProScreen (запуск):
+ * PRO 399 ₽/мес или 3 490 ₽/год; PRO Семья 1 490 ₽/мес или 12 900 ₽/год.
+ * Лимиты сканов без изменений: PRO 5/нед, Семья 25/нед на аккаунт.
  */
 export const PAY_PRODUCTS: Record<PayProduct, PayProductInfo> = {
   pro_month: {
     plan: 'pro',
     months: 1,
-    amountKop: 19900,
+    amountKop: 39900,
     titleRu: 'PRO Месяц',
     description: 'СканРецепт PRO — подписка на 1 месяц',
   },
   pro_year: {
     plan: 'pro',
     months: 12,
-    amountKop: 149000,
+    amountKop: 349000,
     titleRu: 'PRO Год',
     description: 'СканРецепт PRO — подписка на 1 год',
   },
   family_month: {
     plan: 'family',
     months: 1,
-    amountKop: 89000,
+    amountKop: 149000,
     titleRu: 'PRO Семья',
     description: 'СканРецепт PRO Семья — подписка на 1 месяц',
   },
   family_year: {
     plan: 'family',
     months: 12,
-    amountKop: 890000,
+    amountKop: 1290000,
     titleRu: 'PRO Семья (год)',
     description: 'СканРецепт PRO Семья — подписка на 1 год',
   },

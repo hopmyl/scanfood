@@ -337,6 +337,7 @@ export const DEFAULT_PANTRY: string[] = ['Сахар', 'Соль'];
 import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
 import { DISHES_BEEF } from './dishes-beef';
+import { DISHES_GAP_SOUPS } from './dishes-gap-soups';
 import { PROTEIN_TAG_MAP } from './protein-tags';
 
 /** Полный массив до фильтра фото (экспорт для скриптов обслуживания: strip-pro-recipes и др.) */
@@ -1140,6 +1141,8 @@ export const ALL_DISHES: Dish[] = [
   // ==================== v4: +300 блюд 9 мировых кухонь ====================
   ...DISHES_WORLD,
   ...DISHES_BEEF,
+  // ==================== добор слабых категорий (супы / завтраки / рыба) ====================
+  ...DISHES_GAP_SOUPS,
 ];
 
 // ==================== Кухни: тип и подписи фильтра ====================
