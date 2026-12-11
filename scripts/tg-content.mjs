@@ -8,19 +8,22 @@
  * Про «сканирование бумажных рецептов» писать НЕЛЬЗЯ — такой фичи нет.
  * Автопроверка: scripts/tg-critic.mjs (запускается автоматически, FAIL = exit 3).
  *
+ * Формат канала (утверждён владельцем): вариант B «рецепт + разбор».
+ * Обращение в канале — на «вы» (на сайте — «Вы»). Фото рецептов — из каталога.
+ *
  * Расписание канала (МСК):
- *   11:00 — рецепт дня с фото (slot morning)
+ *   11:00 — рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
  *   17:00 — совет / разбор функции сайта (slot day)
- *   evening (опрос) — только вручную, в автопостинг не входит
+ *   20:00 — опрос: какой рецепт разобрать завтра (slot evening)
  *
  * Использование:
  *   node scripts/tg-content.mjs                        — пак на сегодня (dry-run + критик)
  *   node scripts/tg-content.mjs --date 2026-12-03      — пак на конкретную дату
- *   node scripts/tg-content.mjs --publish              — опубликовать morning+day (нужен scripts/.env)
+ *   node scripts/tg-content.mjs --publish              — опубликовать morning+day+evening (нужен scripts/.env)
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
  *
  * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
- * CI: .github/workflows/tg-daily.yml (cron 08:00 и 14:00 UTC = 11:00 и 17:00 МСК).
+ * CI: .github/workflows/tg-daily.yml (11:00 / 17:00 / 20:00 МСК).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -90,32 +93,71 @@ function pickDishes(DISHES, dateKey) {
   return { dayNum, dishOfDay, poll };
 }
 
-// ---------- 4. Тексты постов ----------
+// ---------- 4. Тексты постов (формат B) ----------
+function formatIngredient(i) {
+  const q = i.qty != null ? ` — ${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.note ? ` — ${i.note}` : '';
+  return `• ${esc(i.name)}${esc(q)}`;
+}
+
 function tgCaption(dish, cat, cta) {
   const meta = cat[dish.category] || {};
-  return [
+  const ings = (dish.ingredients || []).slice(0, 5).map(formatIngredient);
+  const steps = (dish.steps || []).slice(0, 3).map((s, n) => `${n + 1}. ${esc(s)}`);
+  const lines = [
     `<b>${esc(dish.nameRu)}</b> ${meta.emoji || '🍽'}`,
     `${meta.labelRu || dish.category} • ⏱ ${dish.timeMin ? dish.timeMin + ' мин' : 'время на сайте'} • 🔥 ${dish.kcal} ккал • сложность: ${DIFF_LABEL[dish.difficulty] || 'средняя'}`,
     '',
-    `Полный рецепт с шагами и фото:`,
+  ];
+  if (ings.length) {
+    lines.push('Что нужно:', ...ings, '');
+  }
+  if (steps.length) {
+    lines.push('Как готовить:', ...steps, '');
+  }
+  lines.push(
+    'Полный рецепт с шагами и фото:',
     `<a href="${SITE}/dish/${dish.id}">${SITE}/dish/${dish.id}</a>`,
     '',
     cta,
-  ].join('\n');
+  );
+  let text = lines.join('\n');
+  // Лимит подписи Telegram — 1024. Если длиннее: убираем ингредиенты, оставляем шаги.
+  if (text.length > 1024 && ings.length) {
+    text = [
+      `<b>${esc(dish.nameRu)}</b> ${meta.emoji || '🍽'}`,
+      `${meta.labelRu || dish.category} • ⏱ ${dish.timeMin ? dish.timeMin + ' мин' : 'время на сайте'} • 🔥 ${dish.kcal} ккал • сложность: ${DIFF_LABEL[dish.difficulty] || 'средняя'}`,
+      '',
+      ...(steps.length ? ['Как готовить:', ...steps, ''] : []),
+      'Полный рецепт с шагами и фото:',
+      `<a href="${SITE}/dish/${dish.id}">${SITE}/dish/${dish.id}</a>`,
+      '',
+      cta,
+    ].join('\n');
+  }
+  return text.slice(0, 1024);
 }
 
-function tipText(tipRaw) {
+/** Чередование: функция сайта / совет / сценарий. */
+function tipKind(dayNum) {
+  const kinds = ['feature', 'tip', 'feature', 'tip', 'feature', 'howto', 'howto'];
+  return kinds[dayNum % 7];
+}
+
+function tipText(tipRaw, dayNum) {
+  const kind = tipKind(dayNum);
+  const title =
+    kind === 'feature' ? '🔍 <b>Разбор функции</b>' : kind === 'howto' ? '🧭 <b>Как пользоваться</b>' : '💡 <b>Совет дня</b>';
   return [
-    `💡 <b>Совет дня</b>`,
+    title,
     '',
     esc(tipRaw),
     '',
-    `Каталог рецептов: <a href="${SITE}">${SITE.replace('https://', '')}</a>`,
+    `Попробуйте на <a href="${SITE}">scanrecipe.ru</a>`,
   ].join('\n');
 }
 
 function pollText(dishOfDay) {
-  return `Какой рецепт разобрать в завтрашнем посте? Голосуйте 👇 (сегодня был «${dishOfDay.nameRu}»)`;
+  return `Какой рецепт разобрать завтра? Голосуйте 👇 (сегодня: «${dishOfDay.nameRu}»)`;
 }
 
 function vkPost(dish, cat) {
@@ -181,7 +223,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
   const cta = APPROVED_CTAS[dayNum % APPROVED_CTAS.length];
   const cap = tgCaption(dishOfDay, cat, cta);
   const tgMorning = { kind: 'photo', image: resolve(ROOT, 'public' + dishOfDay.image), text: cap };
-  const tgDay = { kind: 'text', text: tipText(tipRaw) };
+  const tgDay = { kind: 'text', text: tipText(tipRaw, dayNum) };
   const tgEvening = {
     kind: 'poll',
     question: pollText(dishOfDay),
@@ -198,7 +240,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     `Рецепт дня: **${dishOfDay.nameRu}** (id \`${dishOfDay.id}\`, фото \`public${dishOfDay.image}\`).`,
     `Опрос вечера — подписчики голосуют, какой рецепт разобрать в завтрашнем посте. Варианты: ${poll.map((d) => d.nameRu).join('; ')}.`,
     '',
-    '## Телеграм — пост 1, 11:00 МСК: рецепт дня с фото',
+    '## Телеграм — пост 1, 11:00 МСК: рецепт дня с фото (формат B)',
     '',
     '```html',
     cap,
@@ -206,7 +248,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot morning\``,
     '',
-    '## Телеграм — пост 2, 17:00 МСК: совет / функция сайта',
+    '## Телеграм — пост 2, 17:00 МСК: совет / разбор функции',
     '',
     '```html',
     tgDay.text,
@@ -214,13 +256,13 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot day\``,
     '',
-    '## Телеграм — опционально: опрос (не в автопостинге)',
+    '## Телеграм — пост 3, 20:00 МСК: опрос на завтра',
     '',
     `Вопрос: **${tgEvening.question}**`,
     '',
     ...tgEvening.options.map((o, i) => `${i + 1}. ${o}`),
     '',
-    `Публикация вручную: \`node scripts/tg-content.mjs --publish --slot evening\``,
+    `Публикация: \`node scripts/tg-content.mjs --publish --slot evening\``,
     '',
     '---',
     '',
@@ -273,8 +315,8 @@ const getFlag = (name) => {
 const dateKey = getFlag('--date') || new Date().toLocaleDateString('sv', { timeZone: 'Europe/Moscow' });
 const doPublish = argv.includes('--publish');
 const slotArg = getFlag('--slot');
-// По умолчанию только автопостинг 11:00 + 17:00 (опрос evening — по флагу)
-const slots = slotArg ? [slotArg] : ['morning', 'day'];
+// По умолчанию все три слота дня
+const slots = slotArg ? [slotArg] : ['morning', 'day', 'evening'];
 
 const { DISHES, CATEGORY_META } = await loadDishes();
 if (!DISHES?.length) {

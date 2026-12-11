@@ -1,27 +1,30 @@
-# Автопостинг в Telegram-канал СканРецепт
-# 11:00 МСК = 08:00 UTC, 17:00 МСК = 14:00 UTC
+# Автопостинг в Telegram-канал @scanrecipe
+# 11:00 МСК = 08:00 UTC — рецепт дня
+# 17:00 МСК = 14:00 UTC — совет / разбор функции
+# 20:00 МСК = 17:00 UTC — опрос на завтра
 #
-# Секреты репозитория (Settings → Secrets → Actions):
-#   TG_BOT_TOKEN  — токен бота от @BotFather (бот — админ канала)
-#   TG_CHANNEL    — @scanrecipe или числовой id канала
+# Секреты репозитория (Settings → Secrets and variables → Actions):
+#   TG_BOT_TOKEN  — токен бота от @BotFather (бот должен быть админом канала)
+#   TG_CHANNEL    — @scanrecipe
+# DEPLOY_TOKEN — другой секрет (деплой), для Telegram не подходит.
 name: Telegram daily posts
 
-# Пока формат не утверждён владельцем — только ручной запуск (без cron).
-# После утверждения вернуть:
-#   schedule:
-#     - cron: '0 8 * * *'   # 11:00 МСК
-#     - cron: '0 14 * * *'  # 17:00 МСК
 on:
+  schedule:
+    - cron: '0 8 * * *' # 11:00 Europe/Moscow
+    - cron: '0 14 * * *' # 17:00 Europe/Moscow
+    - cron: '0 17 * * *' # 20:00 Europe/Moscow
   workflow_dispatch:
     inputs:
       slot:
-        description: 'Слот: morning (11:00 рецепт) или day (17:00 совет)'
+        description: 'Слот: morning (11:00), day (17:00) или evening (20:00 опрос)'
         required: true
         default: 'morning'
         type: choice
         options:
           - morning
           - day
+          - evening
 
 permissions:
   contents: read
@@ -47,8 +50,10 @@ jobs:
             echo "value=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event.schedule }}" = "0 8 * * *" ]; then
             echo "value=morning" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "${{ github.event.schedule }}" = "0 14 * * *" ]; then
             echo "value=day" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=evening" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Write Telegram env
@@ -57,7 +62,8 @@ jobs:
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
         run: |
           if [ -z "$TG_BOT_TOKEN" ] || [ -z "$TG_CHANNEL" ]; then
-            echo "Нужны секреты TG_BOT_TOKEN и TG_CHANNEL в настройках репозитория."
+            echo "Нужны секреты TG_BOT_TOKEN и TG_CHANNEL (не DEPLOY_TOKEN)."
+            echo "Канал: @scanrecipe. Бот должен быть админом канала."
             exit 1
           fi
           umask 077

@@ -4,7 +4,7 @@
  *
  * Токен и канал хранятся в scripts/.env (в git не попадает, см. .gitignore):
  *   TG_BOT_TOKEN=123456789:AA...токен из @BotFather
- *   TG_CHANNEL=@scanrecipe_ru
+ *   TG_CHANNEL=@scanrecipe
  *
  * Использование:
  *   node scripts/tg-post.mjs test                       — проверка доступа (диагностический пост)
