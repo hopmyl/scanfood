@@ -8,14 +8,17 @@
  * rewrite-правилами (Cloudflare Pages / Vercel) — вопрос к владельцу.
  */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-const tmp = '/tmp/sitemap-dishes.mjs';
+const outDir = join(tmpdir(), 'scanfood-sitemap');
+mkdirSync(outDir, { recursive: true });
+const tmp = join(outDir, 'dishes.mjs');
 execFileSync(
   resolve(ROOT, 'node_modules/.bin/esbuild'),
   ['src/data/dishes.ts', '--bundle', '--format=esm', `--outfile=${tmp}`],
