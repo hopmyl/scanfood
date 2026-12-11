@@ -6,10 +6,12 @@
 #   TG_CHANNEL    — @scanrecipe или числовой id канала
 name: Telegram daily posts
 
+# Пока формат не утверждён владельцем — только ручной запуск (без cron).
+# После утверждения вернуть:
+#   schedule:
+#     - cron: '0 8 * * *'   # 11:00 МСК
+#     - cron: '0 14 * * *'  # 17:00 МСК
 on:
-  schedule:
-    - cron: '0 8 * * *' # 11:00 Europe/Moscow
-    - cron: '0 14 * * *' # 17:00 Europe/Moscow
   workflow_dispatch:
     inputs:
       slot:
