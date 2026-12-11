@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Check, ChefHat, ChevronDown, LayoutGrid, List, RotateCcw, SlidersHorizontal, Search } from 'lucide-react';
 import {
   CATEGORY_FILTERS,
@@ -142,6 +143,7 @@ const panelChip = (active: boolean) =>
 
 export default function CatalogScreen() {
   const pantry = useAppStore((s) => s.pantry);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   /** Категория — только типы блюд (завтрак/суп/салат…, запрос владельца 2026-12-06:
    *  виды мяса вынесены в отдельный фильтр «Мясо») */
@@ -161,8 +163,29 @@ export default function CatalogScreen() {
   /** Быстрые фильтры: можно приготовить из кладовой / без PRO */
   const [onlyStock, setOnlyStock] = useState(false);
   const [onlyFree, setOnlyFree] = useState(false);
-  /** PRO-подборка (высокобелковое, без глютена, до 300 ₽…) — null = все блюда */
-  const [collectionId, setCollectionId] = useState<string | null>(null);
+  /** Подборка из ?collection=… (ссылки с /pro) или ручной выбор */
+  const collectionFromUrl = searchParams.get('collection');
+  const [collectionId, setCollectionId] = useState<string | null>(() =>
+    collectionFromUrl && COLLECTION_BY_ID.has(collectionFromUrl) ? collectionFromUrl : null,
+  );
+
+  useEffect(() => {
+    const raw = searchParams.get('collection');
+    if (raw && COLLECTION_BY_ID.has(raw)) setCollectionId(raw);
+  }, [searchParams]);
+
+  const selectCollection = (id: string | null) => {
+    setCollectionId(id);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('collection', id);
+        else next.delete('collection');
+        return next;
+      },
+      { replace: true },
+    );
+  };
   /** Пагинация: сколько карточек показано */
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   /** Вид каталога: сетка (3 колонки) или список (строки для планирования) */
@@ -287,7 +310,7 @@ export default function CatalogScreen() {
     setTimeId('any');
     setOnlyStock(false);
     setOnlyFree(false);
-    setCollectionId(null);
+    selectCollection(null);
   };
 
   const visible = filtered.slice(0, visibleCount);
@@ -349,7 +372,7 @@ export default function CatalogScreen() {
         <SelectMenu
           label="Подборка"
           value={collectionId ?? 'any'}
-          onChange={(id) => setCollectionId(id === 'any' ? null : id)}
+          onChange={(id) => selectCollection(id === 'any' ? null : id)}
           options={[
             { id: 'any', label: 'Все подборки' },
             ...COLLECTIONS.map((c) => ({ id: c.id, label: c.titleRu })),

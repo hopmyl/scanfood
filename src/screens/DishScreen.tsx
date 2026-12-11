@@ -36,6 +36,7 @@ import { fetchProRecipe } from '../lib/pro-client';
 import { useAppStore } from '../store/useAppStore';
 import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
+import { setPageMeta } from '../lib/page-meta';
 
 const MAX_PORTIONS_LITE = 2;
 const MAX_PORTIONS_PRO = 12;
@@ -43,6 +44,20 @@ const MAX_PORTIONS_PRO = 12;
 export default function DishScreen() {
   const { id } = useParams<{ id: string }>();
   const dish = DISHES.find((d) => d.id === id);
+
+  useEffect(() => {
+    if (!dish) {
+      return setPageMeta({
+        title: 'Рецепт не найден — СканРецепт',
+        path: id ? `/dish/${id}` : '/',
+      });
+    }
+    return setPageMeta({
+      title: `${dish.nameRu} — рецепт | СканРецепт`,
+      description: `${dish.nameRu}: ~${dish.timeMin ?? '?'} мин, ${dish.kcal} ккал на порцию. Шаги и ингредиенты в СканРецепт.`,
+      path: `/dish/${dish.id}`,
+    });
+  }, [dish, id]);
 
   const isPro = useAppStore((s) => s.userProfile.isPro);
   const isFav = useAppStore((s) => (dish ? s.favorites.includes(dish.id) : false));
