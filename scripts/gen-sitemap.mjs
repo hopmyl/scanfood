@@ -6,24 +6,28 @@
  * ВАЖНО: из-за GitHub Pages маршруты /dish/... отдаются со статусом 404
  * (SPA-фолбэк через 404.html). Для полной индексации лучше хостинг с
  * rewrite-правилами (Cloudflare Pages / Vercel) — вопрос к владельцу.
+ *
+ * Бандл dishes — через JS API esbuild (не spawn .bin/esbuild): на Windows
+ * .bin/esbuild это .cmd, execFileSync даёт ENOENT.
  */
-import { execFileSync } from 'node:child_process';
+import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const outDir = join(tmpdir(), 'scanfood-sitemap');
 mkdirSync(outDir, { recursive: true });
 const tmp = join(outDir, 'dishes.mjs');
-execFileSync(
-  resolve(ROOT, 'node_modules/.bin/esbuild'),
-  ['src/data/dishes.ts', '--bundle', '--format=esm', `--outfile=${tmp}`],
-  { cwd: ROOT, stdio: 'pipe' },
-);
+await build({
+  entryPoints: [resolve(ROOT, 'src/data/dishes.ts')],
+  outfile: tmp,
+  bundle: true,
+  format: 'esm',
+  logLevel: 'silent',
+});
 const { DISHES } = await import(pathToFileURL(tmp).href);
 
 const today = new Date().toISOString().slice(0, 10);
