@@ -47,25 +47,31 @@ export default function App() {
   return (
     <div className="flex h-dvh flex-col bg-app text-ink">
       <ScrollToTop />
-      {/* Скролл только в main: капсула навигации снизу в dock, не поверх текста */}
-      <main className="mx-auto w-full max-w-[1160px] flex-1 overflow-y-auto px-4 pt-3 pb-4 sm:px-5 md:px-6">
-        <Routes>
-          <Route path="/" element={<CatalogScreen />} />
-          <Route path="/dish/:id" element={<DishScreen />} />
-          <Route path="/scan" element={<ScanScreen />} />
-          <Route path="/pantry" element={<PantryScreen />} />
-          <Route path="/shopping" element={<ShoppingScreen />} />
-          <Route path="/favorites" element={<FavoritesScreen />} />
-          <Route path="/diary" element={<DiaryScreen />} />
-          <Route path="/profile" element={<ProfileScreen />} />
-          <Route path="/pro" element={<ProScreen />} />
-          <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
-          <Route path="/offer" element={<LegalScreen doc="offer" />} />
-          <Route path="/auth/finish" element={<AuthFinishScreen />} />
-          <Route path="/auth/reset" element={<AuthResetScreen />} />
-          <Route path="*" element={<CatalogScreen />} />
-        </Routes>
-        <SiteFooter />
+      {/*
+        Скролл на всю ширину окна (ползунок у края экрана), контент — в max-w колонке.
+        Раньше overflow был на max-w main → на десктопе ползунок «посередине».
+        Нижнее меню остаётся в dock под скроллом, не поверх текста.
+      */}
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[1160px] px-4 pt-3 pb-4 sm:px-5 md:px-6">
+          <Routes>
+            <Route path="/" element={<CatalogScreen />} />
+            <Route path="/dish/:id" element={<DishScreen />} />
+            <Route path="/scan" element={<ScanScreen />} />
+            <Route path="/pantry" element={<PantryScreen />} />
+            <Route path="/shopping" element={<ShoppingScreen />} />
+            <Route path="/favorites" element={<FavoritesScreen />} />
+            <Route path="/diary" element={<DiaryScreen />} />
+            <Route path="/profile" element={<ProfileScreen />} />
+            <Route path="/pro" element={<ProScreen />} />
+            <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
+            <Route path="/offer" element={<LegalScreen doc="offer" />} />
+            <Route path="/auth/finish" element={<AuthFinishScreen />} />
+            <Route path="/auth/reset" element={<AuthResetScreen />} />
+            <Route path="*" element={<CatalogScreen />} />
+          </Routes>
+          <SiteFooter />
+        </div>
       </main>
       <BottomNav />
     </div>
