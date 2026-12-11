@@ -7,16 +7,21 @@
  */
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-mkdirSync('/tmp/meta-count', { recursive: true });
+const outDir = join(tmpdir(), 'scanfood-meta-count');
+const outfile = join(outDir, 'dishes.mjs');
+mkdirSync(outDir, { recursive: true });
 await build({
   entryPoints: ['src/data/dishes.ts'],
-  outfile: '/tmp/meta-count/dishes.mjs',
+  outfile,
   bundle: true,
   format: 'esm',
   logLevel: 'silent',
 });
-const { DISHES } = await import('/tmp/meta-count/dishes.mjs');
+const { DISHES } = await import(pathToFileURL(outfile).href);
 
 const n = DISHES.length;
 const cuisines = new Set(DISHES.map((d) => d.cuisine).filter(Boolean)).size;
