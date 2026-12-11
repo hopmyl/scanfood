@@ -6,10 +6,14 @@
  * Этап 2 (оплата, ЮKassa): кнопка тарифа создаёт платёж (redirect на
  * страницу ЮKassa — карты, SberPay, T-Pay, СБП), после оплаты возвращаемся
  * на /pro?pay=done, тариф включает вебхук payment.succeeded. Пробная неделя
- * при регистрации работает как раньше. Чек НПД приходит на email автоматически.
+ * при регистрации работает как раньше.
+ * Чеки: сейчас оплата через ЮKassa; авточеки «Мой налог» для самозанятых —
+ * через Robokassa (Робочеки СМЗ) после активации магазина. Не обещаем
+ * авточек на email, пока Robokassa не подключена.
  */
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { setPageMeta } from '../lib/page-meta';
 import {
   Baby,
   BarChart3,
@@ -92,7 +96,16 @@ const TIERS: Tier[] = [
     priceRub: 890,
     perShort: '/мес',
     perLine: '25 сканов в неделю · до 5 устройств',
-    noteRu: '8 900 ₽ в год · общая Кладовая и синхронный список покупок',
+    noteRu: 'Общая Кладовая и синхронный список покупок',
+  },
+  {
+    id: 'family_year',
+    titleRu: 'PRO Семья Год',
+    priceRub: 8900,
+    perShort: '/год',
+    perLine: '≈ 742 ₽ в месяц',
+    oldPrice: 890 * 12,
+    noteRu: 'Год семейного доступа · до 5 устройств',
   },
 ];
 
@@ -154,6 +167,15 @@ export default function ProScreen() {
   const [payError, setPayError] = useState<string | null>(null);
   /** Возвращение со страницы оплаты (?pay=done) */
   const [doneBanner, setDoneBanner] = useState(false);
+
+  useEffect(() => {
+    return setPageMeta({
+      title: 'Тарифы PRO — СканРецепт',
+      description:
+        'PRO 199 ₽/мес, год 1 490 ₽, Семья 890 ₽/мес или 8 900 ₽/год. Скан продуктов, Кладовая, КБЖУ.',
+      path: '/pro',
+    });
+  }, []);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -373,7 +395,9 @@ export default function ProScreen() {
         )}
         <p className="mt-2.5 text-center text-[11px] leading-relaxed text-ink-3">
           Оплата картой, SberPay, T-Pay или СБП через ЮKassa. Подписка начинается с момента
-          оплаты (30/365 дней, см. Оферту), электронный чек приходит на ваш email автоматически.
+          оплаты (30/365 дней, см. Оферту). Чек самозанятого (НПД) в «Мой налог» пока
+          оформляется вручную — автоматические чеки подключим через Robokassa после
+          активации магазина.
         </p>
       </section>
 
@@ -417,7 +441,7 @@ export default function ProScreen() {
             return (
               <Link
                 key={c.id}
-                to="/"
+                to={`/?collection=${encodeURIComponent(c.id)}`}
                 className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
               >
                 <Icon size={13} aria-hidden className="text-ink-2" />

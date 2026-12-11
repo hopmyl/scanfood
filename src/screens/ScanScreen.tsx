@@ -1730,7 +1730,7 @@ function ScanResult({
         </button>
       </div>
       <p className="mb-2.5 text-xs text-ink-2">
-        Отметь то, что действительно есть дома — отмеченное попадёт в запасы и в подборку
+        Отметьте то, что действительно есть дома — отмеченное попадёт в запасы и в подборку
       </p>
       {/* Легенда цветов */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-soft/70 px-3.5 py-2 text-[11px] text-ink-2">
