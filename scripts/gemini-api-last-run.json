@@ -2,29 +2,45 @@
  "done": [],
  "skipped": [
   [
-   "yam-nuea",
+   "pumpkin-cream-soup",
    "api-fail"
   ],
   [
-   "mango-sticky-rice",
+   "tomato-basil-soup",
    "api-fail"
   ],
   [
-   "mimosa",
+   "broccoli-cheese-soup",
    "api-fail"
   ],
   [
-   "moo-yang",
+   "pea-soup-smoked",
    "api-fail"
   ],
   [
-   "olivier",
+   "fish-soup-tomato",
    "api-fail"
   ],
   [
-   "pad-gratiem-garlic-veg",
+   "buckwheat-porridge-milk",
+   "api-fail"
+  ],
+  [
+   "syrniki-banana",
+   "api-fail"
+  ],
+  [
+   "baked-cod-lemon",
+   "api-fail"
+  ],
+  [
+   "tortilla-soup",
+   "api-fail"
+  ],
+  [
+   "minestrone",
    "api-fail"
   ]
  ],
- "ts": "2026-11-18T11:56:08Z"
+ "ts": "2026-12-12T15:16:03Z"
 }
