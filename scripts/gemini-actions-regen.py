@@ -7,14 +7,21 @@
 import json, os, sys, time, base64, hashlib, io, urllib.request, urllib.error
 
 ROOT = os.environ.get('REPO_ROOT', os.getcwd())  # в Actions = checkout
-KEY = os.environ.get('GEMINI_API_KEY', '')
+KEY = (os.environ.get('GEMINI_API_KEY_2') or os.environ.get('GEMINI_API_KEY') or '').strip()
 MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image')
 N = 6
+IDS_ARG = ''
 for a in sys.argv:
     if a.startswith('--n='):
         N = int(a.split('=', 1)[1])
+    elif a.startswith('--ids='):
+        IDS_ARG = a.split('=', 1)[1].strip()
 
 LOG = f'{ROOT}/scripts/gemini-api-log.txt'
+
+if not KEY:
+    print('FATAL: нет GEMINI_API_KEY_2 / GEMINI_API_KEY в env')
+    sys.exit(2)
 
 def read_ids(p):
     try:
@@ -30,6 +37,7 @@ progress = set(read_ids('scripts/regen-progress.txt'))
 shortlist = read_ids('scripts/regen-shortlist.txt')
 reserved = set(read_ids('scripts/gemini-api-reserved.txt'))
 subjects = json.load(open(f'{ROOT}/scripts/photo-subjects.json'))
+overrides = json.load(open(f'{ROOT}/scripts/prompt-overrides.json'))
 
 FLAGS = ('steam', 'plastic', 'text', 'people', 'wrong', 'glamor')
 def is_bad(r):
@@ -43,13 +51,17 @@ def is_locked(dish):
         return False
     return hashlib.sha256(open(p, 'rb').read()).hexdigest() == l['sha256']
 
-bad = [i for i, r in report.items() if r.get('score', -1) >= 0 and is_bad(r) and i not in approved]
-pending = [i for i in shortlist if i not in progress and i not in approved]
-queue = sorted(set(bad) | manual | set(pending))
-queue = [i for i in queue if not is_locked(i) and i not in reserved]
-queue.sort(key=lambda i: report[i]['score'] if report.get(i, {}).get('score', -1) >= 0 else 0)
-batch = queue[:N]
-print(f'Очередь API: {len(queue)} (reserved {len(reserved)}), берём {len(batch)}: {", ".join(batch)}')
+if IDS_ARG:
+    batch = [x.strip() for x in IDS_ARG.split(',') if x.strip()]
+    print(f'Явный список --ids: {len(batch)}: {", ".join(batch)}')
+else:
+    bad = [i for i, r in report.items() if r.get('score', -1) >= 0 and is_bad(r) and i not in approved]
+    pending = [i for i in shortlist if i not in progress and i not in approved]
+    queue = sorted(set(bad) | manual | set(pending))
+    queue = [i for i in queue if not is_locked(i) and i not in reserved]
+    queue.sort(key=lambda i: report[i]['score'] if report.get(i, {}).get('score', -1) >= 0 else 0)
+    batch = queue[:N]
+    print(f'Очередь API: {len(queue)} (reserved {len(reserved)}), берём {len(batch)}: {", ".join(batch)}')
 if not batch:
     sys.exit(0)
 
@@ -77,7 +89,7 @@ STYLE = ('real photograph of appetizing homemade comfort food, cozy rustic homes
          'a few crumbs on the table, casual home snapshot look, unedited photo from a real home cook, '
          'shallow depth of field, 50mm lens look, static view of the table, '
          'not a render, not CGI, not 3D, not illustration, no text, no captions, no lettering, no watermark')
-NEG = json.load(open(f'{ROOT}/scripts/prompt-overrides.json')).get('_negative', '')
+NEG = overrides.get('_negative', '')
 
 def pick(arr, salt):
     h = 0
@@ -86,6 +98,12 @@ def pick(arr, salt):
     return arr[h % len(arr)]
 
 def prompt_for(dish):
+    # Полный бриф из overrides (без хвоста v7) — приоритет для gap10 и т.п.
+    ov = overrides.get(dish)
+    if isinstance(ov, str) and ov.strip():
+        return ov.strip()
+    if isinstance(ov, dict) and ov.get('base'):
+        return ov['base'].strip()
     subj = subjects.get(dish, dish)
     salt = f'{dish}::v1'
     scene = f'{pick(ANGLES, salt)}, {pick(TABLES, salt)}, {pick(BACKGROUNDS, salt)}'
