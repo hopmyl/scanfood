@@ -2,6 +2,7 @@
 // (public/dishes/<id>.jpg, файлы > 20 КБ — отсекаем обрезки/заглушки).
 // Запускается автоматически перед каждой сборкой (npm prebuild, см. package.json):
 // карточки блюд без фото скрыты из каталога и появляются по мере добавления фото.
+// Также синхронизирует число «N рецептов» в index.html (description / OG / Twitter).
 // Ручной запуск: node scripts/make-photo-manifest.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import path from 'node:path';
 const ROOT = path.resolve(process.cwd());
 const DISHES_DIR = path.join(ROOT, 'public', 'dishes');
 const OUT = path.join(ROOT, 'src', 'data', 'photo-manifest.ts');
+const INDEX_HTML = path.join(ROOT, 'index.html');
 
 const MIN_BYTES = 20_000; // меньше — битое/заглушечное фото
 
@@ -30,3 +32,21 @@ ${ids.map((id) => `  '${id}',`).join('\n')}
 
 fs.writeFileSync(OUT, body);
 console.log(`photo-manifest: ${ids.length} фото -> ${path.relative(ROOT, OUT)}`);
+
+// SEO meta: «Каталог из N рецептов» / «N рецептов 10 кухонь»
+if (fs.existsSync(INDEX_HTML)) {
+  const n = ids.length;
+  let html = fs.readFileSync(INDEX_HTML, 'utf8');
+  const before = html;
+  html = html.replace(
+    /Каталог из \d+ рецептов 10 кухонь/g,
+    `Каталог из ${n} рецептов 10 кухонь`,
+  );
+  html = html.replace(/\d+ рецептов 10 кухонь/g, `${n} рецептов 10 кухонь`);
+  if (html !== before) {
+    fs.writeFileSync(INDEX_HTML, html);
+    console.log(`index.html: SEO count -> ${n} рецептов`);
+  } else {
+    console.log(`index.html: SEO count already ${n} (or pattern missing)`);
+  }
+}
