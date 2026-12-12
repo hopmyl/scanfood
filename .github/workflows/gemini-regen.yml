@@ -1,14 +1,19 @@
 name: gemini-regen
-# Автогенерация брака через Gemini API (заморозка соблюдена: только существующие
-# блюда из очереди). Ключ хранится ТОЛЬКО в repo secret GEMINI_API_KEY.
-# Запуск: вкладка Actions -> gemini-regen -> Run workflow (n = сколько блюд).
+# Автогенерация фото через Gemini API.
+# Ключ: repo secret GEMINI_API_KEY_2 (новый) или GEMINI_API_KEY (fallback).
+# Запуск: Actions → gemini-regen → Run workflow
+#   n — сколько блюд; ids — опционально через запятую (иначе очередь).
 on:
   workflow_dispatch:
     inputs:
       n:
         description: 'Сколько блюд сгенерировать за запуск'
         required: false
-        default: '6'
+        default: '10'
+      ids:
+        description: 'Точные id через запятую (пусто = очередь)'
+        required: false
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -17,12 +22,14 @@ concurrency:
 jobs:
   regen:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          # Ветка, с которой запустили workflow_dispatch (не всегда main)
+          ref: ${{ github.ref }}
           fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -30,9 +37,18 @@ jobs:
         run: pip install pillow requests
       - name: Generate
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Новый ключ пользователя; старый — запасной
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_2 || secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           REPO_ROOT: ${{ github.workspace }}
-        run: python scripts/gemini-actions-regen.py --n=${{ github.event.inputs.n || '6' }}
+        run: |
+          IDS='${{ github.event.inputs.ids }}'
+          N='${{ github.event.inputs.n || '10' }}'
+          if [ -n "$IDS" ]; then
+            python scripts/gemini-actions-regen.py --n="$N" --ids="$IDS"
+          else
+            python scripts/gemini-actions-regen.py --n="$N"
+          fi
       - name: Commit
         run: |
           git config user.name "gemini-regen-bot"
@@ -41,6 +57,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Нечего коммитить (всё дубли/сбои)"
           else
-            git commit -m "photos: gemini-api автогенерация брака (Actions)"
-            git push origin main
+            BRANCH="${GITHUB_REF_NAME}"
+            git commit -m "photos: gemini-api генерация (Actions)"
+            git push origin "HEAD:refs/heads/${BRANCH}"
           fi
