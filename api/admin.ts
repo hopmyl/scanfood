@@ -692,56 +692,257 @@ function adminHtml(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>СканРецепт — админка</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme: light dark; }
+  :root {
+    --bg: #eef2ef;
+    --bg-soft: #f7f9f7;
+    --ink: #1a2420;
+    --muted: #5c6b63;
+    --line: #d5ddd7;
+    --card: #ffffff;
+    --accent: #1f6b4a;
+    --accent-soft: #e4f2ea;
+    --warn: #9a5b12;
+    --warn-soft: #f8edd9;
+    --danger: #a61f1f;
+    --danger-soft: #f8e4e4;
+    --ok: #1f6b4a;
+    --ok-soft: #e4f2ea;
+    --shadow: 0 1px 2px rgb(26 36 32 / .06), 0 8px 24px rgb(26 36 32 / .04);
+  }
   * { box-sizing: border-box; }
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; background: #f4f4f2; color: #1c1c1a; }
-  main { max-width: 1080px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: #777; margin: 0 0 20px; font-size: 13px; }
-  .bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-  input, select, button { font: inherit; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
-  button { cursor: pointer; background: #2e6f4e; color: #fff; border: none; }
-  button.ghost { background: transparent; color: inherit; border: 1px solid #ccc; }
-  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 13px; vertical-align: middle; }
-  th { background: #fafafa; font-weight: 600; white-space: nowrap; }
-  td input[type=number] { width: 70px; }
-  .mono { font-family: ui-monospace, monospace; font-size: 11px; color: #777; }
-  .bad { color: #b3261e; font-weight: 600; }
-  .ok { color: #2e6f4e; font-weight: 600; }
-  .msg { margin: 12px 0; font-size: 13px; min-height: 18px; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #161614; color: #e6e6e1; }
-    input, select, table { background: #22221f; color: inherit; border-color: #444; }
-    th { background: #26261f; } td { border-color: #333; } .mono, .sub { color: #999; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    font: 15px/1.45 "IBM Plex Sans", "Segoe UI", sans-serif;
+    background:
+      radial-gradient(1200px 420px at 8% -10%, #d9ebe0 0%, transparent 55%),
+      radial-gradient(900px 360px at 100% 0%, #e8eee9 0%, transparent 50%),
+      var(--bg);
+  }
+  main { max-width: 1280px; margin: 0 auto; padding: 28px 20px 48px; }
+  .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .brand-mark {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 8px;
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 700;
+  }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; max-width: 62ch; }
+  .auth {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    padding: 14px; margin-bottom: 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .auth.collapsed { display: none; }
+  .session {
+    display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; margin-bottom: 14px;
+    background: var(--accent-soft); border: 1px solid #c7e0d1; border-radius: 12px;
+    font-size: 13px;
+  }
+  .session.on { display: flex; }
+  .session strong { font-weight: 600; }
+  .toolbar {
+    position: sticky; top: 0; z-index: 20;
+    display: grid; gap: 10px;
+    padding: 12px; margin-bottom: 12px;
+    background: color-mix(in srgb, var(--bg-soft) 88%, white);
+    border: 1px solid var(--line); border-radius: 12px;
+    backdrop-filter: blur(10px); box-shadow: var(--shadow);
+  }
+  .toolbar-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .kpi { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); white-space: nowrap;
+  }
+  .chip b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chip.pro { background: var(--accent-soft); border-color: #c7e0d1; color: var(--accent); }
+  .chip.trial { background: var(--warn-soft); border-color: #ecd9b4; color: var(--warn); }
+  .chip.block { background: var(--danger-soft); border-color: #ecc0c0; color: var(--danger); }
+  input, select, button {
+    font: inherit; padding: 8px 11px;
+    border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: inherit;
+  }
+  input:focus, select:focus, button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 35%, white); outline-offset: 1px;
+  }
+  input[type="search"] { min-width: min(280px, 100%); flex: 1; }
+  button {
+    cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent);
+    font-weight: 600;
+  }
+  button:hover { filter: brightness(1.03); }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
+  button.ghost:hover { background: #f0f4f1; }
+  button.sm { padding: 5px 9px; font-size: 12px; }
+  button.apply { background: var(--ink); border-color: var(--ink); }
+  .msg { margin: 0 0 12px; font-size: 13px; min-height: 18px; color: var(--muted); }
+  .msg.bad { color: var(--danger); font-weight: 600; }
+  .msg.ok { color: var(--ok); }
+  .wrap {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: auto; max-height: calc(100vh - 220px);
+  }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1080px; }
+  th, td {
+    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
+    font-size: 13px; vertical-align: middle;
+  }
+  th {
+    position: sticky; top: 0; z-index: 5;
+    background: #f3f6f4; font-weight: 600; white-space: nowrap;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  td.sticky, th.sticky {
+    position: sticky; left: 0; z-index: 4;
+    background: var(--card); box-shadow: 1px 0 0 var(--line);
+    min-width: 200px; max-width: 280px;
+  }
+  th.sticky { z-index: 6; background: #f3f6f4; }
+  tr:hover td { background: #f8fbf9; }
+  tr:hover td.sticky { background: #f8fbf9; }
+  td input[type=number] { width: 72px; padding: 5px 7px; }
+  .plan-cell { display: flex; flex-direction: column; gap: 6px; min-width: 168px; }
+  .plan-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .months { display: none; }
+  .months.on { display: inline-block; }
+  .mono { font-family: ui-monospace, "IBM Plex Mono", monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .email { font-weight: 600; overflow-wrap: anywhere; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; border: 1px solid transparent;
+  }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: #c7e0d1; }
+  .pill.limit { background: var(--warn-soft); color: var(--warn); border-color: #ecd9b4; }
+  .pill.block { background: var(--danger-soft); color: var(--danger); border-color: #ecc0c0; }
+  .pill.eff { background: var(--accent-soft); color: var(--accent); border-color: #c7e0d1; }
+  .pill.muted { background: #eef1ef; color: var(--muted); border-color: var(--line); }
+  .pill.paid { background: #e8f0ff; color: #2554a0; border-color: #c9d8f2; }
+  .pill.expired { background: #f3f1ee; color: #7a6f62; border-color: #ddd5cb; }
+  .empty { padding: 28px 18px; color: var(--muted); text-align: center; }
+  .hidden { display: none !important; }
+  @media (max-width: 720px) {
+    main { padding: 18px 12px 36px; }
+    input[type="search"] { min-width: 100%; }
+    .wrap { max-height: none; }
   }
 </style>
 </head>
 <body>
 <main>
-  <h1>СканРецепт — админка</h1>
-  <p class="sub">Этап 1: пользователи, тарифы, недельные квоты, пробный ПРО (7 дней при регистрации). Окно сканов — Пн 00:00 МСК.</p>
-  <div class="bar">
-    <input id="pw" type="password" placeholder="пароль админа" style="min-width: 220px">
-    <button id="load">Загрузить</button>
-    <button id="savepw" class="ghost">Запомнить пароль</button>
-    <button id="forget" class="ghost">Забыть пароль</button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">С</span>
+    <h1>СканРецепт — админка</h1>
   </div>
+  <p class="sub">Пользователи, тарифы, оплата, недельные квоты и пробный PRO. Окно сканов — с понедельника 00:00 МСК. Даты в таблице — МСК.</p>
+
+  <div id="auth" class="auth">
+    <input id="pw" type="password" placeholder="Пароль админа" autocomplete="current-password" style="min-width: min(240px, 100%)">
+    <button id="load" type="button">Войти</button>
+    <button id="savepw" class="ghost" type="button">Запомнить</button>
+    <button id="forget" class="ghost" type="button">Забыть</button>
+  </div>
+
+  <div id="session" class="session">
+    <span>Сессия активна · пароль <strong id="pw-state">в памяти браузера</strong></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="show-auth" class="ghost sm" type="button">Сменить пароль</button>
+      <button id="logout" class="ghost sm" type="button">Выйти</button>
+    </div>
+  </div>
+
+  <div id="tools" class="toolbar hidden">
+    <div class="toolbar-row">
+      <input id="q" type="search" placeholder="Поиск по email…" autocomplete="off">
+      <select id="f-plan" title="Фильтр тарифа">
+        <option value="">Все тарифы</option>
+        <option value="lite">Лайт</option>
+        <option value="pro">PRO</option>
+        <option value="family">Семья</option>
+      </select>
+      <select id="f-trial" title="Фильтр trial">
+        <option value="">Trial: все</option>
+        <option value="active">Trial активен</option>
+        <option value="none">Без trial</option>
+      </select>
+      <select id="f-block" title="Фильтр блока">
+        <option value="">Блок: все</option>
+        <option value="yes">Заблокированы</option>
+        <option value="no">Не блок</option>
+      </select>
+      <select id="f-paid" title="Фильтр оплаты">
+        <option value="">Оплата: все</option>
+        <option value="active">Оплата активна</option>
+        <option value="expired">Оплата истекла</option>
+        <option value="none">Без срока</option>
+      </select>
+      <button id="refresh" class="ghost" type="button">Обновить</button>
+    </div>
+    <div id="kpi" class="kpi"></div>
+  </div>
+
   <div id="msg" class="msg"></div>
   <div id="tbl"></div>
 </main>
 <script>
 (function () {
   var PW_KEY = 'sr_admin_pw';
+  var PLAN_LABEL = { lite: 'Лайт', pro: 'PRO', family: 'Семья' };
   var pwEl = document.getElementById('pw');
   var msgEl = document.getElementById('msg');
   var tblEl = document.getElementById('tbl');
+  var authEl = document.getElementById('auth');
+  var sessionEl = document.getElementById('session');
+  var toolsEl = document.getElementById('tools');
+  var kpiEl = document.getElementById('kpi');
+  var qEl = document.getElementById('q');
+  var fPlan = document.getElementById('f-plan');
+  var fTrial = document.getElementById('f-trial');
+  var fBlock = document.getElementById('f-block');
+  var fPaid = document.getElementById('f-paid');
+  var allUsers = [];
+  var loggedIn = false;
+
   pwEl.value = localStorage.getItem(PW_KEY) || '';
 
-  function say(text, bad) {
+  function say(text, kind) {
     msgEl.textContent = text || '';
-    msgEl.className = 'msg' + (bad ? ' bad' : '');
+    msgEl.className = 'msg' + (kind === 'bad' ? ' bad' : kind === 'ok' ? ' ok' : '');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmtMsk(iso, withTime) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    // Компактный МСК для таблицы: 01.11.2026 или 01.11.2026 13:00
+    var opts = withTime
+      ? { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+      : { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric' };
+    return d.toLocaleString('ru-RU', opts).replace(',', '') + ' МСК';
+  }
+
+  function setSession(on) {
+    loggedIn = !!on;
+    authEl.classList.toggle('collapsed', loggedIn);
+    sessionEl.classList.toggle('on', loggedIn);
+    toolsEl.classList.toggle('hidden', !loggedIn);
+    document.getElementById('pw-state').textContent = localStorage.getItem(PW_KEY)
+      ? 'сохранён в браузере'
+      : 'только в этой сессии';
   }
 
   function api(action, extra) {
@@ -757,95 +958,251 @@ function adminHtml(): string {
     });
   }
 
-  function render(users) {
-    if (!users.length) { tblEl.innerHTML = '<p>Пока нет зарегистрированных пользователей.</p>'; return; }
-    var rows = users.map(function (u) {
-      var id = '<span class="mono">' + u.id.slice(0, 8) + '</span>';
-      var email = '<b>' + u.email.replace(/</g, '&lt;') + '</b>';
-      var planSel = '<select data-act="plan" data-id="' + u.id + '">' +
-        ['lite', 'pro', 'family'].map(function (p) {
-          return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' +
-            ({ lite: 'Лайт', pro: 'PRO', family: 'Семья' })[p] + '</option>';
-        }).join('') + '</select>';
-      if (u.eff_plan && u.eff_plan !== u.plan) {
-        planSel += '<div class="mono" style="color:#2e6f4e">факт: ' +
-          ({ lite: 'Лайт', pro: 'PRO', family: 'Семья' })[u.eff_plan] + '</div>';
-      }
-      var trialCell;
-      if (u.trial) {
-        var d = new Date(u.trial);
-        var txt = 'до ' + d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-        if (u.trial_active) {
-          txt += ' · ' + (u.trial_days_left <= 0 ? 'посл. день' : u.trial_days_left + ' дн');
-          trialCell = '<span class="ok">' + txt + '</span>';
-        } else {
-          trialCell = '<span style="color:#999">' + txt + ' (истёк)</span>';
-        }
-        trialCell +=
-          ' <button class="ghost" data-act="trial" data-id="' + u.id + '" data-val="7" title="Добавить 7 дней пробного ПРО">+7д</button>' +
-          ' <button class="ghost" data-act="trial" data-id="' + u.id + '" data-val="0" title="Снять пробный ПРО">снять</button>';
+  function kpiHtml(users) {
+    var total = users.length;
+    var pro = 0, trial = 0, blocked = 0;
+    for (var i = 0; i < users.length; i++) {
+      var u = users[i];
+      if (u.eff_plan === 'pro' || u.eff_plan === 'family') pro++;
+      if (u.trial_active) trial++;
+      if (u.blocked) blocked++;
+    }
+    return '<span class="chip">Всего <b>' + total + '</b></span>' +
+      '<span class="chip pro">PRO/Семья <b>' + pro + '</b></span>' +
+      '<span class="chip trial">Trial <b>' + trial + '</b></span>' +
+      '<span class="chip block">Блок <b>' + blocked + '</b></span>';
+  }
+
+  function matches(u) {
+    var q = (qEl.value || '').trim().toLowerCase();
+    if (q && String(u.email || '').toLowerCase().indexOf(q) === -1) return false;
+    if (fPlan.value && u.plan !== fPlan.value) return false;
+    if (fTrial.value === 'active' && !u.trial_active) return false;
+    if (fTrial.value === 'none' && u.trial) return false;
+    if (fBlock.value === 'yes' && !u.blocked) return false;
+    if (fBlock.value === 'no' && u.blocked) return false;
+    if (fPaid.value === 'active' && !u.paid_active) return false;
+    if (fPaid.value === 'expired') {
+      if (!u.paid_until || u.paid_active) return false;
+    }
+    if (fPaid.value === 'none' && u.paid_until) return false;
+    return true;
+  }
+
+  function statusPill(u) {
+    if (u.blocked) return '<span class="pill block">блок</span>';
+    if (u.left <= 0) return '<span class="pill limit">лимит</span>';
+    return '<span class="pill ok">ок</span>';
+  }
+
+  function paidCell(u) {
+    if (!u.paid_until) return '<span class="pill muted">нет срока</span>';
+    var label = fmtMsk(u.paid_until, false);
+    if (u.paid_active) return '<span class="pill paid" title="' + escapeHtml(fmtMsk(u.paid_until, true)) + '">' + escapeHtml(label) + '</span>';
+    return '<span class="pill expired" title="Истекла">истекла · ' + escapeHtml(label) + '</span>';
+  }
+
+  function planCell(u) {
+    var sel = '<select data-act="plan-sel" data-id="' + u.id + '">' +
+      ['lite', 'pro', 'family'].map(function (p) {
+        return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
+      }).join('') + '</select>';
+    var showMonths = u.plan === 'pro' || u.plan === 'family';
+    var months = '<select class="months' + (showMonths ? ' on' : '') + '" data-act="months" data-id="' + u.id + '" title="Срок подписки">' +
+      '<option value="1">1 мес</option><option value="12">12 мес</option></select>';
+    var apply = '<button class="apply sm" data-act="plan-apply" data-id="' + u.id + '" type="button">Применить</button>';
+    var eff = '';
+    if (u.eff_plan && u.eff_plan !== u.plan) {
+      eff = '<span class="pill eff">факт: ' + PLAN_LABEL[u.eff_plan] + '</span>';
+    } else if (u.eff_plan) {
+      eff = '<span class="pill muted">факт: ' + PLAN_LABEL[u.eff_plan] + '</span>';
+    }
+    return '<div class="plan-cell"><div class="plan-row">' + sel + months + apply + '</div>' + eff + '</div>';
+  }
+
+  function trialCell(u) {
+    var html = '';
+    if (u.trial) {
+      var txt = 'до ' + fmtMsk(u.trial, false);
+      if (u.trial_active) {
+        txt += ' · ' + (u.trial_days_left <= 0 ? 'посл. день' : u.trial_days_left + ' дн');
+        html += '<span class="pill ok">' + escapeHtml(txt) + '</span>';
       } else {
-        trialCell = '<button class="ghost" data-act="trial" data-id="' + u.id + '" data-val="7" title="Включить пробный ПРО на 7 дней">+7д</button>';
+        html += '<span class="pill muted">' + escapeHtml(txt) + ' (истёк)</span>';
       }
-      var quota = u.used + ' / ' + u.limit;
-      if (u.override !== null && u.override !== undefined) quota += ' (оврайд: ' + u.override + ')';
+      html += ' <button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="7" type="button" title="Добавить 7 дней">+7д</button>' +
+        ' <button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="0" type="button" title="Снять пробный">снять</button>';
+    } else {
+      html = '<button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="7" type="button" title="Пробный PRO на 7 дней">+7д</button>';
+    }
+    return html;
+  }
+
+  function render() {
+    kpiEl.innerHTML = kpiHtml(allUsers);
+    var users = allUsers.filter(matches);
+    if (!allUsers.length) {
+      tblEl.innerHTML = '<div class="wrap"><div class="empty">Пока нет зарегистрированных пользователей.</div></div>';
+      return;
+    }
+    if (!users.length) {
+      tblEl.innerHTML = '<div class="wrap"><div class="empty">Ничего не найдено по текущему фильтру.</div></div>';
+      return;
+    }
+    var rows = users.map(function (u) {
+      var email = '<div class="email">' + escapeHtml(u.email) + '</div>';
+      var id = '<span class="mono">' + escapeHtml(u.id.slice(0, 8)) + '</span>';
+      var quota = escapeHtml(String(u.used)) + ' / ' + escapeHtml(String(u.limit));
+      if (u.override !== null && u.override !== undefined) quota += ' <span class="mono">(оверрайд)</span>';
       var overrideInput = '<input type="number" min="0" data-act="quota" data-id="' + u.id + '" value="' +
         (u.override === null || u.override === undefined ? '' : u.override) + '" placeholder="тариф">';
-      var blocked = '<button class="ghost" data-act="blocked" data-id="' + u.id + '" data-val="' + (!u.blocked) + '">' +
-        (u.blocked ? 'Разблокировать' : 'Блокировать') + '</button>';
-      var status = u.blocked ? '<span class="bad">блок</span>' : (u.left > 0 ? '<span class="ok">ок</span>' : 'лимит');
-      return '<tr><td>' + email + '</td><td>' + id + '</td><td>' + planSel + '</td><td>' + trialCell + '</td><td>' + quota + '</td>' +
-        '<td>' + overrideInput + '</td><td>' + status + '</td><td class="mono">' + (u.created || '') + '</td><td>' + blocked + '</td></tr>';
+      var blocked = '<button class="ghost sm" data-act="blocked" data-id="' + u.id + '" data-val="' + (!u.blocked) + '" data-email="' +
+        escapeHtml(u.email) + '" type="button">' + (u.blocked ? 'Разблок.' : 'Блок') + '</button>';
+      // created с API — UTC-срез без Z («YYYY-MM-DD HH:MM»); парсим как UTC → показ МСК
+      var created;
+      if (u.created) {
+        var cRaw = String(u.created);
+        var cIso = /Z$|[+-]\\d\\d:?\\d\\d$/.test(cRaw) ? cRaw : cRaw.replace(' ', 'T') + 'Z';
+        created = '<span class="mono">' + escapeHtml(fmtMsk(cIso, true)) + '</span>';
+      } else {
+        created = '<span class="mono">—</span>';
+      }
+      return '<tr>' +
+        '<td class="sticky">' + email + '</td>' +
+        '<td>' + id + '</td>' +
+        '<td>' + planCell(u) + '</td>' +
+        '<td>' + paidCell(u) + '</td>' +
+        '<td>' + trialCell(u) + '</td>' +
+        '<td>' + quota + '</td>' +
+        '<td>' + overrideInput + '</td>' +
+        '<td>' + statusPill(u) + '</td>' +
+        '<td>' + created + '</td>' +
+        '<td>' + blocked + '</td>' +
+        '</tr>';
     }).join('');
-    tblEl.innerHTML = '<table><thead><tr><th>Email</th><th>ID</th><th>Тариф</th><th>Пробный ПРО</th><th>Неделя (МСК)</th>' +
-      '<th>Оверрайд</th><th>Статус</th><th>Создан (UTC)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    tblEl.innerHTML = '<div class="wrap"><table><thead><tr>' +
+      '<th class="sticky">Email</th><th>ID</th><th>Тариф</th><th>Оплачен до</th><th>Пробный PRO</th>' +
+      '<th>Неделя</th><th>Оверрайд</th><th>Статус</th><th>Создан</th><th></th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    bindRows();
+  }
 
-    tblEl.querySelectorAll('select[data-act=plan]').forEach(function (el) {
-      el.addEventListener('change', function () {
-        api('set_plan', { user_id: el.getAttribute('data-id'), plan: el.value }).then(after);
+  function syncMonthsVisibility(sel) {
+    var row = sel.closest('.plan-row');
+    if (!row) return;
+    var months = row.querySelector('select[data-act=months]');
+    if (!months) return;
+    var paid = sel.value === 'pro' || sel.value === 'family';
+    months.classList.toggle('on', paid);
+  }
+
+  function bindRows() {
+    tblEl.querySelectorAll('select[data-act=plan-sel]').forEach(function (el) {
+      el.addEventListener('change', function () { syncMonthsVisibility(el); });
+    });
+    tblEl.querySelectorAll('button[data-act=plan-apply]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var id = el.getAttribute('data-id');
+        var cell = el.closest('.plan-cell');
+        var sel = cell.querySelector('select[data-act=plan-sel]');
+        var monthsEl = cell.querySelector('select[data-act=months]');
+        var plan = sel.value;
+        var payload = { user_id: id, plan: plan };
+        if (plan === 'pro' || plan === 'family') {
+          payload.months = Number(monthsEl.value) || 1;
+        }
+        el.disabled = true;
+        api('set_plan', payload).then(afterMutation).finally(function () { el.disabled = false; });
       });
     });
     tblEl.querySelectorAll('input[data-act=quota]').forEach(function (el) {
       el.addEventListener('change', function () {
         var v = el.value.trim();
-        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(after);
+        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(afterMutation);
       });
     });
     tblEl.querySelectorAll('button[data-act=trial]').forEach(function (el) {
       el.addEventListener('click', function () {
-        api('set_trial', { user_id: el.getAttribute('data-id'), days: Number(el.getAttribute('data-val')) }).then(after);
+        api('set_trial', { user_id: el.getAttribute('data-id'), days: Number(el.getAttribute('data-val')) }).then(afterMutation);
       });
     });
     tblEl.querySelectorAll('button[data-act=blocked]').forEach(function (el) {
       el.addEventListener('click', function () {
-        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: el.getAttribute('data-val') === 'true' }).then(after);
+        var willBlock = el.getAttribute('data-val') === 'true';
+        var email = el.getAttribute('data-email') || 'пользователя';
+        var ok = window.confirm(willBlock
+          ? ('Заблокировать ' + email + '?')
+          : ('Разблокировать ' + email + '?'));
+        if (!ok) return;
+        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: willBlock }).then(afterMutation);
       });
     });
   }
 
-  function after(res) {
-    if (res.status !== 200 || res.json.error) { say('Ошибка: ' + (res.json.error || res.status), true); return; }
-    if (res.json.users) render(res.json.users);
-    say('Готово, ' + new Date().toLocaleTimeString('ru-RU'));
+  function applyUsers(users) {
+    allUsers = users || [];
+    setSession(true);
+    render();
   }
 
-  function load() {
-    api('list').then(function (res) {
-      if (res.status === 401 || res.status === 403) return say('Неверный пароль админа', true);
-      if (res.json.error === 'admin_not_configured') return say('ADMIN_PASSWORD не задан в env Vercel', true);
-      if (res.json.error === 'db_not_configured') return say('DATABASE_URL не задан в env Vercel', true);
-      after(res);
-    }).catch(function (e) { say('Сеть: ' + e.message, true); });
+  function afterMutation(res) {
+    if (res.status !== 200 || res.json.error) {
+      say('Ошибка: ' + (res.json.error || res.status), 'bad');
+      return;
+    }
+    say('Готово, ' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК', 'ok');
+    return reloadList(true);
   }
+
+  function reloadList(quiet) {
+    return api('list').then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        setSession(false);
+        tblEl.innerHTML = '';
+        return say('Неверный пароль админа', 'bad');
+      }
+      if (res.json.error === 'admin_not_configured') return say('ADMIN_PASSWORD не задан в env Vercel', 'bad');
+      if (res.json.error === 'db_not_configured') return say('DATABASE_URL не задан в env Vercel', 'bad');
+      if (res.status !== 200 || res.json.error) {
+        return say('Ошибка: ' + (res.json.error || res.status), 'bad');
+      }
+      applyUsers(res.json.users || []);
+      if (!quiet) say('Загружено ' + allUsers.length + ' · ' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК', 'ok');
+    }).catch(function (e) { say('Сеть: ' + e.message, 'bad'); });
+  }
+
+  function load() { reloadList(false); }
 
   document.getElementById('load').addEventListener('click', load);
+  document.getElementById('refresh').addEventListener('click', load);
   document.getElementById('savepw').addEventListener('click', function () {
-    localStorage.setItem(PW_KEY, pwEl.value); say('Пароль сохранён в этом браузере');
+    localStorage.setItem(PW_KEY, pwEl.value);
+    document.getElementById('pw-state').textContent = 'сохранён в браузере';
+    say('Пароль сохранён в этом браузере', 'ok');
   });
   document.getElementById('forget').addEventListener('click', function () {
-    localStorage.removeItem(PW_KEY); pwEl.value = ''; say('Пароль забыт');
+    localStorage.removeItem(PW_KEY);
+    pwEl.value = '';
+    document.getElementById('pw-state').textContent = 'только в этой сессии';
+    say('Пароль забыт', 'ok');
+  });
+  document.getElementById('show-auth').addEventListener('click', function () {
+    authEl.classList.remove('collapsed');
+    pwEl.focus();
+  });
+  document.getElementById('logout').addEventListener('click', function () {
+    setSession(false);
+    allUsers = [];
+    tblEl.innerHTML = '';
+    say('Сессия свёрнута. Пароль в браузере не тронут.', 'ok');
   });
   pwEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
+  [qEl, fPlan, fTrial, fBlock, fPaid].forEach(function (el) {
+    el.addEventListener('input', render);
+    el.addEventListener('change', render);
+  });
+
+  if (pwEl.value) load();
 })();
 </script>
 </body>
