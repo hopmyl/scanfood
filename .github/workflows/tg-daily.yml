@@ -1,12 +1,14 @@
 # Автопостинг в Telegram-канал @scanrecipe
-# 11:00 МСК = 08:00 UTC — рецепт дня
-# 17:00 МСК = 14:00 UTC — совет / разбор функции
-# 20:00 МСК = 17:00 UTC — опрос на завтра
+# 11:00 МСК = 08:00 UTC - рецепт дня
+# 17:00 МСК = 14:00 UTC - совет / разбор функции
+# 20:00 МСК = 17:00 UTC - опрос на завтра
+#
+# Стиль постов: без длинного тире (—) и LLM-маркеров (см. scripts/tg-content.mjs).
 #
 # Секреты репозитория (Settings → Secrets and variables → Actions):
-#   TG_BOT_TOKEN  — токен бота от @BotFather (бот должен быть админом канала)
-#   TG_CHANNEL    — @scanrecipe
-# DEPLOY_TOKEN — другой секрет (деплой), для Telegram не подходит.
+#   TG_BOT_TOKEN  - токен бота от @BotFather (бот должен быть админом канала)
+#   TG_CHANNEL    - @scanrecipe
+# DEPLOY_TOKEN - другой секрет (деплой), для Telegram не подходит.
 name: Telegram daily posts
 
 on:
