@@ -392,23 +392,23 @@ export default function DishScreen() {
 
       {/* Кухня: режим готовки — только для открытых рецептов (пайволл: у PRO-блюд шаги закрыты,
           кнопка ведёт на тарифы, а CookMode не рендерится вовсе — двойная защита) */}
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
         {locked ? (
           <Link
             to="/pro"
             aria-label="Режим готовки откроется с PRO"
-            className="col-span-2 flex items-center justify-center gap-1.5 rounded-2xl bg-ink/85 py-2.5 text-xs font-semibold text-app transition-opacity hover:opacity-90"
+            className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent shadow-[0_10px_24px_rgba(101,163,13,0.22)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.99]"
           >
-            <Crown size={15} className="fill-current" />
+            <Crown size={16} className="fill-current" />
             Готовить на кухне · PRO
           </Link>
         ) : dish.tier === 'pro' && !proRecipe ? (
           <Link
             to="/pro"
             aria-label="Режим готовки откроется, когда рецепт загрузится"
-            className="col-span-2 flex items-center justify-center gap-1.5 rounded-2xl bg-ink/60 py-2.5 text-xs font-semibold text-app/80"
+            className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-ink/55 py-3 text-sm font-semibold text-app/85"
           >
-            <Crown size={15} className="fill-current" />
+            <Crown size={16} className="fill-current" />
             Рецепт загружается…
           </Link>
         ) : (
@@ -416,19 +416,19 @@ export default function DishScreen() {
             <button
               type="button"
               onClick={() => setCookOpen(true)}
-              className="flex items-center justify-center gap-1.5 rounded-2xl bg-ink py-2.5 text-xs font-semibold text-app transition-opacity hover:opacity-90"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent shadow-[0_10px_24px_rgba(101,163,13,0.22)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.99]"
             >
-              <CookingPot size={15} />
+              <CookingPot size={16} />
               Готовить на кухне
             </button>
             <button
               type="button"
               onClick={markCookedNow}
               className={cn(
-                'flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition-colors',
+                'flex items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-semibold transition-colors',
                 eatenToday
                   ? 'bg-good/10 text-good'
-                  : 'bg-card border border-line text-ink-2 hover:text-ink',
+                  : 'border border-line bg-card/90 text-ink-2 hover:text-ink',
               )}
             >
               <Check size={15} strokeWidth={3} />
@@ -613,21 +613,27 @@ export default function DishScreen() {
         <>
       {/* ===== Ингредиенты с учётом порций ===== */}
       <section className="mt-5">
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-base font-bold text-ink">Ингредиенты</h2>
-          <span className="text-[11px] text-ink-2">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="dish-prep__heading text-lg font-bold text-ink">Ингредиенты</h2>
+          <span className="rounded-full bg-soft px-2.5 py-1 text-[11px] font-medium text-ink-2">
             на {portions} {pluralRu(portions, 'порцию', 'порции', 'порций')}
           </span>
         </div>
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
-          {full.ingredients.map((ing) => {
+        <ul className="overflow-hidden rounded-2xl border border-line/90 bg-gradient-to-b from-card to-soft/35 shadow-[0_1px_0_rgba(41,37,36,0.04)]">
+          {full.ingredients.map((ing, idx) => {
             const atHome = coveredBy(ing.name, pantry);
             const inList = shoppingNames.includes(ing.name.toLowerCase());
             return (
-              <li key={ing.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <li
+                key={ing.name}
+                className={cn(
+                  'flex items-center justify-between gap-3 px-4 py-3',
+                  idx > 0 && 'border-t border-line/80',
+                )}
+              >
                 <div className="min-w-0">
-                  <p className="text-sm text-ink">{ing.name}</p>
-                  {qtyLine(ing) && <p className="text-xs text-ink-2">{qtyLine(ing)}</p>}
+                  <p className="text-sm font-medium text-ink">{ing.name}</p>
+                  {qtyLine(ing) && <p className="mt-0.5 text-xs text-ink-2">{qtyLine(ing)}</p>}
                 </div>
                 {atHome ? (
                   <span
@@ -650,7 +656,7 @@ export default function DishScreen() {
                     type="button"
                     onClick={() => addOne(ing)}
                     aria-label={`Добавить «${ing.name}» в список покупок`}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-colors hover:bg-accent hover:text-on-accent"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-colors hover:bg-accent hover:text-on-accent"
                   >
                     <Plus size={15} />
                   </button>
@@ -664,7 +670,7 @@ export default function DishScreen() {
           onClick={addAll}
           className={cn(
             'mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-on-accent transition-colors',
-            justAdded ? 'bg-pro' : 'bg-accent hover:bg-accent-strong',
+            justAdded ? 'bg-pro' : 'bg-accent shadow-[0_8px_20px_rgba(101,163,13,0.18)] hover:bg-accent-strong',
           )}
         >
           {justAdded ? <Check size={17} /> : <ShoppingBasket size={17} />}
@@ -677,15 +683,33 @@ export default function DishScreen() {
       </section>
 
       {/* Приготовление */}
-      <section className="mt-6 mb-4">
-        <h2 className="mb-2 text-base font-bold text-ink">Приготовление</h2>
-        <ol className="space-y-2.5">
+      <section className="mt-7 mb-4">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="dish-prep__heading text-lg font-bold text-ink">Приготовление</h2>
+            <p className="mt-0.5 text-xs text-ink-2">
+              {full.steps.length} {pluralRu(full.steps.length, 'шаг', 'шага', 'шагов')}
+              {dish.timeMin !== undefined ? ` · около ${dish.timeMin} мин` : ''}
+            </p>
+          </div>
+          {!locked && (dish.tier !== 'pro' || proRecipe) && (
+            <button
+              type="button"
+              onClick={() => setCookOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent hover:text-on-accent"
+            >
+              <CookingPot size={13} />
+              На кухню
+            </button>
+          )}
+        </div>
+        <ol className="space-y-0">
           {full.steps.map((step, i) => (
-            <li key={i} className="flex gap-3 rounded-2xl border border-line bg-card p-3.5">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-on-accent">
+            <li key={i} className="dish-prep__step flex gap-3.5 pb-5 last:pb-0">
+              <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-on-accent shadow-[0_6px_14px_rgba(101,163,13,0.22)]">
                 {i + 1}
               </span>
-              <p className="text-sm leading-relaxed text-ink">{step}</p>
+              <p className="pt-1.5 text-[0.95rem] leading-relaxed text-ink text-pretty">{step}</p>
             </li>
           ))}
         </ol>
