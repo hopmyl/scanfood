@@ -23,7 +23,7 @@ export default function SiteFooter() {
           support@scanrecipe.ru
         </a>
         <a
-          href="https://t.me/+CgTEGip3QuRjYmQ6"
+          href="https://t.me/scanrecipe"
           target="_blank"
           rel="noopener noreferrer"
           className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
