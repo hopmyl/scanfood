@@ -61,6 +61,9 @@ interface WakeLockSentinelLike {
   addEventListener?: (type: 'release', fn: () => void) => void;
 }
 
+const RING_R = 54;
+const RING_C = 2 * Math.PI * RING_R;
+
 export default function CookMode({
   dish,
   onClose,
@@ -82,6 +85,10 @@ export default function CookMode({
    *  Баг-репорт 2026-12-05 №3: раньше кнопка стояла на каждом шаге —
    *  случайно завершить готовку и списать продукты можно было с первого же шага. */
   const isLastStep = stepIdx === dish.steps.length - 1;
+
+  const timerTotal = left !== null && timerSec ? timerSec : null;
+  const ringProgress =
+    timerTotal && left !== null ? Math.max(0, Math.min(1, left / timerTotal)) : 1;
 
   // Экран не гаснет: Wake Lock + перезахват после возврата в приложение
   useEffect(() => {
@@ -151,12 +158,20 @@ export default function CookMode({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-app" role="dialog" aria-modal="true" aria-label="Режим готовки">
+    <div
+      className="cook-mode fixed inset-0 z-50 flex flex-col"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Режим готовки"
+    >
+      <div className="cook-mode__glow" aria-hidden />
+
       {/* Шапка */}
-      <header className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+      <header className="relative z-10 flex items-start justify-between gap-3 px-5 pt-5 pb-3 sm:px-8">
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-ink">{dish.nameRu}</p>
-          <p className="text-xs text-ink-2">
+          <p className="cook-mode__brand">СканРецепт · кухня</p>
+          <h2 className="cook-mode__title truncate">{dish.nameRu}</h2>
+          <p className="mt-1 text-sm text-ink-2">
             Шаг {stepIdx + 1} из {dish.steps.length}
             {dish.timeMin !== undefined ? ` · ~${dish.timeMin} мин` : ''}
           </p>
@@ -165,92 +180,137 @@ export default function CookMode({
           type="button"
           onClick={onClose}
           aria-label="Выйти из режима готовки"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-ink-2 shadow-sm transition-colors hover:text-ink"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-card/80 text-ink-2 shadow-sm backdrop-blur-sm transition-colors hover:text-ink"
         >
           <X size={20} />
         </button>
       </header>
 
       {/* Прогресс */}
-      <div className="mx-4 mb-3 flex gap-1" aria-hidden>
+      <div className="relative z-10 mx-5 mb-4 flex gap-1.5 sm:mx-8" aria-hidden>
         {dish.steps.map((_, i) => (
           <span
             key={i}
             className={cn(
-              'h-1.5 flex-1 rounded-full transition-colors',
-              i < stepIdx ? 'bg-good' : i === stepIdx ? 'bg-accent' : 'bg-line',
+              'cook-mode__rail h-1.5 flex-1 overflow-hidden rounded-full bg-line/80',
+              i === stepIdx && 'cook-mode__rail--active',
             )}
-          />
+          >
+            <span
+              className={cn(
+                'block h-full rounded-full transition-[width,background-color] duration-500 ease-out',
+                i < stepIdx ? 'w-full bg-good' : i === stepIdx ? 'w-full bg-accent' : 'w-0 bg-transparent',
+              )}
+            />
+          </span>
         ))}
       </div>
 
-      {/* Шаг крупным шрифтом */}
-      <div className="flex flex-1 flex-col justify-center px-6 pb-2">
-        <p className="text-2xl leading-relaxed font-semibold text-ink">{step}</p>
+      {/* Шаг + таймер */}
+      <div className="relative z-10 flex flex-1 flex-col justify-center px-5 pb-4 sm:px-10">
+        <div key={stepIdx} className="cook-mode__step">
+          <p className="cook-mode__step-text">{step}</p>
 
-        {/* Таймер из текста шага */}
-        {timerSec !== null && (
-          <div className="mt-6">
-            {left === null ? (
-              <button
-                type="button"
-                onClick={startTimer}
-                className="flex items-center gap-2 rounded-full bg-accent px-6 py-3.5 text-base font-bold text-on-accent shadow-lg shadow-accent/25 transition-colors hover:bg-accent-strong"
-              >
-                <Play size={18} className="fill-current" />
-                Таймер {fmtClock(timerSec)}
-              </button>
-            ) : (
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    'rounded-2xl px-6 py-3 text-3xl font-bold tabular-nums',
-                    left === 0 ? 'bg-good text-white' : 'bg-card text-ink shadow-sm',
-                  )}
-                  aria-live="polite"
-                >
-                  {fmtClock(left)}
-                </span>
-                {left > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setRunning((v) => !v)}
-                    aria-label={running ? 'Пауза таймера' : 'Продолжить таймер'}
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-card text-ink shadow-sm transition-colors hover:text-accent"
-                  >
-                    {running ? <Pause size={20} /> : <Play size={20} className="fill-current" />}
-                  </button>
-                )}
+          {timerSec !== null && (
+            <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
+              {left === null ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setLeft(null);
-                    setRunning(false);
-                  }}
-                  className="rounded-full bg-soft px-4 py-2 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+                  onClick={startTimer}
+                  className="cook-mode__timer-start group inline-flex items-center gap-3 rounded-full bg-accent px-7 py-4 text-base font-bold text-on-accent shadow-[0_12px_32px_rgba(101,163,13,0.28)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.98]"
                 >
-                  Сбросить
-                </button>
-                {left === 0 && (
-                  <span className="text-sm font-bold text-good" role="status">
-                    Готово!
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-on-accent/15 transition-transform group-hover:scale-105">
+                    <Play size={18} className="fill-current" />
                   </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                  Таймер {fmtClock(timerSec)}
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-4">
+                  <div
+                    className={cn(
+                      'cook-mode__ring relative flex h-[7.5rem] w-[7.5rem] items-center justify-center',
+                      running && left > 0 && 'cook-mode__ring--running',
+                      left === 0 && 'cook-mode__ring--done',
+                    )}
+                  >
+                    <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden>
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={RING_R}
+                        fill="none"
+                        stroke="var(--line)"
+                        strokeWidth="6"
+                        opacity="0.55"
+                      />
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={RING_R}
+                        fill="none"
+                        stroke={left === 0 ? 'var(--good)' : 'var(--accent)'}
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={RING_C}
+                        strokeDashoffset={RING_C * (1 - ringProgress)}
+                        className="transition-[stroke-dashoffset] duration-1000 linear"
+                      />
+                    </svg>
+                    <span
+                      className={cn(
+                        'cook-mode__clock relative z-10 tabular-nums',
+                        left === 0 && 'text-good',
+                      )}
+                      aria-live="polite"
+                    >
+                      {fmtClock(left)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {left > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRunning((v) => !v)}
+                        aria-label={running ? 'Пауза таймера' : 'Продолжить таймер'}
+                        className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-line bg-card/90 px-5 text-sm font-semibold text-ink shadow-sm backdrop-blur-sm transition-colors hover:border-accent hover:text-accent"
+                      >
+                        {running ? <Pause size={18} /> : <Play size={18} className="fill-current" />}
+                        {running ? 'Пауза' : 'Продолжить'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeft(null);
+                        setRunning(false);
+                      }}
+                      className="inline-flex h-10 items-center justify-center rounded-full bg-soft/90 px-4 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+                    >
+                      Сбросить
+                    </button>
+                    {left === 0 && (
+                      <span className="cook-mode__done-label text-sm font-bold text-good" role="status">
+                        Время вышло
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Навигация и финал */}
-      <footer className="px-4 pb-safe pb-4">
-        <div className="flex items-center gap-2">
+      <footer className="relative z-10 px-5 pb-safe pb-5 sm:px-8">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
             disabled={stepIdx === 0}
             aria-label="Предыдущий шаг"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-card text-ink transition-colors hover:bg-soft disabled:opacity-30"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-card/90 text-ink shadow-sm backdrop-blur-sm transition-colors hover:bg-soft disabled:opacity-30"
           >
             <ChevronLeft size={24} />
           </button>
@@ -258,7 +318,7 @@ export default function CookMode({
             type="button"
             onClick={() => setStepIdx((i) => Math.min(dish.steps.length - 1, i + 1))}
             disabled={stepIdx === dish.steps.length - 1}
-            className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-accent text-base font-bold text-on-accent transition-colors hover:bg-accent-strong disabled:opacity-40"
+            className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-accent text-base font-bold text-on-accent shadow-[0_10px_28px_rgba(101,163,13,0.22)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.99] disabled:opacity-40 disabled:shadow-none"
           >
             Следующий шаг
             <ChevronRight size={20} />
@@ -270,12 +330,12 @@ export default function CookMode({
           <button
             type="button"
             onClick={finish}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-lg shadow-good/25 transition-opacity hover:opacity-95"
+            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-[0_10px_28px_rgba(22,163,74,0.28)] transition-opacity hover:opacity-95"
           >
             Готово
           </button>
         )}
-        <p className="mt-1.5 text-center text-[11px] text-ink-3">
+        <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-3">
           Экран не погаснет, пока открыта готовка
           {isLastStep
             ? ' · «Готово» запишет блюдо в дневник и вычтет продукты из запасов'

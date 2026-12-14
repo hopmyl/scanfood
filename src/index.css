@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './fonts/inter.css';
+@import './fonts/fonts.css';
 
 /*
  * Дизайн «Спокойный планировщик» (scanrecipe.online, ориентир Mealime/Paprika).
@@ -14,7 +15,9 @@
  */
 @theme inline {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Display для режима готовки / prep (маркетинг остаётся на Inter) */
+  --font-display: 'Unbounded', 'Onest', ui-sans-serif, system-ui, sans-serif;
+  --font-cook: 'Onest', 'Inter', ui-sans-serif, system-ui, sans-serif;
 
   --color-app: var(--app);
   --color-card: var(--card);
@@ -200,4 +203,147 @@ html[data-theme='dark'] body {
   background-image: linear-gradient(110deg, var(--soft) 40%, var(--card) 50%, var(--soft) 60%);
   background-size: 200% 100%;
   animation: skeleton-wave 1.4s ease-in-out infinite;
+}
+
+/* ---------- Режим готовки (кухня) — scoped, без смены маркетинга ---------- */
+.cook-mode {
+  font-family: var(--font-cook);
+  background-color: var(--app);
+  color: var(--ink);
+}
+
+.cook-mode__glow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(980px 560px at 8% -12%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 64%),
+    radial-gradient(820px 500px at 96% 4%, color-mix(in srgb, var(--good) 14%, transparent), transparent 56%),
+    radial-gradient(720px 460px at 48% 112%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 52%),
+    linear-gradient(168deg, color-mix(in srgb, var(--soft) 85%, var(--accent-soft)) 0%, transparent 46%);
+  opacity: 1;
+}
+
+.cook-mode__brand {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+
+.cook-mode__title {
+  font-family: var(--font-display);
+  margin-top: 0.2rem;
+  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.cook-mode__rail--active {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.cook-mode__step {
+  animation: cook-step-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cook-mode__step-text {
+  max-width: 36rem;
+  font-size: clamp(1.45rem, 4.2vw, 2.05rem);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.cook-mode__clock {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.cook-mode__ring--running {
+  animation: cook-ring-breathe 2.4s ease-in-out infinite;
+}
+
+.cook-mode__ring--done {
+  animation: cook-ring-done 560ms ease-out both;
+}
+
+.cook-mode__done-label {
+  animation: cook-step-in 360ms ease-out both;
+}
+
+@keyframes cook-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cook-ring-breathe {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--accent) 28%, transparent));
+    transform: scale(1.015);
+  }
+}
+
+@keyframes cook-ring-done {
+  0% {
+    transform: scale(0.96);
+  }
+  60% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cook-mode__step,
+  .cook-mode__ring--running,
+  .cook-mode__ring--done,
+  .cook-mode__done-label {
+    animation: none;
+  }
+}
+
+/* Prep на экране блюда: шаги приготовления */
+.dish-prep__heading {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.dish-prep__step {
+  position: relative;
+}
+
+.dish-prep__step::before {
+  content: '';
+  position: absolute;
+  left: 1.15rem;
+  top: 2.35rem;
+  bottom: -0.65rem;
+  width: 1px;
+  background: linear-gradient(to bottom, var(--line), transparent);
+}
+
+.dish-prep__step:last-child::before {
+  display: none;
 }
