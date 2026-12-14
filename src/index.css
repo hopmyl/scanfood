@@ -500,10 +500,26 @@ html[data-theme='dark'] body {
 }
 
 .cook-mode__next {
+  justify-content: space-between;
+  gap: 0.75rem;
   background: color-mix(in srgb, var(--egg-shell) 70%, #fff);
   color: var(--egg-ink);
   box-shadow: 0 8px 22px rgba(44, 41, 37, 0.08);
   border: 1px solid color-mix(in srgb, var(--egg-ink) 8%, transparent);
+}
+
+/* Full next-step copy — no JS/CSS ellipsis; steps top out ~120 chars */
+.cook-mode__next-label {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.cook-mode__next-arrow {
+  flex-shrink: 0;
 }
 
 .cook-mode__finish {
