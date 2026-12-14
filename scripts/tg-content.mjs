@@ -16,10 +16,10 @@
  * Формат канала (утверждён владельцем): вариант B «рецепт + разбор».
  * Обращение в канале - на «вы» (на сайте - «Вы»). Фото рецептов - из каталога.
  *
- * Расписание канала (МСК):
- *   11:00 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
- *   17:00 - совет / разбор функции сайта (slot day)
- *   20:00 - опрос: какой рецепт разобрать завтра (slot evening)
+ * Расписание канала (МСК, cron timezone Europe/Moscow в tg-daily.yml):
+ *   10:17 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
+ *   14:17 - совет / разбор функции сайта (slot day)
+ *   19:17 - опрос: какой рецепт разобрать завтра (slot evening)
  *
  * Использование:
  *   node scripts/tg-content.mjs                        - пак на сегодня (dry-run + критик)
@@ -28,7 +28,7 @@
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
  *
  * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
- * CI: .github/workflows/tg-daily.yml (11:00 / 17:00 / 20:00 МСК).
+ * CI: .github/workflows/tg-daily.yml (10:17 / 14:17 / 19:17 МСК).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
