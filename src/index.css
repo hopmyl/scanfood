@@ -205,85 +205,359 @@ html[data-theme='dark'] body {
   animation: skeleton-wave 1.4s ease-in-out infinite;
 }
 
-/* ---------- Режим готовки (кухня) — scoped, без смены маркетинга ---------- */
+/* ---------- Кухня v2: утренний стол (scoped), без портального olive UI ---------- */
 .cook-mode {
+  /* Утренний камень: cool stone + soft window light (не cream+terracotta, не portal olive) */
+  --cook-bg: #d4d7d0;
+  --cook-ink: #171a17;
+  --cook-muted: #5c635c;
+  --cook-faint: #838a82;
+  --cook-ember: #2f3b33;
+  --cook-ember-soft: rgba(47, 59, 51, 0.12);
+  --cook-surface: rgba(248, 250, 246, 0.55);
+  --cook-edge: rgba(23, 26, 23, 0.12);
+  --cook-light: #f2e6c8;
   font-family: var(--font-cook);
-  background-color: var(--app);
-  color: var(--ink);
+  background: var(--cook-bg);
+  color: var(--cook-ink);
 }
 
-.cook-mode__glow {
+.cook-mode__atmosphere {
   pointer-events: none;
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background:
-    radial-gradient(980px 560px at 8% -12%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 64%),
-    radial-gradient(820px 500px at 96% 4%, color-mix(in srgb, var(--good) 14%, transparent), transparent 56%),
-    radial-gradient(720px 460px at 48% 112%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 52%),
-    linear-gradient(168deg, color-mix(in srgb, var(--soft) 85%, var(--accent-soft)) 0%, transparent 46%);
-  opacity: 1;
+    radial-gradient(110% 75% at 18% -8%, rgba(242, 230, 200, 0.75) 0%, transparent 52%),
+    radial-gradient(95% 70% at 100% 100%, rgba(150, 164, 148, 0.35) 0%, transparent 55%),
+    linear-gradient(165deg, #e4e7e0 0%, #d3d7cf 45%, #c4c9c0 100%);
+}
+
+.cook-mode__bloom {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  animation: cook-bloom 9s ease-in-out infinite alternate;
+}
+
+.cook-mode__bloom--a {
+  top: -24%;
+  left: -14%;
+  width: 72vw;
+  height: 56vh;
+  background: radial-gradient(circle, rgba(245, 232, 198, 0.7), rgba(245, 232, 198, 0.15) 45%, transparent 72%);
+}
+
+.cook-mode__bloom--b {
+  right: -18%;
+  bottom: -16%;
+  width: 66vw;
+  height: 50vh;
+  background: radial-gradient(circle, rgba(112, 132, 118, 0.3), transparent 68%);
+  animation-delay: -3.5s;
+}
+
+.cook-mode__grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+.cook-mode__atmosphere::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(78% 68% at 48% 42%, transparent 28%, rgba(28, 34, 28, 0.1) 100%);
+}
+
+.cook-mode__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.35rem 1.4rem 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .cook-mode__header {
+    padding-inline: 2.25rem;
+  }
 }
 
 .cook-mode__brand {
   font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--cook-ink);
 }
 
-.cook-mode__title {
+.cook-mode__dish {
+  margin-top: 0.15rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--cook-muted);
+}
+
+.cook-mode__icon-btn {
+  display: flex;
+  height: 2.6rem;
+  width: 2.6rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--cook-edge);
+  background: var(--cook-surface);
+  color: var(--cook-muted);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.cook-mode__icon-btn:hover {
+  color: var(--cook-ink);
+  background: rgba(250, 246, 238, 0.72);
+}
+
+.cook-mode__progress {
+  padding: 0.35rem 1.4rem 0.85rem;
+}
+
+@media (min-width: 640px) {
+  .cook-mode__progress {
+    padding-inline: 2.25rem;
+  }
+}
+
+.cook-mode__progress-track {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(28, 23, 18, 0.1);
+}
+
+.cook-mode__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4a5750, var(--cook-ember));
+  transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cook-mode__progress-meta {
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--cook-faint);
+}
+
+.cook-mode__stage {
+  position: relative;
+  max-width: 40rem;
+  animation: cook-step-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cook-mode__num {
   font-family: var(--font-display);
-  margin-top: 0.2rem;
-  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.cook-mode__rail--active {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-.cook-mode__step {
-  animation: cook-step-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  font-size: clamp(4.5rem, 18vw, 8.5rem);
+  font-weight: 800;
+  line-height: 0.85;
+  letter-spacing: -0.06em;
+  color: color-mix(in srgb, var(--cook-ink) 14%, transparent);
+  user-select: none;
 }
 
 .cook-mode__step-text {
-  max-width: 36rem;
-  font-size: clamp(1.45rem, 4.2vw, 2.05rem);
+  margin-top: -0.55rem;
+  max-width: 34rem;
+  font-size: clamp(1.55rem, 4.6vw, 2.25rem);
   font-weight: 600;
-  line-height: 1.45;
-  letter-spacing: -0.015em;
-  color: var(--ink);
+  line-height: 1.38;
+  letter-spacing: -0.025em;
+  color: var(--cook-ink);
   text-wrap: pretty;
+}
+
+.cook-mode__timer {
+  margin-top: 1.75rem;
+}
+
+.cook-mode__timer-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--cook-ink) 45%, transparent);
+  padding: 0.35rem 0.1rem 0.45rem;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--cook-ink);
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.cook-mode__timer-start:hover {
+  border-color: var(--cook-ink);
+}
+
+.cook-mode__timer-live {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7rem;
 }
 
 .cook-mode__clock {
   font-family: var(--font-display);
-  font-size: 1.55rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  color: var(--ink);
+  font-size: clamp(2.8rem, 10vw, 4.2rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: var(--cook-ink);
+  animation: cook-clock-soft 2.8s ease-in-out infinite;
 }
 
-.cook-mode__ring--running {
-  animation: cook-ring-breathe 2.4s ease-in-out infinite;
+.cook-mode__clock--done {
+  color: #2a4634;
+  animation: cook-step-in 420ms ease-out both;
 }
 
-.cook-mode__ring--done {
-  animation: cook-ring-done 560ms ease-out both;
+.cook-mode__timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.cook-mode__text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--cook-ink);
+  transition: color 160ms ease;
+}
+
+.cook-mode__text-btn:hover {
+  opacity: 0.7;
+}
+
+.cook-mode__text-btn--muted {
+  color: var(--cook-muted);
+  font-weight: 500;
 }
 
 .cook-mode__done-label {
-  animation: cook-step-in 360ms ease-out both;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #2a4634;
+}
+
+.cook-mode__timer-bar {
+  width: min(100%, 16rem);
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(28, 23, 18, 0.1);
+}
+
+.cook-mode__timer-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--cook-ink);
+  transition: width 1s linear;
+}
+
+.cook-mode__footer {
+  padding: 0.5rem 1.4rem calc(1.15rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .cook-mode__footer {
+    padding-inline: 2.25rem;
+  }
+}
+
+.cook-mode__nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cook-mode__nav-back {
+  display: flex;
+  height: 3.15rem;
+  width: 3.15rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--cook-edge);
+  background: var(--cook-surface);
+  color: var(--cook-ink);
+  transition: opacity 160ms ease, background-color 160ms ease;
+}
+
+.cook-mode__nav-back:disabled {
+  opacity: 0.28;
+}
+
+.cook-mode__nav-next {
+  flex: 1;
+  height: 3.15rem;
+  border-radius: 999px;
+  background: var(--cook-ink);
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f7f1e6;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.cook-mode__nav-next:hover {
+  opacity: 0.92;
+}
+
+.cook-mode__nav-next:active {
+  transform: scale(0.99);
+}
+
+.cook-mode__nav-next:disabled {
+  opacity: 0.35;
+}
+
+.cook-mode__finish {
+  margin-top: 0.65rem;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  height: 3rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, #2a4634 35%, transparent);
+  background: rgba(42, 70, 52, 0.1);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #2a4634;
+  transition: background-color 160ms ease;
+}
+
+.cook-mode__finish:hover {
+  background: rgba(42, 70, 52, 0.16);
+}
+
+.cook-mode__hint {
+  margin-top: 0.7rem;
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: var(--cook-faint);
 }
 
 @keyframes cook-step-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -291,59 +565,118 @@ html[data-theme='dark'] body {
   }
 }
 
-@keyframes cook-ring-breathe {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 0 transparent);
-    transform: scale(1);
+@keyframes cook-bloom {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
   }
-  50% {
-    filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--accent) 28%, transparent));
-    transform: scale(1.015);
+  to {
+    transform: translate3d(2%, 1.5%, 0) scale(1.06);
   }
 }
 
-@keyframes cook-ring-done {
-  0% {
-    transform: scale(0.96);
-  }
-  60% {
-    transform: scale(1.04);
-  }
+@keyframes cook-clock-soft {
+  0%,
   100% {
-    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.82;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cook-mode__step,
-  .cook-mode__ring--running,
-  .cook-mode__ring--done,
-  .cook-mode__done-label {
+  .cook-mode__stage,
+  .cook-mode__bloom,
+  .cook-mode__clock,
+  .cook-mode__clock--done {
     animation: none;
   }
 }
 
-/* Prep на экране блюда: шаги приготовления */
+/* Prep на /dish/:id — в тон кухне v2 */
+.dish-prep {
+  --prep-ink: #171a17;
+  --prep-muted: #5c635c;
+  --prep-ember: #2f3b33;
+  --prep-wash:
+    radial-gradient(90% 70% at 8% 0%, rgba(242, 230, 200, 0.35), transparent 55%),
+    linear-gradient(165deg, #e8ebe4 0%, #dce0d8 55%, #d0d5cc 100%);
+  border-radius: 1.5rem;
+  background: var(--prep-wash);
+  padding: 1.15rem 1.1rem 1.25rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 252, 0.45);
+  border: 1px solid rgba(23, 26, 23, 0.06);
+}
+
 .dish-prep__heading {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  color: var(--prep-ink);
+}
+
+.dish-prep__meta {
+  color: var(--prep-muted);
+}
+
+.dish-prep__kitchen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--prep-ink) 40%, transparent);
+  padding-bottom: 0.15rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--prep-ink);
+  transition: opacity 160ms ease;
+}
+
+.dish-prep__kitchen:hover {
+  opacity: 0.72;
 }
 
 .dish-prep__step {
-  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.85rem 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid rgba(28, 23, 18, 0.08);
 }
 
-.dish-prep__step::before {
-  content: '';
-  position: absolute;
-  left: 1.15rem;
-  top: 2.35rem;
-  bottom: -0.65rem;
-  width: 1px;
-  background: linear-gradient(to bottom, var(--line), transparent);
+.dish-prep__step:first-child {
+  border-top: 0;
+  padding-top: 0.2rem;
 }
 
-.dish-prep__step:last-child::before {
-  display: none;
+.dish-prep__num {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  color: color-mix(in srgb, var(--prep-ink) 28%, transparent);
+}
+
+.dish-prep__text {
+  padding-top: 0.15rem;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--prep-ink);
+  text-wrap: pretty;
+}
+
+.dish-prep__cta {
+  background: #1c1712 !important;
+  color: #f7f1e6 !important;
+  box-shadow: none !important;
+}
+
+.dish-prep__cta:hover {
+  opacity: 0.92;
+}
+
+.dish-prep__ings {
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgba(250, 246, 238, 0.55);
+  border: 1px solid rgba(28, 23, 18, 0.08);
 }
