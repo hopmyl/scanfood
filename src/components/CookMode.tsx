@@ -2,13 +2,14 @@
  * Режим готовки на кухне (стратегия PRO 26.11):
  *  — крупный шрифт: шаг виден с расстояния вытянутой руки;
  *  — Wake Lock: экран не гаснет, пока готовишь (с фолбэком, если API нет);
- *  — таймеры прямо в шагах: «Варить 12 минут» → чип «▶ 12:00» с бипом;
+ *  — таймеры прямо в шагах: «Варить 12 минут» → яйцевой dial с бипом;
  *  — финал: «Готово» → запись в дневник + авто-вычитание из запасов.
  * Без внешних зависимостей: интервалы + WebAudio-бип.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { ArrowRight, Pause, Play, X } from 'lucide-react';
 import type { Dish } from '../data/dishes';
+import { DishImage } from './DishCard';
 import { cn } from '../lib/utils';
 
 /** «Варить 12 минут», «жарь по 2–3 минуты», «на 45 сек» → {sec: 720} */
@@ -61,8 +62,209 @@ interface WakeLockSentinelLike {
   addEventListener?: (type: 'release', fn: () => void) => void;
 }
 
-const RING_R = 54;
-const RING_C = 2 * Math.PI * RING_R;
+const CX = 100;
+const CY = 100;
+const R_FACE = 72;
+const R_TICK = 78;
+const R_SECTOR = 86;
+const R_COUNT = 68;
+const CIRC_COUNT = 2 * Math.PI * R_COUNT;
+
+function polar(r: number, deg: number): { x: number; y: number } {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  return { x: CX + r * Math.cos(rad), y: CY + r * Math.sin(rad) };
+}
+
+/** Сектор на ободе: от startDeg до endDeg (дуга) */
+function sectorPath(rInner: number, rOuter: number, startDeg: number, endDeg: number): string {
+  const gap = 1.2;
+  const a0 = startDeg + gap;
+  const a1 = endDeg - gap;
+  if (a1 <= a0) return '';
+  const p0 = polar(rOuter, a0);
+  const p1 = polar(rOuter, a1);
+  const p2 = polar(rInner, a1);
+  const p3 = polar(rInner, a0);
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return [
+    `M ${p0.x} ${p0.y}`,
+    `A ${rOuter} ${rOuter} 0 ${large} 1 ${p1.x} ${p1.y}`,
+    `L ${p2.x} ${p2.y}`,
+    `A ${rInner} ${rInner} 0 ${large} 0 ${p3.x} ${p3.y}`,
+    'Z',
+  ].join(' ');
+}
+
+function EggTimerDial({
+  stepCount,
+  stepIdx,
+  timerSec,
+  left,
+  running,
+  winding,
+  onStart,
+  onTogglePause,
+}: {
+  stepCount: number;
+  stepIdx: number;
+  timerSec: number | null;
+  left: number | null;
+  running: boolean;
+  winding: boolean;
+  onStart: () => void;
+  onTogglePause: () => void;
+}) {
+  const countdown =
+    left !== null && timerSec
+      ? Math.max(0, Math.min(1, left / timerSec))
+      : timerSec
+        ? 1
+        : 0;
+
+  const ticks = Array.from({ length: 60 }, (_, i) => {
+    const deg = i * 6;
+    const outer = polar(R_TICK, deg);
+    const inner = polar(i % 5 === 0 ? R_TICK - 7 : R_TICK - 4, deg);
+    return { i, outer, inner, major: i % 5 === 0 };
+  });
+
+  const sectors = Array.from({ length: stepCount }, (_, i) => {
+    const span = 360 / stepCount;
+    const start = i * span;
+    const end = (i + 1) * span;
+    return {
+      i,
+      d: sectorPath(R_SECTOR - 5, R_SECTOR + 2, start, end),
+      state: i < stepIdx ? 'done' : i === stepIdx ? 'current' : 'todo',
+    };
+  });
+
+  const centerLabel =
+    left !== null
+      ? fmtClock(left)
+      : timerSec !== null
+        ? fmtClock(timerSec)
+        : `${stepIdx + 1}/${stepCount}`;
+
+  const subLabel =
+    left === 0 ? 'готово' : left !== null ? 'минуты' : timerSec !== null ? 'завести' : 'шаг';
+
+  const interactive = timerSec !== null && left === null;
+  const canPause = left !== null && left > 0;
+
+  return (
+    <div
+      className={cn(
+        'cook-egg',
+        winding && 'cook-egg--wind',
+        running && left !== null && left > 0 && 'cook-egg--live',
+        left === 0 && 'cook-egg--done',
+      )}
+    >
+      <button
+        type="button"
+        className="cook-egg__face"
+        onClick={() => {
+          if (interactive) onStart();
+          else if (canPause) onTogglePause();
+        }}
+        aria-label={
+          interactive
+            ? `Запустить таймер ${fmtClock(timerSec!)}`
+            : canPause
+              ? running
+                ? 'Пауза таймера'
+                : 'Продолжить таймер'
+              : undefined
+        }
+        disabled={!interactive && !canPause}
+      >
+        <svg className="cook-egg__svg" viewBox="0 0 200 200" aria-hidden>
+          {/* корпус */}
+          <circle cx={CX} cy={CY} r={92} className="cook-egg__shell" />
+          <circle cx={CX} cy={CY} r={R_FACE + 6} className="cook-egg__rim" />
+
+          {/* сектора шагов на ободе */}
+          {sectors.map((s) =>
+            s.d ? (
+              <path
+                key={s.i}
+                d={s.d}
+                className={cn(
+                  'cook-egg__sector',
+                  s.state === 'done' && 'cook-egg__sector--done',
+                  s.state === 'current' && 'cook-egg__sector--current',
+                )}
+              />
+            ) : null,
+          )}
+
+          {/* насечки минут */}
+          {ticks.map((t) => (
+            <line
+              key={t.i}
+              x1={t.inner.x}
+              y1={t.inner.y}
+              x2={t.outer.x}
+              y2={t.outer.y}
+              className={cn('cook-egg__tick', t.major && 'cook-egg__tick--major')}
+            />
+          ))}
+
+          {/* циферблат */}
+          <circle cx={CX} cy={CY} r={R_FACE} className="cook-egg__dial" />
+
+          {/* дуга countdown */}
+          {(timerSec !== null || left !== null) && (
+            <>
+              <circle
+                cx={CX}
+                cy={CY}
+                r={R_COUNT}
+                className="cook-egg__track"
+                fill="none"
+                strokeWidth="5.5"
+              />
+              <circle
+                cx={CX}
+                cy={CY}
+                r={R_COUNT}
+                className="cook-egg__arc"
+                fill="none"
+                strokeWidth="5.5"
+                strokeLinecap="round"
+                strokeDasharray={CIRC_COUNT}
+                strokeDashoffset={CIRC_COUNT * (1 - countdown)}
+                transform={`rotate(-90 ${CX} ${CY})`}
+              />
+            </>
+          )}
+        </svg>
+
+        <div className="cook-egg__readout">
+          <span className="cook-egg__clock" aria-live="polite">
+            {centerLabel}
+          </span>
+          <span className="cook-egg__unit">
+            <span className="cook-egg__unit-rule" />
+            {subLabel}
+            <span className="cook-egg__unit-rule" />
+          </span>
+          {interactive && (
+            <span className="cook-egg__play">
+              <Play size={14} className="fill-current" />
+            </span>
+          )}
+          {canPause && (
+            <span className="cook-egg__play cook-egg__play--soft">
+              {running ? <Pause size={14} /> : <Play size={14} className="fill-current" />}
+            </span>
+          )}
+        </div>
+      </button>
+    </div>
+  );
+}
 
 export default function CookMode({
   dish,
@@ -77,18 +279,20 @@ export default function CookMode({
   const [stepIdx, setStepIdx] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
+  const [winding, setWinding] = useState(false);
   const wakeRef = useRef<WakeLockSentinelLike | null>(null);
 
   const step = dish.steps[stepIdx];
   const timerSec = parseTimerSec(step);
-  /** Финальный шаг — единственный, где появляется большая зелёная «Готово».
+  /** Финальный шаг — единственный, где появляется большая «Готово».
    *  Баг-репорт 2026-12-05 №3: раньше кнопка стояла на каждом шаге —
    *  случайно завершить готовку и списать продукты можно было с первого же шага. */
   const isLastStep = stepIdx === dish.steps.length - 1;
-
-  const timerTotal = left !== null && timerSec ? timerSec : null;
-  const ringProgress =
-    timerTotal && left !== null ? Math.max(0, Math.min(1, left / timerTotal)) : 1;
+  const nextPreview = !isLastStep
+    ? dish.steps[stepIdx + 1].length > 42
+      ? `${dish.steps[stepIdx + 1].slice(0, 40).trim()}…`
+      : dish.steps[stepIdx + 1]
+    : null;
 
   // Экран не гаснет: Wake Lock + перезахват после возврата в приложение
   useEffect(() => {
@@ -143,10 +347,13 @@ export default function CookMode({
   useEffect(() => {
     setLeft(null);
     setRunning(false);
+    setWinding(false);
   }, [stepIdx]);
 
   const startTimer = () => {
     if (!timerSec) return;
+    setWinding(true);
+    window.setTimeout(() => setWinding(false), 520);
     setLeft(timerSec);
     setRunning(true);
   };
@@ -164,184 +371,109 @@ export default function CookMode({
       aria-modal="true"
       aria-label="Режим готовки"
     >
-      <div className="cook-mode__glow" aria-hidden />
+      <div className="cook-mode__bg" aria-hidden>
+        <DishImage dish={dish} className="cook-mode__bg-img absolute inset-0 h-full w-full" eager />
+        <div className="cook-mode__bg-veil" />
+      </div>
 
-      {/* Шапка */}
-      <header className="relative z-10 flex items-start justify-between gap-3 px-5 pt-5 pb-3 sm:px-8">
-        <div className="min-w-0">
-          <p className="cook-mode__brand">СканРецепт · кухня</p>
-          <h2 className="cook-mode__title truncate">{dish.nameRu}</h2>
-          <p className="mt-1 text-sm text-ink-2">
-            Шаг {stepIdx + 1} из {dish.steps.length}
-            {dish.timeMin !== undefined ? ` · ~${dish.timeMin} мин` : ''}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Выйти из режима готовки"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-card/80 text-ink-2 shadow-sm backdrop-blur-sm transition-colors hover:text-ink"
-        >
-          <X size={20} />
+      <header className="cook-mode__top relative z-10">
+        <button type="button" onClick={onClose} aria-label="Выйти из режима готовки" className="cook-mode__icon">
+          <X size={18} strokeWidth={2.25} />
         </button>
+        <p className="cook-mode__brand">СканРецепт</p>
+        <span className="w-10" aria-hidden />
       </header>
 
-      {/* Прогресс */}
-      <div className="relative z-10 mx-5 mb-4 flex gap-1.5 sm:mx-8" aria-hidden>
-        {dish.steps.map((_, i) => (
-          <span
-            key={i}
-            className={cn(
-              'cook-mode__rail h-1.5 flex-1 overflow-hidden rounded-full bg-line/80',
-              i === stepIdx && 'cook-mode__rail--active',
-            )}
-          >
-            <span
-              className={cn(
-                'block h-full rounded-full transition-[width,background-color] duration-500 ease-out',
-                i < stepIdx ? 'w-full bg-good' : i === stepIdx ? 'w-full bg-accent' : 'w-0 bg-transparent',
-              )}
-            />
-          </span>
-        ))}
-      </div>
-
-      {/* Шаг + таймер */}
-      <div className="relative z-10 flex flex-1 flex-col justify-center px-5 pb-4 sm:px-10">
-        <div key={stepIdx} className="cook-mode__step">
+      <div className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col px-5 pb-safe">
+        <div key={stepIdx} className="cook-mode__copy">
+          <h2 className="cook-mode__title">{dish.nameRu}</h2>
           <p className="cook-mode__step-text">{step}</p>
 
-          {timerSec !== null && (
-            <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
-              {left === null ? (
-                <button
-                  type="button"
-                  onClick={startTimer}
-                  className="cook-mode__timer-start group inline-flex items-center gap-3 rounded-full bg-accent px-7 py-4 text-base font-bold text-on-accent shadow-[0_12px_32px_rgba(101,163,13,0.28)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.98]"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-on-accent/15 transition-transform group-hover:scale-105">
-                    <Play size={18} className="fill-current" />
-                  </span>
-                  Таймер {fmtClock(timerSec)}
-                </button>
-              ) : (
-                <div className="flex flex-wrap items-center gap-4">
-                  <div
-                    className={cn(
-                      'cook-mode__ring relative flex h-[7.5rem] w-[7.5rem] items-center justify-center',
-                      running && left > 0 && 'cook-mode__ring--running',
-                      left === 0 && 'cook-mode__ring--done',
-                    )}
-                  >
-                    <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden>
-                      <circle
-                        cx="60"
-                        cy="60"
-                        r={RING_R}
-                        fill="none"
-                        stroke="var(--line)"
-                        strokeWidth="6"
-                        opacity="0.55"
-                      />
-                      <circle
-                        cx="60"
-                        cy="60"
-                        r={RING_R}
-                        fill="none"
-                        stroke={left === 0 ? 'var(--good)' : 'var(--accent)'}
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeDasharray={RING_C}
-                        strokeDashoffset={RING_C * (1 - ringProgress)}
-                        className="transition-[stroke-dashoffset] duration-1000 linear"
-                      />
-                    </svg>
-                    <span
-                      className={cn(
-                        'cook-mode__clock relative z-10 tabular-nums',
-                        left === 0 && 'text-good',
-                      )}
-                      aria-live="polite"
-                    >
-                      {fmtClock(left)}
-                    </span>
-                  </div>
+          <div className="cook-mode__dots" aria-label={`Шаг ${stepIdx + 1} из ${dish.steps.length}`}>
+            {dish.steps.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={cn(
+                  'cook-mode__dot',
+                  i < stepIdx && 'cook-mode__dot--done',
+                  i === stepIdx && 'cook-mode__dot--current',
+                )}
+                onClick={() => setStepIdx(i)}
+                aria-label={`Перейти к шагу ${i + 1}`}
+                aria-current={i === stepIdx ? 'step' : undefined}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
 
-                  <div className="flex flex-col gap-2">
-                    {left > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setRunning((v) => !v)}
-                        aria-label={running ? 'Пауза таймера' : 'Продолжить таймер'}
-                        className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-line bg-card/90 px-5 text-sm font-semibold text-ink shadow-sm backdrop-blur-sm transition-colors hover:border-accent hover:text-accent"
-                      >
-                        {running ? <Pause size={18} /> : <Play size={18} className="fill-current" />}
-                        {running ? 'Пауза' : 'Продолжить'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLeft(null);
-                        setRunning(false);
-                      }}
-                      className="inline-flex h-10 items-center justify-center rounded-full bg-soft/90 px-4 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
-                    >
-                      Сбросить
-                    </button>
-                    {left === 0 && (
-                      <span className="cook-mode__done-label text-sm font-bold text-good" role="status">
-                        Время вышло
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+        <div className="flex flex-1 flex-col items-center justify-center py-3">
+          <EggTimerDial
+            stepCount={dish.steps.length}
+            stepIdx={stepIdx}
+            timerSec={timerSec}
+            left={left}
+            running={running}
+            winding={winding}
+            onStart={startTimer}
+            onTogglePause={() => setRunning((v) => !v)}
+          />
+          {left !== null && left > 0 && (
+            <button
+              type="button"
+              className="cook-mode__reset"
+              onClick={() => {
+                setLeft(null);
+                setRunning(false);
+              }}
+            >
+              Сбросить таймер
+            </button>
+          )}
+          {left === 0 && (
+            <p className="cook-mode__done-note" role="status">
+              Время вышло
+            </p>
           )}
         </div>
-      </div>
 
-      {/* Навигация и финал */}
-      <footer className="relative z-10 px-5 pb-safe pb-5 sm:px-8">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-            disabled={stepIdx === 0}
-            aria-label="Предыдущий шаг"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-card/90 text-ink shadow-sm backdrop-blur-sm transition-colors hover:bg-soft disabled:opacity-30"
-          >
-            <ChevronLeft size={24} />
+        <footer className="cook-mode__footer">
+          {!isLastStep ? (
+            <button
+              type="button"
+              className="cook-mode__next"
+              onClick={() => setStepIdx((i) => Math.min(dish.steps.length - 1, i + 1))}
+            >
+              <span className="min-w-0 truncate">
+                Далее{nextPreview ? `: ${nextPreview}` : ''}
+              </span>
+              <ArrowRight size={18} className="shrink-0" />
+            </button>
+          ) : (
+            <button type="button" className="cook-mode__finish" onClick={finish}>
+              Готово
+            </button>
+          )}
+          {stepIdx > 0 && !isLastStep && (
+            <button
+              type="button"
+              className="cook-mode__back"
+              onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+            >
+              ← Предыдущий шаг
+            </button>
+          )}
+          <button type="button" className="cook-mode__exit" onClick={onClose}>
+            ← Выйти из режима готовки
           </button>
-          <button
-            type="button"
-            onClick={() => setStepIdx((i) => Math.min(dish.steps.length - 1, i + 1))}
-            disabled={stepIdx === dish.steps.length - 1}
-            className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-accent text-base font-bold text-on-accent shadow-[0_10px_28px_rgba(101,163,13,0.22)] transition-[transform,background-color] hover:bg-accent-strong active:scale-[0.99] disabled:opacity-40 disabled:shadow-none"
-          >
-            Следующий шаг
-            <ChevronRight size={20} />
-          </button>
-        </div>
-        {/* «Готово» — только на последнем шаге, чтобы её не нажали случайно
-            в начале готовки (баг-репорт 2026-12-05 №3) */}
-        {isLastStep && (
-          <button
-            type="button"
-            onClick={finish}
-            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-good py-3.5 text-sm font-bold text-white shadow-[0_10px_28px_rgba(22,163,74,0.28)] transition-opacity hover:opacity-95"
-          >
-            Готово
-          </button>
-        )}
-        <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-3">
-          Экран не погаснет, пока открыта готовка
-          {isLastStep
-            ? ' · «Готово» запишет блюдо в дневник и вычтет продукты из запасов'
-            : ` · «Готово» появится на шаге ${dish.steps.length}`}
-        </p>
-      </footer>
+          <p className="cook-mode__hint">
+            Экран не погаснет, пока открыта готовка
+            {isLastStep ? ' · «Готово» запишет блюдо в дневник и вычтет продукты из запасов' : ''}
+          </p>
+        </footer>
+      </div>
     </div>
   );
 }
