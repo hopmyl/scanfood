@@ -288,11 +288,7 @@ export default function CookMode({
    *  Баг-репорт 2026-12-05 №3: раньше кнопка стояла на каждом шаге —
    *  случайно завершить готовку и списать продукты можно было с первого же шага. */
   const isLastStep = stepIdx === dish.steps.length - 1;
-  const nextPreview = !isLastStep
-    ? dish.steps[stepIdx + 1].length > 42
-      ? `${dish.steps[stepIdx + 1].slice(0, 40).trim()}…`
-      : dish.steps[stepIdx + 1]
-    : null;
+  const nextPreview = !isLastStep ? dish.steps[stepIdx + 1] : null;
 
   // Экран не гаснет: Wake Lock + перезахват после возврата в приложение
   useEffect(() => {
@@ -446,10 +442,10 @@ export default function CookMode({
               className="cook-mode__next"
               onClick={() => setStepIdx((i) => Math.min(dish.steps.length - 1, i + 1))}
             >
-              <span className="min-w-0 truncate">
+              <span className="cook-mode__next-label">
                 Далее{nextPreview ? `: ${nextPreview}` : ''}
               </span>
-              <ArrowRight size={18} className="shrink-0" />
+              <ArrowRight size={18} className="cook-mode__next-arrow" aria-hidden />
             </button>
           ) : (
             <button type="button" className="cook-mode__finish" onClick={finish}>
