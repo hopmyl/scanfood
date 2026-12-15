@@ -1,0 +1,122 @@
+# Ежедневная RSS-лента для Яндекс Дзена (официальный путь без publisher API).
+#
+# Публичного API/токена Дзена нет. Скрипт пишет public/dzen-feed.xml;
+# после выкладки на scanrecipe.ru ленту подключают в Студии → Свой сайт.
+# Быстрый обход без RSS: кросспостинг @scanrecipe через @zen_sync_bot
+# (см. docs/dzen-auto-publish.md).
+#
+# Расписание: 10:45 Europe/Moscow (после morning TG 10:17).
+#
+# Секреты / переменные Actions (Settings → Secrets and variables → Actions):
+#   PAGES_DEPLOY_TOKEN  - classic PAT с push в hopmyl/hopmyl.github.io
+#                         (чтобы dzen-feed.xml появился на https://scanrecipe.ru/dzen-feed.xml
+#                         без полного Windows-деплоя). Не путать с TG_BOT_TOKEN.
+#   DZEN_PUBLISH_MODE   - repository variable: draft (по умолчанию, native-draft)
+#                         или publish (сразу на канал Дзена).
+#   DZEN_FEED_ITEMS     - опционально, сколько дней в окне ленты (default 10).
+#
+# Если PAGES_DEPLOY_TOKEN нет: лента всё равно генерируется и коммитится в
+# public/dzen-feed.xml этого репо; на live-зеркало попадёт при следующем
+# deploy-pages / Windows-деплое.
+name: Dzen daily RSS
+
+on:
+  schedule:
+    - cron: '45 10 * * *' # 10:45 Europe/Moscow
+      timezone: Europe/Moscow
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'draft (native-draft) или publish (сразу на канал)'
+        required: true
+        default: 'draft'
+        type: choice
+        options:
+          - draft
+          - publish
+      items:
+        description: 'Сколько дней в окне ленты (≥10 для первой заявки в Студии)'
+        required: false
+        default: '10'
+
+permissions:
+  contents: write
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Resolve mode / items
+        id: cfg
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+            ITEMS="${{ inputs.items }}"
+          else
+            MODE="${{ vars.DZEN_PUBLISH_MODE }}"
+            ITEMS="${{ vars.DZEN_FEED_ITEMS }}"
+          fi
+          MODE="${MODE:-draft}"
+          ITEMS="${ITEMS:-10}"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "items=$ITEMS" >> "$GITHUB_OUTPUT"
+          echo "Режим=$MODE items=$ITEMS"
+
+      - name: Generate Dzen RSS
+        env:
+          DZEN_PUBLISH_MODE: ${{ steps.cfg.outputs.mode }}
+          DZEN_FEED_ITEMS: ${{ steps.cfg.outputs.items }}
+        run: node scripts/dzen-publish.mjs
+
+      - name: Commit feed in scanfood
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/dzen-feed.xml
+          if git diff --staged --quiet; then
+            echo "Лента не изменилась - коммит не нужен."
+          else
+            git commit -m "chore(dzen): refresh dzen-feed.xml"
+            git push
+          fi
+
+      - name: Publish feed to scanrecipe.ru mirror
+        env:
+          PAGES_DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$PAGES_DEPLOY_TOKEN" ]; then
+            echo "::warning::Секрет PAGES_DEPLOY_TOKEN не задан."
+            echo "Лента записана в public/dzen-feed.xml этого репо."
+            echo "На https://scanrecipe.ru/dzen-feed.xml она попадёт при следующем деплое зеркала"
+            echo "(scripts/deploy-pages.sh) либо после добавления PAGES_DEPLOY_TOKEN."
+            echo "Чеклист: docs/dzen-auto-publish.md"
+            exit 0
+          fi
+          tmp=$(mktemp -d)
+          git clone --depth 1 "https://x-access-token:${PAGES_DEPLOY_TOKEN}@github.com/hopmyl/hopmyl.github.io.git" "$tmp"
+          cp public/dzen-feed.xml "$tmp/dzen-feed.xml"
+          # robots.txt на зеркале: не блокировать ленту (идемпотентно)
+          if [ -f "$tmp/robots.txt" ] && ! grep -q 'dzen-feed.xml' "$tmp/robots.txt"; then
+            printf '\nAllow: /dzen-feed.xml\n' >> "$tmp/robots.txt"
+          fi
+          cd "$tmp"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dzen-feed.xml robots.txt 2>/dev/null || git add dzen-feed.xml
+          if git diff --staged --quiet; then
+            echo "На зеркале лента уже актуальна."
+          else
+            git commit -m "chore(dzen): update dzen-feed.xml"
+            git push
+            echo "Обновлено: https://scanrecipe.ru/dzen-feed.xml"
+          fi

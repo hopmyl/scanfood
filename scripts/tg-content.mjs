@@ -29,6 +29,10 @@
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
  *   node scripts/tg-content.mjs --publish --force      - обойти дневное окно МСК (только вручную)
  *
+ * Дзен: блок «Для владельца - Дзен» (dzenNote) - черновик в паке.
+ * Автовыкладка в Дзен - не через --publish (только TG). См. scripts/dzen-publish.mjs
+ * и docs/dzen-auto-publish.md (RSS + опционально @zen_sync_bot).
+ *
  * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
  * CI: .github/workflows/tg-daily.yml (~10:47 / ~14:47 / ~18:47 МСК).
  */
@@ -39,6 +43,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sendText, sendPhoto, sendPoll } from './tg-post.mjs';
 import { validatePack, APPROVED_CTAS, SITE } from './tg-critic.mjs';
+import { dzenNote, scrubAiDash } from './dzen-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -106,11 +111,6 @@ function pickDishes(DISHES, dateKey) {
 }
 
 // ---------- 4. Тексты постов (формат B) ----------
-/** Убрать LLM-тире из кусков блюда (шаги/заметки), попадающих в TG-подпись. */
-function scrubAiDash(s = '') {
-  return String(s).replace(/\u2014/g, '-').replace(/\u2013/g, '-');
-}
-
 function formatIngredient(i) {
   const q = i.qty != null ? ` - ${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.note ? ` - ${i.note}` : '';
   return `• ${esc(scrubAiDash(i.name))}${esc(scrubAiDash(q))}`;
@@ -189,32 +189,6 @@ function vkPost(dish, cat) {
     `А если не знаете, что приготовить из продуктов в холодильнике, сфотографируйте их на scanrecipe.ru, и сервис подберёт рецепты.`,
     '',
     `#сканрецепт #рецепты #готовимдома #вкусноибыстро`,
-  ].join('\n');
-}
-
-function dzenNote(dish, cat, count) {
-  const meta = cat[dish.category] || {};
-  const ings = dish.ingredients
-    .map((i) => {
-      const q = i.qty != null ? ` - ${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.note ? ` - ${i.note}` : '';
-      return `- ${scrubAiDash(i.name)}${scrubAiDash(q)}`;
-    })
-    .join('\n');
-  const steps = dish.steps.map((s, n) => `${n + 1}. ${scrubAiDash(s)}`).join('\n');
-  return [
-    `${scrubAiDash(dish.nameRu)}: простой рецепт на каждый день`,
-    '',
-    `${meta.emoji || '🍽'} ${meta.labelRu || ''} • ${dish.timeMin ? '~' + dish.timeMin + ' минут' : ''} • ${dish.kcal} ккал на порцию. Как приготовить ${scrubAiDash(dish.nameRu).toLowerCase()} дома: список ингредиентов и пошаговый рецепт.`,
-    '',
-    'Ингредиенты (на 1 порцию):',
-    ings,
-    '',
-    'Приготовление:',
-    steps,
-    '',
-    `Этот рецепт и ещё ${count - 1} других в каталоге СканРецепт (scanrecipe.ru/dish/${dish.id}). Сервис не только показывает рецепты, но и подбирает их под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.`,
-    '',
-    'Подписывайтесь на канал, чтобы не пропустить рецепты дня.',
   ].join('\n');
 }
 

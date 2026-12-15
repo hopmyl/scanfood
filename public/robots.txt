@@ -12,5 +12,6 @@ Allow: /
 
 User-agent: *
 Allow: /
+Allow: /dzen-feed.xml
 
 Sitemap: https://scanrecipe.ru/sitemap.xml
