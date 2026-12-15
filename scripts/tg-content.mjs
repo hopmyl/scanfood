@@ -16,19 +16,21 @@
  * Формат канала (утверждён владельцем): вариант B «рецепт + разбор».
  * Обращение в канале - на «вы» (на сайте - «Вы»). Фото рецептов - из каталога.
  *
- * Расписание канала (МСК, cron timezone Europe/Moscow в tg-daily.yml):
- *   10:17 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
- *   14:17 - совет / разбор функции сайта (slot day)
- *   19:17 - опрос: какой рецепт разобрать завтра (slot evening)
+ * Расписание канала (МСК; cron в UTC в tg-daily.yml, MSK=UTC+3 без DST):
+ *   ~10:47 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
+ *   ~14:47 - совет / разбор функции сайта (slot day)
+ *   ~18:47 - опрос: какой рецепт разобрать завтра (slot evening)
+ * CI также режет schedule-публикации вне окон слота (защита от дрейфа GHA).
  *
  * Использование:
  *   node scripts/tg-content.mjs                        - пак на сегодня (dry-run + критик)
  *   node scripts/tg-content.mjs --date 2026-12-03      - пак на конкретную дату
  *   node scripts/tg-content.mjs --publish              - опубликовать morning+day+evening (нужен scripts/.env)
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
+ *   node scripts/tg-content.mjs --publish --force      - обойти дневное окно МСК (только вручную)
  *
  * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
- * CI: .github/workflows/tg-daily.yml (10:17 / 14:17 / 19:17 МСК).
+ * CI: .github/workflows/tg-daily.yml (~10:47 / ~14:47 / ~18:47 МСК).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -255,7 +257,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     `Рецепт дня: **${scrubAiDash(dishOfDay.nameRu)}** (id \`${dishOfDay.id}\`, фото \`public${dishOfDay.image}\`).`,
     `Опрос вечера - подписчики голосуют, какой рецепт разобрать в завтрашнем посте. Варианты: ${poll.map((d) => scrubAiDash(d.nameRu)).join('; ')}.`,
     '',
-    '## Телеграм - пост 1, 11:00 МСК: рецепт дня с фото (формат B)',
+    '## Телеграм - пост 1, ~10:47 МСК: рецепт дня с фото (формат B)',
     '',
     '```html',
     cap,
@@ -263,7 +265,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot morning\``,
     '',
-    '## Телеграм - пост 2, 17:00 МСК: совет / разбор функции',
+    '## Телеграм - пост 2, ~14:47 МСК: совет / разбор функции',
     '',
     '```html',
     tgDay.text,
@@ -271,7 +273,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot day\``,
     '',
-    '## Телеграм - пост 3, 20:00 МСК: опрос на завтра',
+    '## Телеграм - пост 3, ~18:47 МСК: опрос на завтра',
     '',
     `Вопрос: **${tgEvening.question}**`,
     '',
@@ -302,12 +304,46 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
   return { md, tgMorning, tgDay, tgEvening, vk, dzen, insta, dishOfDay };
 }
 
-// ---------- 6. Публикация в ТГ ----------
-async function publish(slots, posts) {
+// ---------- 6. Окно публикации (МСК) ----------
+/** @type {Record<string, { lo: number, hi: number, label: string }>} */
+const SLOT_WINDOWS_MSK = {
+  morning: { lo: 9 * 60 + 30, hi: 12 * 60 + 30, label: '09:30-12:30' },
+  day: { lo: 13 * 60 + 15, hi: 16 * 60 + 30, label: '13:15-16:30' },
+  evening: { lo: 17 * 60 + 30, hi: 20 * 60 + 45, label: '17:30-20:45' },
+};
+
+function mskMinutesNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Moscow',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const m = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  return { min: h * 60 + m, hm: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
+}
+
+function assertSlotWindow(slot, { force = false } = {}) {
+  if (force) return;
+  const win = SLOT_WINDOWS_MSK[slot];
+  if (!win) return;
+  const { min, hm } = mskMinutesNow();
+  if (min < win.lo || min > win.hi) {
+    console.error(
+      `[${slot}] отказ публикации: сейчас ${hm} МСК вне окна ${win.label} (дрейф GHA / неверный запуск). Флаг --force только вручную.`,
+    );
+    process.exit(0);
+  }
+}
+
+// ---------- 7. Публикация в ТГ ----------
+async function publish(slots, posts, { force = false } = {}) {
   const plan = { morning: posts.tgMorning, day: posts.tgDay, evening: posts.tgEvening };
   for (const slot of slots) {
     const p = plan[slot];
     if (!p) continue;
+    assertSlotWindow(slot, { force });
     if (p.kind === 'photo') {
       const r = await sendPhoto(p.image, p.text);
       console.log(`[${slot}] фото опубликовано, message_id=${r.message_id}`);
@@ -329,6 +365,7 @@ const getFlag = (name) => {
 };
 const dateKey = getFlag('--date') || new Date().toLocaleDateString('sv', { timeZone: 'Europe/Moscow' });
 const doPublish = argv.includes('--publish');
+const forcePublish = argv.includes('--force');
 const slotArg = getFlag('--slot');
 // По умолчанию все три слота дня
 const slots = slotArg ? [slotArg] : ['morning', 'day', 'evening'];
@@ -378,7 +415,7 @@ console.log(`Пак записан: scripts/tg-drafts/${dateKey}.md`);
 console.log(`Рецепт дня: ${picks.dishOfDay.nameRu} (${picks.dishOfDay.id})`);
 
 if (doPublish) {
-  await publish(slots, pack);
+  await publish(slots, pack, { force: forcePublish });
 } else {
   console.log('Публикация не выполнялась (dry-run). Для публикации: --publish');
 }
