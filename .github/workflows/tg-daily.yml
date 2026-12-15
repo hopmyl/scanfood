@@ -1,39 +1,35 @@
 # Автопостинг в Telegram-канал @scanrecipe
-# GitHub Actions cron без timezone = UTC. Раньше стояло:
-#   0 8 * * *  (UTC)  -> комментарий «11:00 МСК»
-#   0 14 * * * (UTC)  -> комментарий «17:00 МСК»
-#   0 17 * * * (UTC)  -> комментарий «20:00 МСК»
-# На практике (дрейф GHA + путаница UTC/МСК) слот morning уходил ~02:00 МСК.
-# Сейчас cron в Europe/Moscow, дневные окна, минута != 0 (меньше очереди на :00).
 #
-# Новые слоты (стена МСК):
-#   10:17 МСК - рецепт дня (morning)
-#   14:17 МСК - совет / разбор (day)
-#   19:17 МСК - опрос на завтра (evening)
+# Инцидент 2026-12-15 ~06:41 МСК:
+#   PR #17 поставил cron 17 10 * * * + timezone Europe/Moscow (цель 10:17 МСК).
+#   Actions run 49457006295: event=schedule, github.event.schedule="17 10 * * *",
+#   slot=morning, created_at=2026-12-15T03:41:23Z (=06:41 МСК).
+#   Это не второй паблишер и не ручной dispatch: утренний слот ушёл с дрейфом
+#   GitHub Actions (~15-20 ч на этом репо; day/evening 14.12 после merge #17
+#   не отработали). timezone сам по себе дрейф не лечит.
 #
-# Стиль постов: без длинного тире (—) и LLM-маркеров (см. scripts/tg-content.mjs).
+# Защита:
+#   1) cron в UTC (MSK=UTC+3, без DST), цели около 10:47 / 14:47 / 18:47 МСК
+#   2) жёсткий guard: schedule-публикация только в окне слота по стене МСК
+#      (иначе exit 0 без поста - лучше пропуск, чем рассветный спам)
+#   workflow_dispatch окно не режет (ручной запуск оператора).
 #
-# Секреты репозитория (Settings → Secrets and variables → Actions):
-#   TG_BOT_TOKEN  - токен бота от @BotFather (бот должен быть админом канала)
-#   TG_CHANNEL    - @scanrecipe
-# DEPLOY_TOKEN - другой секрет (деплой), для Telegram не подходит.
-#
-# Других планировщиков в репо нет: gemini-regen только workflow_dispatch;
-# Cursor Automations / внешний cron на публикацию TG не заведены.
+# Секреты: TG_BOT_TOKEN, TG_CHANNEL=@scanrecipe (не DEPLOY_TOKEN).
+# Других планировщиков нет: gemini-regen только workflow_dispatch.
 name: Telegram daily posts
 
 on:
   schedule:
-    - cron: '17 10 * * *' # 10:17 Europe/Moscow
-      timezone: Europe/Moscow
-    - cron: '17 14 * * *' # 14:17 Europe/Moscow
-      timezone: Europe/Moscow
-    - cron: '17 19 * * *' # 19:17 Europe/Moscow
-      timezone: Europe/Moscow
+    # 10:47 МСК = 07:47 UTC
+    - cron: '47 7 * * *'
+    # 14:47 МСК = 11:47 UTC
+    - cron: '47 11 * * *'
+    # 18:47 МСК = 15:47 UTC
+    - cron: '47 15 * * *'
   workflow_dispatch:
     inputs:
       slot:
-        description: 'Слот: morning (10:17), day (14:17) или evening (19:17 опрос) МСК'
+        description: 'Слот: morning (~10:47), day (~14:47) или evening (~18:47 опрос) МСК'
         required: true
         default: 'morning'
         type: choice
@@ -64,15 +60,43 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "value=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "17 10 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "47 7 * * *" ]; then
             echo "value=morning" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "17 14 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "47 11 * * *" ]; then
             echo "value=day" >> "$GITHUB_OUTPUT"
           else
             echo "value=evening" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Daytime MSK guard
+        id: guard
+        run: |
+          SLOT="${{ steps.slot.outputs.value }}"
+          MSK_HM=$(TZ=Europe/Moscow date +%H:%M)
+          H=$(TZ=Europe/Moscow date +%H)
+          M=$(TZ=Europe/Moscow date +%M)
+          MSK_MIN=$((10#$H * 60 + 10#$M))
+          # Окна шире целевых ~10-11 / ~14-15 / ~18-20, но без рассвета/ночи.
+          case "$SLOT" in
+            morning) LO=$((9 * 60 + 30)); HI=$((12 * 60 + 30)); LABEL="09:30-12:30" ;;
+            day)     LO=$((13 * 60 + 15)); HI=$((16 * 60 + 30)); LABEL="13:15-16:30" ;;
+            *)       LO=$((17 * 60 + 30)); HI=$((20 * 60 + 45)); LABEL="17:30-20:45" ;;
+          esac
+          echo "Сейчас $MSK_HM МСК, слот=$SLOT, окно $LABEL, event=${{ github.event_name }}"
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Ручной запуск - окно не применяем."
+            exit 0
+          fi
+          if [ "$MSK_MIN" -lt "$LO" ] || [ "$MSK_MIN" -gt "$HI" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Пропуск публикации: дрейф GHA вынес слот $SLOT за дневное окно МСК."
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Write Telegram env
+        if: steps.guard.outputs.skip != 'true'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
@@ -88,7 +112,13 @@ jobs:
           echo "Канал: $CHANNEL"
 
       - name: Publish slot
-        run: node scripts/tg-content.mjs --publish --slot "${{ steps.slot.outputs.value }}"
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          EXTRA=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            EXTRA="--force"
+          fi
+          node scripts/tg-content.mjs --publish --slot "${{ steps.slot.outputs.value }}" $EXTRA
 
       - name: Scrub env
         if: always()
