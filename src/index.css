@@ -137,6 +137,191 @@
   --pro-ink: #c4b5fd;
 }
 
+/* ---------- Керамические плитки фильтров каталога ----------
+ * Покой: тёплая неглазурованная керамика.
+ * Выбор: глазурь в акценте текущей темы, не только олива светлой палитры. */
+:root,
+[data-theme='light'] {
+  --tile-idle: #efe6d6;
+  --tile-idle-top: #f8f2e7;
+  --tile-idle-edge: #d5cbb9;
+  --tile-idle-ink: #3a342c;
+  --tile-idle-highlight: rgba(255, 255, 255, 0.92);
+  --tile-idle-shadow: rgba(72, 58, 40, 0.14);
+  --tile-glaze: #bdd08a;
+  --tile-glaze-top: #d2e0a6;
+  --tile-glaze-edge: #86a344;
+  --tile-glaze-ink: #2c3b12;
+  --tile-glaze-gloss: rgba(255, 255, 255, 0.52);
+  --tile-glaze-shade: rgba(62, 84, 22, 0.18);
+}
+
+[data-theme='dark'] {
+  --tile-idle: #2c3028;
+  --tile-idle-top: #353a30;
+  --tile-idle-edge: #454b40;
+  --tile-idle-ink: #e8ebe3;
+  --tile-idle-highlight: rgba(255, 255, 255, 0.1);
+  --tile-idle-shadow: rgba(0, 0, 0, 0.35);
+  --tile-glaze: #3d5220;
+  --tile-glaze-top: #4d6828;
+  --tile-glaze-edge: #84cc16;
+  --tile-glaze-ink: #e8f8b8;
+  --tile-glaze-gloss: rgba(255, 255, 255, 0.16);
+  --tile-glaze-shade: rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='burgundy'] {
+  --tile-idle: #3a222c;
+  --tile-idle-top: #462a36;
+  --tile-idle-edge: #5a3844;
+  --tile-idle-ink: #f6e8ec;
+  --tile-idle-highlight: rgba(255, 255, 255, 0.1);
+  --tile-idle-shadow: rgba(0, 0, 0, 0.32);
+  --tile-glaze: #6a3040;
+  --tile-glaze-top: #7d3c4e;
+  --tile-glaze-edge: #e8536b;
+  --tile-glaze-ink: #fde4ea;
+  --tile-glaze-gloss: rgba(255, 255, 255, 0.16);
+  --tile-glaze-shade: rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='forest'] {
+  --tile-idle: #1e2c22;
+  --tile-idle-top: #26362a;
+  --tile-idle-edge: #34503c;
+  --tile-idle-ink: #eaf2eb;
+  --tile-idle-highlight: rgba(255, 255, 255, 0.1);
+  --tile-idle-shadow: rgba(0, 0, 0, 0.32);
+  --tile-glaze: #2a4a34;
+  --tile-glaze-top: #356044;
+  --tile-glaze-edge: #5cbf7a;
+  --tile-glaze-ink: #d8f3e0;
+  --tile-glaze-gloss: rgba(255, 255, 255, 0.16);
+  --tile-glaze-shade: rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='ocean'] {
+  --tile-idle: #1a2836;
+  --tile-idle-top: #223244;
+  --tile-idle-edge: #31485c;
+  --tile-idle-ink: #e8eff6;
+  --tile-idle-highlight: rgba(255, 255, 255, 0.1);
+  --tile-idle-shadow: rgba(0, 0, 0, 0.32);
+  --tile-glaze: #1c4560;
+  --tile-glaze-top: #245878;
+  --tile-glaze-edge: #38bdf8;
+  --tile-glaze-ink: #d7f1fc;
+  --tile-glaze-gloss: rgba(255, 255, 255, 0.16);
+  --tile-glaze-shade: rgba(0, 0, 0, 0.28);
+}
+
+.filter-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0 1.05rem;
+  border-radius: 12px;
+  border: 1px solid var(--tile-idle-edge);
+  background:
+    linear-gradient(180deg, var(--tile-idle-top) 0%, var(--tile-idle) 62%);
+  box-shadow:
+    inset 0 1px 0 var(--tile-idle-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--tile-idle-edge) 55%, transparent),
+    0 1px 0 color-mix(in srgb, var(--tile-idle-edge) 80%, transparent),
+    0 3px 8px var(--tile-idle-shadow);
+  color: var(--tile-idle-ink);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.filter-tile:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 var(--tile-idle-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--tile-idle-edge) 55%, transparent),
+    0 2px 0 color-mix(in srgb, var(--tile-idle-edge) 80%, transparent),
+    0 6px 12px var(--tile-idle-shadow);
+}
+
+.filter-tile:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 2px color-mix(in srgb, var(--tile-idle-shadow) 80%, transparent),
+    0 1px 1px var(--tile-idle-shadow);
+}
+
+.filter-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.filter-tile--glazed {
+  border-color: var(--tile-glaze-edge);
+  background:
+    linear-gradient(180deg, var(--tile-glaze-gloss) 0%, transparent 46%),
+    linear-gradient(180deg, var(--tile-glaze-top) 0%, var(--tile-glaze) 72%);
+  box-shadow:
+    inset 0 1px 0 var(--tile-glaze-gloss),
+    inset 0 -3px 6px var(--tile-glaze-shade),
+    0 1px 0 color-mix(in srgb, var(--tile-glaze-edge) 55%, transparent),
+    0 3px 8px var(--tile-idle-shadow);
+  color: var(--tile-glaze-ink);
+  font-weight: 600;
+}
+
+.filter-tile--glazed:hover {
+  box-shadow:
+    inset 0 1px 0 var(--tile-glaze-gloss),
+    inset 0 -3px 6px var(--tile-glaze-shade),
+    0 2px 0 color-mix(in srgb, var(--tile-glaze-edge) 55%, transparent),
+    0 6px 12px var(--tile-idle-shadow);
+}
+
+.filter-tile--glazed:active {
+  box-shadow:
+    inset 0 1px 3px var(--tile-glaze-shade),
+    0 1px 1px var(--tile-idle-shadow);
+}
+
+.filter-tile__mark {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .filter-tile {
+    min-height: 40px;
+    font-size: 15px;
+    padding: 0 0.88rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-tile {
+    transition: none;
+  }
+  .filter-tile:hover,
+  .filter-tile:active {
+    transform: none;
+  }
+}
+
 html {
   -webkit-tap-highlight-color: transparent;
 }
