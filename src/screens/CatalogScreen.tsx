@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, ChefHat, ChevronDown, LayoutGrid, List, RotateCcw, SlidersHorizontal, Search } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import {
+  Bookmark,
+  Beef,
+  Check,
+  ChefHat,
+  ChevronDown,
+  Clock,
+  LayoutGrid,
+  List,
+  LockOpen,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  UtensilsCrossed,
+} from 'lucide-react';
 import {
   CATEGORY_FILTERS,
   CUISINE_META,
@@ -25,17 +40,40 @@ import { cn, pluralRu } from '../lib/utils';
 /** Сколько карточек показываем сразу (остальные — кнопкой «Показать ещё») */
 const PAGE_SIZE = 24;
 
+/**
+ * Как карточки блюд (DishCard): rounded-2xl (16px) + высота заметно больше 2×radius,
+ * иначе на низкой кнопке углы смыкаются в «капсулу».
+ */
+const filterButtonBase =
+  'flex min-h-[52px] items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors';
+
+/** Размер/обводка как у иконок нижнего меню: 18 px телефон, 16 px desktop, stroke 2 */
+const filterIconClass = 'h-[18px] w-[18px] shrink-0 md:h-4 md:w-4';
+
+function FilterButtonIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) {
+  return (
+    <Icon
+      size={18}
+      strokeWidth={active ? 2.3 : 2}
+      className={cn(filterIconClass, active ? 'text-current' : 'text-ink-3')}
+      aria-hidden
+    />
+  );
+}
+
 /** Компактный выпадающий фильтр (одиночный выбор) — без чипсов и эмодзи */
 function SelectMenu({
   label,
   value,
   options,
   onChange,
+  icon,
 }: {
   label: string;
   value: string;
   options: Array<{ id: string; label: string }>;
   onChange: (id: string) => void;
+  icon: LucideIcon;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -69,12 +107,13 @@ function SelectMenu({
         aria-expanded={open}
         aria-label={`Фильтр: ${label}`}
         className={cn(
-          'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+          filterButtonBase,
           active
             ? 'border-accent bg-accent-soft text-accent-ink'
             : 'border-line bg-card text-ink-2 hover:text-ink',
         )}
       >
+        <FilterButtonIcon icon={icon} active={active} />
         {active ? current?.label : label}
         <ChevronDown size={14} className={cn('shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
@@ -137,7 +176,7 @@ function ViewSwitch({ view, onChange }: { view: 'grid' | 'list'; onChange: (v: '
 
 const panelChip = (active: boolean) =>
   cn(
-    'rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+    'inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
     active ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-card text-ink-2 hover:text-ink',
   );
 
@@ -341,6 +380,7 @@ export default function CatalogScreen() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SelectMenu
           label="Категория"
+          icon={UtensilsCrossed}
           value={category}
           onChange={(id) => setCategory(id as DishCategory | 'all')}
           options={CATEGORY_FILTERS.map((c) => ({
@@ -350,6 +390,7 @@ export default function CatalogScreen() {
         />
         <SelectMenu
           label="Мясо"
+          icon={Beef}
           value={meat}
           onChange={(id) => setMeat(id as MeatFilterId | 'all')}
           options={[
@@ -362,6 +403,7 @@ export default function CatalogScreen() {
         />
         <SelectMenu
           label="Время"
+          icon={Clock}
           value={timeId}
           onChange={setTimeId}
           options={TIME_RANGES.map((r) => ({
@@ -371,6 +413,7 @@ export default function CatalogScreen() {
         />
         <SelectMenu
           label="Подборка"
+          icon={Bookmark}
           value={collectionId ?? 'any'}
           onChange={(id) => selectCollection(id === 'any' ? null : id)}
           options={[
@@ -383,12 +426,14 @@ export default function CatalogScreen() {
           onClick={() => setOnlyFree((v) => !v)}
           aria-pressed={onlyFree}
           className={cn(
-            'shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+            filterButtonBase,
+            'shrink-0',
             onlyFree
               ? 'border-accent bg-accent-soft text-accent-ink'
               : 'border-line bg-card text-ink-2 hover:text-ink',
           )}
         >
+          <FilterButtonIcon icon={LockOpen} active={onlyFree} />
           Без PRO
         </button>
         <div ref={moreRef} className="relative shrink-0">
@@ -397,13 +442,13 @@ export default function CatalogScreen() {
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
             className={cn(
-              'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+              filterButtonBase,
               hiddenFiltersActive
                 ? 'border-accent bg-accent-soft text-accent-ink'
                 : 'border-line bg-card text-ink-2 hover:text-ink',
             )}
           >
-            <SlidersHorizontal size={14} />
+            <FilterButtonIcon icon={SlidersHorizontal} active={hiddenFiltersActive} />
             Все фильтры
             {hiddenFiltersActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
           </button>
