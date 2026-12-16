@@ -11,6 +11,7 @@
     "postbuild": "node scripts/postbuild-spa.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
+    "test:robokassa": "node --experimental-strip-types --no-warnings scripts/test-robokassa.mts",
     "lint": "tsc --noEmit",
     "db:push": "echo 'СканРецепт: база блюд статическая (src/data/dishes.ts), БД не требуется'",
     "start": "node server.mjs"

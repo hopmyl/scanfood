@@ -36,6 +36,14 @@ const GROUPS = [
     ],
   },
   {
+    marker: 'robokassa-core',
+    canonical: 'server/robokassa-core.ts',
+    files: [
+      'api/pay.ts',
+      'api/pay-webhook.ts',
+    ],
+  },
+  {
     marker: 'oauth-core',
     canonical: 'server/oauth-core.ts',
     files: [

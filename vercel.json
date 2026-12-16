@@ -11,6 +11,8 @@
     { "source": "/admin/", "destination": "/api/admin" },
     { "source": "/api/auth-yandex-start", "destination": "/api/auth-yandex?route=start" },
     { "source": "/api/auth-yandex-callback", "destination": "/api/auth-yandex?route=callback" },
+    { "source": "/api/pay-robokassa", "destination": "/api/pay?route=robokassa" },
+    { "source": "/api/pay-robokassa-result", "destination": "/api/pay-webhook?route=robokassa" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
