@@ -40,8 +40,12 @@ import { cn, pluralRu } from '../lib/utils';
 /** Сколько карточек показываем сразу (остальные — кнопкой «Показать ещё») */
 const PAGE_SIZE = 24;
 
-/** Скругление как у карточек блюд в каталоге (DishCard) */
-const filterButtonRadius = 'rounded-2xl';
+/**
+ * Как карточки блюд (DishCard): rounded-2xl (16px) + высота заметно больше 2×radius,
+ * иначе на низкой кнопке углы смыкаются в «капсулу».
+ */
+const filterButtonBase =
+  'flex min-h-[52px] items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors';
 
 /** Размер/обводка как у иконок нижнего меню: 18 px телефон, 16 px desktop, stroke 2 */
 const filterIconClass = 'h-[18px] w-[18px] shrink-0 md:h-4 md:w-4';
@@ -103,8 +107,7 @@ function SelectMenu({
         aria-expanded={open}
         aria-label={`Фильтр: ${label}`}
         className={cn(
-          'flex items-center gap-1.5 border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-          filterButtonRadius,
+          filterButtonBase,
           active
             ? 'border-accent bg-accent-soft text-accent-ink'
             : 'border-line bg-card text-ink-2 hover:text-ink',
@@ -173,8 +176,7 @@ function ViewSwitch({ view, onChange }: { view: 'grid' | 'list'; onChange: (v: '
 
 const panelChip = (active: boolean) =>
   cn(
-    'border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-    filterButtonRadius,
+    'inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
     active ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-card text-ink-2 hover:text-ink',
   );
 
@@ -424,8 +426,8 @@ export default function CatalogScreen() {
           onClick={() => setOnlyFree((v) => !v)}
           aria-pressed={onlyFree}
           className={cn(
-            'flex shrink-0 items-center gap-1.5 border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-            filterButtonRadius,
+            filterButtonBase,
+            'shrink-0',
             onlyFree
               ? 'border-accent bg-accent-soft text-accent-ink'
               : 'border-line bg-card text-ink-2 hover:text-ink',
@@ -440,8 +442,7 @@ export default function CatalogScreen() {
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
             className={cn(
-              'flex items-center gap-1.5 border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-              filterButtonRadius,
+              filterButtonBase,
               hiddenFiltersActive
                 ? 'border-accent bg-accent-soft text-accent-ink'
                 : 'border-line bg-card text-ink-2 hover:text-ink',
