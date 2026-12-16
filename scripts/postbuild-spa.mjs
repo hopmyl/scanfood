@@ -1,7 +1,7 @@
 /**
  * SPA-фолбэк после vite build:
- *   — dist/404.html = копия index.html (GitHub Pages отдаёт его при неизвестном пути;
- *     статус всё равно 404 — для HTTP 200 нужен Cloudflare Pages, см. wrangler.jsonc).
+ *   — dist/404.html = копия index.html (SPA-фолбэк для необслуженных путей).
+ *   — HTTP 200 для /dish/:id — статические dist/dish/<id> (gen-dish-pages.mjs).
  *   — public/_redirects уже копируется Vite в dist (Cloudflare/Netlify → 200).
  */
 import { copyFileSync, existsSync } from 'node:fs';
