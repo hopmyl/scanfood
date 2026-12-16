@@ -3,32 +3,19 @@
  * Генератор public/sitemap.xml (аудит 2026-12-02: сайт не индексируется).
  * Включает главную, служебные страницы и все опубликованные блюда.
  * Запускается в prebuild — новые блюда попадают в карту автоматически.
- * ВАЖНО: из-за GitHub Pages маршруты /dish/... отдаются со статусом 404
- * (SPA-фолбэк через 404.html). Для полной индексации лучше хостинг с
- * rewrite-правилами (Cloudflare Pages / Vercel) — вопрос к владельцу.
+ * Страницы блюд: dist/dish/<id>.html → URL /dish/<id> на GitHub Pages (gen-dish-pages.mjs).
  *
  * Бандл dishes — через JS API esbuild (не spawn .bin/esbuild): на Windows
  * .bin/esbuild это .cmd, execFileSync даёт ENOENT.
  */
-import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { loadDishes } from './load-dishes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-const outDir = join(tmpdir(), 'scanfood-sitemap');
-mkdirSync(outDir, { recursive: true });
-const tmp = join(outDir, 'dishes.mjs');
-await build({
-  entryPoints: [resolve(ROOT, 'src/data/dishes.ts')],
-  outfile: tmp,
-  bundle: true,
-  format: 'esm',
-  logLevel: 'silent',
-});
-const { DISHES } = await import(pathToFileURL(tmp).href);
+const { DISHES } = await loadDishes();
 
 const today = new Date().toISOString().slice(0, 10);
 const SITE = 'https://scanrecipe.ru';
