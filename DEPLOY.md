@@ -45,6 +45,10 @@
   - Итого функций ровно 12: account, admin, auth, auth-exchange, auth-yandex,
     barcode, diary, pay, pay-webhook, ping, pro-recipe, scan. Новые эндпоинты
     добавляй только парой к объединению, иначе деплой снова упадёт.
+  - Robokassa не добавляет 13-ю функцию: `/api/pay-robokassa` и
+    `/api/pay-robokassa-result` — rewrites на `api/pay.ts` и `api/pay-webhook.ts`.
+    Живой чекаут остаётся `POST /api/pay` (ЮKassa), пока владелец отдельно не
+    переключит клиент.
 
 ## Провайдеры распознавания (`server.mjs` и `api/scan.ts`)
 

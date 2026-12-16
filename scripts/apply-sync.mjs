@@ -8,6 +8,7 @@
  *                                       api/account.ts, api/diary.ts, api/pay.ts,
  *                                       api/pay-webhook.ts
  *   oauth-core (server/oauth-core.ts) → api/auth-yandex.ts, api/auth-exchange.ts
+ *   robokassa-core (server/robokassa-core.ts) → api/pay.ts, api/pay-webhook.ts
  *
  * ⚠️ После правки каноников запускай:
  *   node scripts/apply-sync.mjs && node scripts/check-api-sync.mjs
@@ -39,6 +40,15 @@ const CANONICS = [
       'api/auth-exchange.ts',
       'api/account.ts',
       'api/diary.ts',
+      'api/pay.ts',
+      'api/pay-webhook.ts',
+    ],
+  },
+  {
+    marker: 'robokassa-core',
+    file: 'server/robokassa-core.ts',
+    importLine: "import { createHash, timingSafeEqual as rkTimingSafeEqual } from 'node:crypto';\n",
+    targets: [
       'api/pay.ts',
       'api/pay-webhook.ts',
     ],

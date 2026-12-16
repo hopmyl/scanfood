@@ -20,8 +20,14 @@
  * Env Vercel: DATABASE_URL, YKASSA_SECRET_KEY. SESSION_SECRET не нужен
  * (уведомления анонимные, аутентификация — перепроверкой в ЮKassa).
  *
+ * Живой вебхук ЮKassa не меняется. ResultURL Robokassa —
+ * GET|POST /api/pay-robokassa-result (rewrite → ?route=robokassa): проверка
+ * подписи Password#2, идемпотентный unlock тех же тарифов. Ответ Robokassa —
+ * текст OK{InvId}. Без секретов Robokassa этот путь отвечает 503.
+ *
  * ⚠️ Файл самодостаточный: каноник логики тарифов — server/auth-core.ts,
- * продублирован ниже между SYNC-маркерами (apply-sync.mjs / check-api-sync.mjs).
+ * каноник Robokassa — server/robokassa-core.ts. Оба продублированы ниже
+ * между SYNC-маркерами (apply-sync.mjs / check-api-sync.mjs).
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -651,6 +657,196 @@ export function ensureSchema(
 }
 //</SYNC:auth-core>
 
+//<SYNC:robokassa-core>
+import { createHash, timingSafeEqual as rkTimingSafeEqual } from 'node:crypto';
+
+export type RobokassaHashAlgo = 'md5' | 'sha256';
+
+export interface RobokassaReceiptItem {
+  name: string;
+  quantity: number;
+  sum: number;
+  payment_method: 'full_payment';
+  payment_object: 'service';
+  tax: 'none';
+}
+
+export interface RobokassaReceipt {
+  items: RobokassaReceiptItem[];
+}
+
+/** Алгоритм из технастроек магазина. По умолчанию MD5, как у Robokassa. */
+export function robokassaHashAlgo(raw: string | undefined | null): RobokassaHashAlgo {
+  return (raw ?? '').trim().toLowerCase() === 'sha256' ? 'sha256' : 'md5';
+}
+
+export function robokassaDigest(algo: RobokassaHashAlgo, base: string): string {
+  return createHash(algo).update(base, 'utf8').digest('hex');
+}
+
+/** Сравнение подписей без утечки по времени; регистр hex не важен. */
+export function robokassaSignaturesMatch(given: string, expected: string): boolean {
+  const a = Buffer.from(given.trim().toLowerCase(), 'utf8');
+  const b = Buffer.from(expected.trim().toLowerCase(), 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return rkTimingSafeEqual(a, b);
+}
+
+/**
+ * PHP rawurlencode: пробел → %20, кодируются и символы !'()*~
+ * (encodeURIComponent их оставляет). Нужен для Receipt в подписи.
+ */
+export function robokassaRawUrlEncode(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*~]/g, (ch) => {
+    return `%${ch.charCodeAt(0).toString(16).toUpperCase()}`;
+  });
+}
+
+/** Имя позиции чека: до 128 символов, без спецсимволов вроде длинного тире. */
+export function robokassaReceiptName(description: string): string {
+  const cleaned = description
+    .replace(/[—–]/g, ' ')
+    .replace(/[^0-9A-Za-zА-Яа-яЁё .,-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 128);
+  return cleaned || 'Подписка СканРецепт';
+}
+
+/** Description платежа Robokassa: до 100 символов, без спецсимволов. */
+export function robokassaPaymentDescription(description: string): string {
+  return robokassaReceiptName(description).slice(0, 100);
+}
+
+/**
+ * Чек НПД для Робочеки СМЗ. Одна позиция = один тариф.
+ * sum — рубли; 399.00 в JSON станет 399, сумма OutSum при этом «399.00».
+ */
+export function buildNpdReceipt(description: string, amountKop: number): RobokassaReceipt {
+  const sum = Number((amountKop / 100).toFixed(2));
+  return {
+    items: [
+      {
+        name: robokassaReceiptName(description),
+        quantity: 1,
+        sum,
+        payment_method: 'full_payment',
+        payment_object: 'service',
+        tax: 'none',
+      },
+    ],
+  };
+}
+
+export function encodeRobokassaReceipt(receipt: RobokassaReceipt): { json: string; encoded: string } {
+  const json = JSON.stringify(receipt);
+  return { json, encoded: robokassaRawUrlEncode(json) };
+}
+
+/** Shp_* в подпись: ключи по алфавиту, вид Shp_key=value. */
+export function robokassaShpSignatureParts(params: Record<string, string>): string[] {
+  return Object.keys(params)
+    .filter((k) => k.startsWith('Shp_') && params[k] !== undefined)
+    .sort()
+    .map((k) => `${k}=${params[k]}`);
+}
+
+export function robokassaPaymentSignatureBase(opts: {
+  login: string;
+  outSum: string;
+  invId: string;
+  receiptEncoded: string;
+  password1: string;
+  shp?: Record<string, string>;
+}): string {
+  const parts = [opts.login, opts.outSum, opts.invId, opts.receiptEncoded, opts.password1];
+  if (opts.shp) parts.push(...robokassaShpSignatureParts(opts.shp));
+  return parts.join(':');
+}
+
+export function robokassaResultSignatureBase(opts: {
+  outSum: string;
+  invId: string;
+  password2: string;
+  shp?: Record<string, string>;
+}): string {
+  const parts = [opts.outSum, opts.invId, opts.password2];
+  if (opts.shp) parts.push(...robokassaShpSignatureParts(opts.shp));
+  return parts.join(':');
+}
+
+export function signRobokassaPayment(
+  algo: RobokassaHashAlgo,
+  opts: {
+    login: string;
+    outSum: string;
+    invId: string;
+    receiptEncoded: string;
+    password1: string;
+    shp?: Record<string, string>;
+  },
+): string {
+  return robokassaDigest(algo, robokassaPaymentSignatureBase(opts));
+}
+
+export function signRobokassaResult(
+  algo: RobokassaHashAlgo,
+  opts: {
+    outSum: string;
+    invId: string;
+    password2: string;
+    shp?: Record<string, string>;
+  },
+): string {
+  return robokassaDigest(algo, robokassaResultSignatureBase(opts));
+}
+
+/** Сумма из ResultURL: тест «399.00», бой «399.000000». */
+export function robokassaOutSumMatches(outSum: string, amountKop: number): boolean {
+  const paid = Number(String(outSum).replace(',', '.'));
+  if (!Number.isFinite(paid)) return false;
+  return Math.abs(paid - amountKop / 100) < 0.001;
+}
+
+export function robokassaPaymentId(invId: string): string {
+  return `rk:${invId}`;
+}
+
+export interface RobokassaPayUrlInput {
+  login: string;
+  invId: string;
+  outSum: string;
+  description: string;
+  email: string;
+  receiptEncoded: string;
+  signature: string;
+  shp: Record<string, string>;
+  isTest: boolean;
+}
+
+/**
+ * Ссылка на оплату. Receipt уже URL-кодирован один раз для подписи;
+ * URLSearchParams кодирует его повторно — так требует Robokassa.
+ */
+export function buildRobokassaPaymentUrl(input: RobokassaPayUrlInput): string {
+  const q = new URLSearchParams();
+  q.set('MerchantLogin', input.login);
+  q.set('OutSum', input.outSum);
+  q.set('InvId', input.invId);
+  q.set('Description', robokassaPaymentDescription(input.description));
+  q.set('Email', input.email);
+  q.set('Culture', 'ru');
+  q.set('Encoding', 'utf-8');
+  q.set('Receipt', input.receiptEncoded);
+  q.set('SignatureValue', input.signature);
+  for (const key of Object.keys(input.shp).sort()) {
+    q.set(key, input.shp[key]);
+  }
+  if (input.isTest) q.set('IsTest', '1');
+  return `https://auth.robokassa.ru/Merchant/Index.aspx?${q.toString()}`;
+}
+//</SYNC:robokassa-core>
+
 /* ==================== Собственная часть (уведомления) ==================== */
 
 const SHOP_ID = process.env.YKASSA_SHOP_ID?.trim() || '1552321';
@@ -719,7 +915,180 @@ async function applySubscription(sql: postgres.Sql, uid: string, product: PayPro
   }
 }
 
+function isRobokassaResultRoute(req: IncomingMessage): boolean {
+  const url = new URL(req.url ?? '/', 'https://localhost');
+  if (url.pathname.endsWith('/api/pay-robokassa-result')) return true;
+  if (url.searchParams.get('route') === 'robokassa') return true;
+  const orig = req.headers['x-vercel-rewrite'];
+  const origStr = Array.isArray(orig) ? orig[0] : orig;
+  return typeof origStr === 'string' && origStr.includes('pay-robokassa-result');
+}
+
+function collectStringParams(source: unknown, into: Record<string, string>): void {
+  if (!source) return;
+  if (typeof source === 'string') {
+    const trimmed = source.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('{')) {
+      try {
+        collectStringParams(JSON.parse(trimmed), into);
+        return;
+      } catch {
+        /* дальше как form-urlencoded */
+      }
+    }
+    for (const [k, v] of new URLSearchParams(trimmed)) into[k] = v;
+    return;
+  }
+  if (typeof source === 'object') {
+    for (const [k, v] of Object.entries(source as Record<string, unknown>)) {
+      if (typeof v === 'string' || typeof v === 'number') into[k] = String(v);
+    }
+  }
+}
+
+function robokassaResultParams(req: Req): Record<string, string> {
+  const params: Record<string, string> = {};
+  const url = new URL(req.url ?? '/', 'https://localhost');
+  for (const [k, v] of url.searchParams) {
+    if (k !== 'route') params[k] = v;
+  }
+  collectStringParams(req.body, params);
+  return params;
+}
+
+function shpFromParams(params: Record<string, string>): Record<string, string> {
+  const shp: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (k.startsWith('Shp_')) shp[k] = v;
+  }
+  return shp;
+}
+
+async function robokassaResultHandler(req: Req, res: ServerResponse): Promise<void> {
+  const sendText = (status: number, text: string) => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(text);
+  };
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'POST') return sendText(405, 'method_not_allowed');
+
+  const password2 = process.env.ROBOKASSA_PASSWORD2?.trim() ?? '';
+  const sql = db();
+  if (!sql || !password2) {
+    // Robokassa повторит уведомление, пока не получит OK{InvId}
+    return sendText(503, 'robokassa_not_configured');
+  }
+
+  try {
+    await ensureSchema(sql);
+    const params = robokassaResultParams(req);
+    const outSum = params.OutSum ?? params.out_summ ?? '';
+    const invId = params.InvId ?? params.InvID ?? params.inv_id ?? '';
+    const signature = params.SignatureValue ?? params.crc ?? '';
+    if (!outSum || !/^\d+$/.test(invId) || !signature) return sendText(400, 'bad_notification');
+
+    const algo = robokassaHashAlgo(process.env.ROBOKASSA_HASH);
+    const expected = signRobokassaResult(algo, {
+      outSum,
+      invId,
+      password2,
+      shp: shpFromParams(params),
+    });
+    if (!robokassaSignaturesMatch(signature, expected)) {
+      console.error(`[pay-robokassa-result] bad signature inv=${invId}`);
+      return sendText(400, 'bad_signature');
+    }
+
+    const ykId = robokassaPaymentId(invId);
+    const productFromShp = normalizeProduct(params.Shp_product);
+    const uidFromShp = typeof params.Shp_uid === 'string' && params.Shp_uid.length >= 8 ? params.Shp_uid : '';
+
+    const existingRows = await sql`
+      SELECT id, user_id, product, amount, status, yk_id
+      FROM payments
+      WHERE yk_id = ${ykId} OR (id = ${invId} AND yk_id IS NULL)
+      LIMIT 1`;
+    let row = existingRows[0] as
+      | { id: string | number; user_id: string | null; product: string; amount: number; status: string; yk_id: string | null }
+      | undefined;
+
+    if (!row && uidFromShp && productFromShp && robokassaOutSumMatches(outSum, PAY_PRODUCTS[productFromShp].amountKop)) {
+      await sql`
+        INSERT INTO payments (user_id, yk_id, product, amount, status)
+        VALUES (${uidFromShp}, ${ykId}, ${productFromShp}, ${PAY_PRODUCTS[productFromShp].amountKop}, 'pending')`
+        .catch((e: unknown) => console.error('[pay-robokassa-result] recover insert error:', errMsg(e)));
+      const recovered = await sql`
+        SELECT id, user_id, product, amount, status, yk_id FROM payments WHERE yk_id = ${ykId} LIMIT 1`;
+      row = recovered[0] as
+        | { id: string | number; user_id: string | null; product: string; amount: number; status: string; yk_id: string | null }
+        | undefined;
+    }
+
+    if (!row) {
+      console.error(`[pay-robokassa-result] payment not found inv=${invId}`);
+      return sendText(404, 'payment_not_found');
+    }
+
+    const product = normalizeProduct(row.product);
+    const uid = row.user_id ?? '';
+    if (!product || !uid) {
+      console.error(`[pay-robokassa-result] bad row inv=${invId}`);
+      return sendText(400, 'bad_payment');
+    }
+    if (uidFromShp && uidFromShp !== uid) {
+      console.error(`[pay-robokassa-result] uid mismatch inv=${invId}`);
+      return sendText(400, 'uid_mismatch');
+    }
+    if (productFromShp && productFromShp !== product) {
+      console.error(`[pay-robokassa-result] product mismatch inv=${invId}`);
+      return sendText(400, 'product_mismatch');
+    }
+    if (!robokassaOutSumMatches(outSum, row.amount) || !robokassaOutSumMatches(outSum, PAY_PRODUCTS[product].amountKop)) {
+      console.error(`[pay-robokassa-result] amount mismatch inv=${invId} out=${outSum}`);
+      return sendText(400, 'amount_mismatch');
+    }
+
+    if (row.status === 'paid') {
+      return sendText(200, `OK${invId}`);
+    }
+
+    const claimed = await sql`
+      UPDATE payments SET status = 'paid', yk_id = ${ykId}, updated_at = now()
+      WHERE id = ${row.id} AND status = 'pending'
+      RETURNING id`;
+
+    if (claimed.length > 0) {
+      const ok = await applySubscription(sql, uid, product);
+      console.log(`[pay-robokassa-result] paid inv=${invId} uid=${uid} product=${product} applied=${ok}`);
+      if (!ok) return sendText(500, 'apply_failed');
+      return sendText(200, `OK${invId}`);
+    }
+
+    const again = await sql`SELECT status FROM payments WHERE id = ${row.id} LIMIT 1`;
+    const status = (again[0] as { status: string } | undefined)?.status;
+    if (status === 'paid') return sendText(200, `OK${invId}`);
+
+    console.error(`[pay-robokassa-result] unexpected status ${status} inv=${invId}`);
+    return sendText(409, 'unexpected_status');
+  } catch (err) {
+    console.error('[pay-robokassa-result] error:', errMsg(err));
+    return sendText(500, 'webhook_failed');
+  } finally {
+    sql.end();
+  }
+}
+
 export default async function handler(req: Req, res: ServerResponse): Promise<void> {
+  if (isRobokassaResultRoute(req)) return robokassaResultHandler(req, res);
+
   const sendJson = (status: number, data: unknown) => {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
