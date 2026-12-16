@@ -41,11 +41,11 @@ import { cn, pluralRu } from '../lib/utils';
 const PAGE_SIZE = 24;
 
 /**
- * Как карточки блюд (DishCard): rounded-2xl (16px) + высота заметно больше 2×radius,
- * иначе на низкой кнопке углы смыкаются в «капсулу».
+ * Скруглённый прямоугольник как у карточек: radius ниже, чем половина высоты (не капсула).
+ * rounded-xl (12px) при min-h 44px — компактнее, чем прежние 52px / 16px.
  */
 const filterButtonBase =
-  'flex min-h-[52px] items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors';
+  'flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors';
 
 /** Размер/обводка как у иконок нижнего меню: 18 px телефон, 16 px desktop, stroke 2 */
 const filterIconClass = 'h-[18px] w-[18px] shrink-0 md:h-4 md:w-4';
@@ -176,7 +176,7 @@ function ViewSwitch({ view, onChange }: { view: 'grid' | 'list'; onChange: (v: '
 
 const panelChip = (active: boolean) =>
   cn(
-    'inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+    'inline-flex min-h-9 items-center rounded-lg border px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
     active ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-card text-ink-2 hover:text-ink',
   );
 
