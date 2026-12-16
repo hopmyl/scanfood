@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, ChefHat, ChevronDown, LayoutGrid, List, RotateCcw, SlidersHorizontal, Search } from 'lucide-react';
 import {
@@ -24,6 +24,11 @@ import { cn, pluralRu } from '../lib/utils';
 
 /** Сколько карточек показываем сразу (остальные — кнопкой «Показать ещё») */
 const PAGE_SIZE = 24;
+
+/** Керамическая плитка фильтра: покой матовый, выбранное значение — глазурь темы */
+function filterTileClass(glazed: boolean) {
+  return cn('filter-tile', glazed && 'filter-tile--glazed');
+}
 
 /** Компактный выпадающий фильтр (одиночный выбор) — без чипсов и эмодзи */
 function SelectMenu({
@@ -68,15 +73,10 @@ function SelectMenu({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`Фильтр: ${label}`}
-        className={cn(
-          'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-          active
-            ? 'border-accent bg-accent-soft text-accent-ink'
-            : 'border-line bg-card text-ink-2 hover:text-ink',
-        )}
+        className={filterTileClass(active)}
       >
         {active ? current?.label : label}
-        <ChevronDown size={14} className={cn('shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={13} className={cn('shrink-0 opacity-80 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <div className="absolute top-full left-0 z-20 mt-1.5 max-h-[60vh] w-52 max-w-[calc(100vw-2.5rem)] overflow-y-auto rounded-2xl border border-line bg-card p-1.5 shadow-lg">
@@ -195,6 +195,7 @@ export default function CatalogScreen() {
   /** Панель «Все фильтры» */
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const morePanelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem('sr-catalog-view', view);
@@ -215,6 +216,25 @@ export default function CatalogScreen() {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
+  }, [moreOpen]);
+
+  // Панель не должна уезжать за край, когда плитки переносятся и кнопка оказывается слева
+  useLayoutEffect(() => {
+    if (!moreOpen) return;
+    const wrap = moreRef.current;
+    const panel = morePanelRef.current;
+    if (!wrap || !panel) return;
+    panel.style.left = 'auto';
+    panel.style.right = '0px';
+    const pad = 16;
+    const rect = panel.getBoundingClientRect();
+    if (rect.left < pad) {
+      panel.style.right = 'auto';
+      panel.style.left = '0px';
+    } else if (rect.right > window.innerWidth - pad) {
+      panel.style.right = 'auto';
+      panel.style.left = `${window.innerWidth - pad - rect.width - wrap.getBoundingClientRect().left}px`;
+    }
   }, [moreOpen]);
 
   const toggleCuisine = (c: CuisineId) => {
@@ -336,9 +356,9 @@ export default function CatalogScreen() {
         <ViewSwitch view={view} onChange={setView} />
       </div>
 
-      {/* Строка 2: 3 выпадающих фильтра + «Без PRO» + «Все фильтры».
-          Переносятся на новую строку: overflow у ленты клипал бы выпадающие панели. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      {/* Строка 2: керамические плитки фильтров. На узком экране переносятся:
+          overflow у ленты клипал бы выпадающие панели и подписи. */}
+      <div className="mb-3 flex flex-wrap items-center gap-[11px]">
         <SelectMenu
           label="Категория"
           value={category}
@@ -382,12 +402,7 @@ export default function CatalogScreen() {
           type="button"
           onClick={() => setOnlyFree((v) => !v)}
           aria-pressed={onlyFree}
-          className={cn(
-            'shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-            onlyFree
-              ? 'border-accent bg-accent-soft text-accent-ink'
-              : 'border-line bg-card text-ink-2 hover:text-ink',
-          )}
+          className={cn(filterTileClass(onlyFree), 'shrink-0')}
         >
           Без PRO
         </button>
@@ -396,19 +411,17 @@ export default function CatalogScreen() {
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-              hiddenFiltersActive
-                ? 'border-accent bg-accent-soft text-accent-ink'
-                : 'border-line bg-card text-ink-2 hover:text-ink',
-            )}
+            className={cn(filterTileClass(false), 'shrink-0')}
           >
-            <SlidersHorizontal size={14} />
             Все фильтры
-            {hiddenFiltersActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
+            <SlidersHorizontal size={14} className="shrink-0 opacity-80" aria-hidden />
+            {hiddenFiltersActive && <span className="filter-tile__mark" aria-hidden />}
           </button>
           {moreOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-[min(340px,calc(100vw-2.5rem))] rounded-2xl border border-line bg-card p-3.5 shadow-lg">
+            <div
+              ref={morePanelRef}
+              className="absolute right-0 top-full z-20 mt-1.5 w-[min(340px,calc(100vw-2.5rem))] rounded-2xl border border-line bg-card p-3.5 shadow-lg"
+            >
               <p className="mb-1.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">Кухня</p>
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(CUISINE_META) as CuisineId[]).map((c) => (
