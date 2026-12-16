@@ -30,6 +30,14 @@ export default function SiteFooter() {
         >
           Telegram-канал
         </a>
+        <a
+          href="https://dzen.ru/scanrecipe.ru"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
+        >
+          Дзен
+        </a>
       </p>
       <p className="mt-1">© 2026 СканРецепт — рецепты из ваших продуктов</p>
     </footer>

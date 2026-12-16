@@ -11,6 +11,19 @@ import { SITE } from './tg-critic.mjs';
 
 export const DZEN_FEED_PATH = 'public/dzen-feed.xml';
 export const DZEN_FEED_URL = `${SITE}/dzen-feed.xml`;
+/** Публичный канал, который синхронизирован с @scanrecipe. */
+export const DZEN_CHANNEL_URL = 'https://dzen.ru/scanrecipe.ru';
+
+/** Короткая строка для Telegram: без длинного тире. */
+export function dzenTelegramPlain(kind = 'recipe') {
+  const lead = kind === 'recipe' ? 'Рецепт также на Дзене:' : 'Также на Дзене:';
+  return `${lead} ${DZEN_CHANNEL_URL}`;
+}
+
+export function dzenTelegramHtml(kind = 'recipe') {
+  const lead = kind === 'recipe' ? 'Рецепт также на Дзене:' : 'Также на Дзене:';
+  return `${lead} <a href="${DZEN_CHANNEL_URL}">${DZEN_CHANNEL_URL}</a>`;
+}
 
 const DIFF_LABEL = { easy: 'лёгкая', medium: 'средняя', hard: 'высокая' };
 
