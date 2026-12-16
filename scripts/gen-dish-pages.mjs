@@ -30,8 +30,9 @@ mkdirSync(dishDir, { recursive: true });
 let written = 0;
 for (const dish of DISHES) {
   const html = patchIndexHtml(template, dish, CATEGORY_META);
-  // Файл без расширения: GitHub Pages отдаёт /dish/<id> как HTTP 200 (без редиректа на /).
-  writeFileSync(resolve(dishDir, dish.id), html, 'utf8');
+  // GitHub Pages clean URLs: запрос /dish/<id> отдаёт dish/<id>.html как HTTP 200
+  // (без .html в адресной строке и без завершающего слэша). Проверка: simonw/playing-with-github-pages folder/baz.
+  writeFileSync(resolve(dishDir, `${dish.id}.html`), html, 'utf8');
   written++;
 }
 
@@ -41,4 +42,4 @@ if (!existsSync(nojekyll)) {
   writeFileSync(nojekyll, '', 'utf8');
 }
 
-console.log(`[gen-dish-pages] ${written} страниц → dist/dish/<id> (статический HTML)`);
+console.log(`[gen-dish-pages] ${written} страниц → dist/dish/<id>.html (URL /dish/<id> на GitHub Pages)`);

@@ -3,7 +3,7 @@
  * Генератор public/sitemap.xml (аудит 2026-12-02: сайт не индексируется).
  * Включает главную, служебные страницы и все опубликованные блюда.
  * Запускается в prebuild — новые блюда попадают в карту автоматически.
- * Страницы блюд: dist/dish/<id> без расширения (gen-dish-pages.mjs в postbuild).
+ * Страницы блюд: dist/dish/<id>.html → URL /dish/<id> на GitHub Pages (gen-dish-pages.mjs).
  *
  * Бандл dishes — через JS API esbuild (не spawn .bin/esbuild): на Windows
  * .bin/esbuild это .cmd, execFileSync даёт ENOENT.

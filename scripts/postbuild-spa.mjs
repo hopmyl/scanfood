@@ -1,7 +1,7 @@
 /**
  * SPA-фолбэк после vite build:
  *   — dist/404.html = копия index.html (SPA-фолбэк для необслуженных путей).
- *   — HTTP 200 для /dish/:id — статические dist/dish/<id> (gen-dish-pages.mjs).
+ *   — HTTP 200 для /dish/:id — dist/dish/<id>.html, clean URL на GitHub Pages (gen-dish-pages.mjs).
  *   — public/_redirects уже копируется Vite в dist (Cloudflare/Netlify → 200).
  */
 import { copyFileSync, existsSync } from 'node:fs';
