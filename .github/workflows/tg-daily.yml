@@ -8,11 +8,18 @@
 #   GitHub Actions (~15-20 ч на этом репо; day/evening 14.12 после merge #17
 #   не отработали). timezone сам по себе дрейф не лечит.
 #
+# Расписание: ровно 2 поста в сутки, дневное время МСК.
+#   morning ~10:47 - рецепт дня с фото
+#   day     ~14:47 - совет / разбор функции сайта
+#   Вечерний опрос с cron снят (канал: 2 поста, не 3).
+#
 # Защита:
-#   1) cron в UTC (MSK=UTC+3, без DST), цели около 10:47 / 14:47 / 18:47 МСК
+#   1) cron в UTC (MSK=UTC+3, без DST), цели около 10:47 / 14:47 МСК
 #   2) жёсткий guard: schedule-публикация только в окне слота по стене МСК
 #      (иначе exit 0 без поста - лучше пропуск, чем рассветный спам)
-#   workflow_dispatch окно не режет (ручной запуск оператора).
+#   3) дубль за сутки: если утренний рецепт (или дневной совет) уже есть
+#      в канале за сегодняшнюю дату МСК, поздний cron того же слота не постит
+#      workflow_dispatch окно не режет (ручной запуск оператора).
 #
 # Секреты: TG_BOT_TOKEN, TG_CHANNEL=@scanrecipe (не DEPLOY_TOKEN).
 # Других планировщиков нет: gemini-regen только workflow_dispatch.
@@ -24,19 +31,16 @@ on:
     - cron: '47 7 * * *'
     # 14:47 МСК = 11:47 UTC
     - cron: '47 11 * * *'
-    # 18:47 МСК = 15:47 UTC
-    - cron: '47 15 * * *'
   workflow_dispatch:
     inputs:
       slot:
-        description: 'Слот: morning (~10:47), day (~14:47) или evening (~18:47 опрос) МСК'
+        description: 'Слот: morning (~10:47 рецепт) или day (~14:47 совет) МСК'
         required: true
         default: 'morning'
         type: choice
         options:
           - morning
           - day
-          - evening
 
 permissions:
   contents: read
@@ -65,7 +69,8 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "47 11 * * *" ]; then
             echo "value=day" >> "$GITHUB_OUTPUT"
           else
-            echo "value=evening" >> "$GITHUB_OUTPUT"
+            echo "value=" >> "$GITHUB_OUTPUT"
+            echo "Неизвестный schedule '${{ github.event.schedule }}' - слот не выбран."
           fi
 
       - name: Daytime MSK guard
@@ -76,11 +81,15 @@ jobs:
           H=$(TZ=Europe/Moscow date +%H)
           M=$(TZ=Europe/Moscow date +%M)
           MSK_MIN=$((10#$H * 60 + 10#$M))
-          # Окна шире целевых ~10-11 / ~14-15 / ~18-20, но без рассвета/ночи.
+          # Окна шире целевых ~10-11 / ~14-15, но без рассвета/ночи.
           case "$SLOT" in
             morning) LO=$((9 * 60 + 30)); HI=$((12 * 60 + 30)); LABEL="09:30-12:30" ;;
             day)     LO=$((13 * 60 + 15)); HI=$((16 * 60 + 30)); LABEL="13:15-16:30" ;;
-            *)       LO=$((17 * 60 + 30)); HI=$((20 * 60 + 45)); LABEL="17:30-20:45" ;;
+            *)
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Пропуск публикации: неизвестный слот '$SLOT'."
+              exit 0
+              ;;
           esac
           echo "Сейчас $MSK_HM МСК, слот=$SLOT, окно $LABEL, event=${{ github.event_name }}"
           if [ "${{ github.event_name }}" != "schedule" ]; then

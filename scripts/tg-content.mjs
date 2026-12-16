@@ -19,29 +19,33 @@
  * Расписание канала (МСК; cron в UTC в tg-daily.yml, MSK=UTC+3 без DST):
  *   ~10:47 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
  *   ~14:47 - совет / разбор функции сайта (slot day)
- *   ~18:47 - опрос: какой рецепт разобрать завтра (slot evening)
- * CI также режет schedule-публикации вне окон слота (защита от дрейфа GHA).
+ * Ровно 2 поста в сутки. Опрос (slot evening) в паке остаётся для владельца,
+ * в ежедневный cron и в --publish по умолчанию не входит.
+ * CI также режет schedule-публикации вне окон слота (защита от дрейфа GHA)
+ * и повтор того же слота, если пост уже есть в канале за сегодняшнюю дату МСК.
  *
  * Использование:
  *   node scripts/tg-content.mjs                        - пак на сегодня (dry-run + критик)
  *   node scripts/tg-content.mjs --date 2026-12-03      - пак на конкретную дату
- *   node scripts/tg-content.mjs --publish              - опубликовать morning+day+evening (нужен scripts/.env)
+ *   node scripts/tg-content.mjs --publish              - опубликовать morning+day (нужен scripts/.env)
  *   node scripts/tg-content.mjs --publish --slot morning|day|evening
- *   node scripts/tg-content.mjs --publish --force      - обойти дневное окно МСК (только вручную)
+ *   node scripts/tg-content.mjs --publish --force      - обойти дневное окно МСК и дубль за сутки (только вручную)
+ *   node scripts/tg-content.mjs --check-published --slot morning|day
+ *                                                     - только проверка дубля за сегодня (без поста)
  *
  * Дзен: блок «Для владельца - Дзен» (dzenNote) - черновик в паке.
  * Автовыкладка в Дзен - не через --publish (только TG). См. scripts/dzen-publish.mjs
  * и docs/dzen-auto-publish.md (RSS + опционально @zen_sync_bot).
  *
  * Пак: scripts/tg-drafts/<дата>.md. Выбор блюд детерминирован по дате.
- * CI: .github/workflows/tg-daily.yml (~10:47 / ~14:47 / ~18:47 МСК).
+ * CI: .github/workflows/tg-daily.yml (~10:47 / ~14:47 МСК).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { sendText, sendPhoto, sendPoll } from './tg-post.mjs';
+import { sendText, sendPhoto, sendPoll, loadTgEnv } from './tg-post.mjs';
 import { validatePack, APPROVED_CTAS, SITE } from './tg-critic.mjs';
 import { dzenNote, scrubAiDash } from './dzen-lib.mjs';
 
@@ -229,7 +233,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     `# Контент-пак СканРецепт - ${dateKey}`,
     '',
     `Рецепт дня: **${scrubAiDash(dishOfDay.nameRu)}** (id \`${dishOfDay.id}\`, фото \`public${dishOfDay.image}\`).`,
-    `Опрос вечера - подписчики голосуют, какой рецепт разобрать в завтрашнем посте. Варианты: ${poll.map((d) => scrubAiDash(d.nameRu)).join('; ')}.`,
+    `Опрос (не в ежедневном cron, канал: 2 поста) - черновик для владельца. Варианты: ${poll.map((d) => scrubAiDash(d.nameRu)).join('; ')}.`,
     '',
     '## Телеграм - пост 1, ~10:47 МСК: рецепт дня с фото (формат B)',
     '',
@@ -247,7 +251,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot day\``,
     '',
-    '## Телеграм - пост 3, ~18:47 МСК: опрос на завтра',
+    '## Телеграм - опрос (не публикуется по расписанию; только вручную --slot evening)',
     '',
     `Вопрос: **${tgEvening.question}**`,
     '',
@@ -286,6 +290,8 @@ const SLOT_WINDOWS_MSK = {
   evening: { lo: 17 * 60 + 30, hi: 20 * 60 + 45, label: '17:30-20:45' },
 };
 
+const DAILY_SLOTS = ['morning', 'day'];
+
 function mskMinutesNow() {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Moscow',
@@ -311,13 +317,107 @@ function assertSlotWindow(slot, { force = false } = {}) {
   }
 }
 
+function mskDateKey(iso) {
+  return new Date(iso).toLocaleDateString('sv', { timeZone: 'Europe/Moscow' });
+}
+
+function stripHtml(html) {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Разбор публичной ленты t.me/s/<канал>: дата + текст/фото без Bot API history. */
+function parseChannelPreview(html) {
+  const posts = [];
+  for (const chunk of String(html).split('data-post="').slice(1)) {
+    const dt = chunk.match(/datetime="([^"]+)"/);
+    if (!dt) continue;
+    const textMatch = chunk.match(/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/);
+    const text = stripHtml(textMatch ? textMatch[1] : '');
+    const hrefs = [...chunk.matchAll(/href="(https?:\/\/[^"]+)"/g)].map((m) => m[1]);
+    posts.push({
+      iso: dt[1],
+      dateKey: mskDateKey(dt[1]),
+      text,
+      hrefs,
+      hasPhoto: chunk.includes('tgme_widget_message_photo'),
+      hasPoll: chunk.includes('tgme_widget_message_poll'),
+    });
+  }
+  return posts;
+}
+
+function slotAlreadyOnChannel(slot, posts, dateKey, dishId) {
+  const today = posts.filter((p) => p.dateKey === dateKey);
+  if (slot === 'morning') {
+    return today.some((p) => {
+      const blob = `${p.text} ${p.hrefs.join(' ')}`;
+      if (dishId && blob.includes(`/dish/${dishId}`)) return true;
+      return p.hasPhoto && /scanrecipe\.ru\/dish\//.test(blob);
+    });
+  }
+  if (slot === 'day') {
+    return today.some((p) => {
+      if (p.hasPhoto || p.hasPoll) return false;
+      return /Совет дня|Разбор функции|Как пользоваться/.test(p.text) || /Попробуйте на/.test(p.text);
+    });
+  }
+  return false;
+}
+
+async function fetchChannelPreviewHtml(channel) {
+  const name = String(channel || '@scanrecipe').replace(/^@/, '').replace(/^https?:\/\/t\.me\/(s\/)?/, '');
+  const url = `https://t.me/s/${name}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'scanrecipe-tg-daily-guard' },
+    redirect: 'follow',
+  });
+  if (!res.ok) throw new Error(`t.me preview HTTP ${res.status}`);
+  return res.text();
+}
+
+async function slotPublishedToday(slot, { dateKey, dishId } = {}) {
+  if (slot !== 'morning' && slot !== 'day') return false;
+  const channel = loadTgEnv().TG_CHANNEL || '@scanrecipe';
+  const html = await fetchChannelPreviewHtml(channel);
+  const posts = parseChannelPreview(html);
+  return slotAlreadyOnChannel(slot, posts, dateKey, dishId);
+}
+
+async function assertSlotNotPublishedToday(slot, { force = false, dateKey, dishId } = {}) {
+  if (force) return false;
+  if (slot !== 'morning' && slot !== 'day') return false;
+  try {
+    if (await slotPublishedToday(slot, { dateKey, dishId })) {
+      console.log(
+        `[${slot}] пропуск: за ${dateKey} МСК в канале уже есть пост этого слота. Поздний cron не дублирует.`,
+      );
+      return true;
+    }
+  } catch (e) {
+    // Не блокируем единственный пост дня из-за сбоя превью; окно МСК всё равно действует.
+    console.warn(`[${slot}] не удалось проверить дубль в канале: ${e.message}`);
+  }
+  return false;
+}
+
 // ---------- 7. Публикация в ТГ ----------
-async function publish(slots, posts, { force = false } = {}) {
+async function publish(slots, posts, { force = false, dateKey } = {}) {
   const plan = { morning: posts.tgMorning, day: posts.tgDay, evening: posts.tgEvening };
   for (const slot of slots) {
     const p = plan[slot];
     if (!p) continue;
     assertSlotWindow(slot, { force });
+    if (await assertSlotNotPublishedToday(slot, { force, dateKey, dishId: posts.dishOfDay?.id })) {
+      continue;
+    }
     if (p.kind === 'photo') {
       const r = await sendPhoto(p.image, p.text);
       console.log(`[${slot}] фото опубликовано, message_id=${r.message_id}`);
@@ -339,10 +439,11 @@ const getFlag = (name) => {
 };
 const dateKey = getFlag('--date') || new Date().toLocaleDateString('sv', { timeZone: 'Europe/Moscow' });
 const doPublish = argv.includes('--publish');
+const checkPublished = argv.includes('--check-published');
 const forcePublish = argv.includes('--force');
 const slotArg = getFlag('--slot');
-// По умолчанию все три слота дня
-const slots = slotArg ? [slotArg] : ['morning', 'day', 'evening'];
+// По умолчанию два слота дня: рецепт + совет
+const slots = slotArg ? [slotArg] : DAILY_SLOTS;
 
 const { DISHES, CATEGORY_META } = await loadDishes();
 if (!DISHES?.length) {
@@ -388,8 +489,19 @@ console.log(`КРИТИК: PASS`);
 console.log(`Пак записан: scripts/tg-drafts/${dateKey}.md`);
 console.log(`Рецепт дня: ${picks.dishOfDay.nameRu} (${picks.dishOfDay.id})`);
 
-if (doPublish) {
-  await publish(slots, pack, { force: forcePublish });
+if (checkPublished) {
+  const checkSlots = slotArg ? [slotArg] : DAILY_SLOTS;
+  for (const slot of checkSlots) {
+    try {
+      const hit = await slotPublishedToday(slot, { dateKey, dishId: picks.dishOfDay.id });
+      console.log(`[${slot}] за ${dateKey} МСК уже в канале: ${hit ? 'да' : 'нет'}`);
+    } catch (e) {
+      console.error(`[${slot}] проверка канала не удалась: ${e.message}`);
+      process.exit(2);
+    }
+  }
+} else if (doPublish) {
+  await publish(slots, pack, { force: forcePublish, dateKey });
 } else {
   console.log('Публикация не выполнялась (dry-run). Для публикации: --publish');
 }
