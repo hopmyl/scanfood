@@ -1,0 +1,62 @@
+# Разовая публикация выбранных рецептов в @scanrecipe.
+# Не трогает расписание tg-daily.yml. Секреты: TG_BOT_TOKEN, TG_CHANNEL.
+name: Telegram catch-up posts
+
+on:
+  workflow_dispatch:
+    inputs:
+      dishes:
+        description: 'id блюд через запятую'
+        required: true
+        default: 'shakshuka,caesar-salad,pasta-carbonara,beef-stroganoff'
+        type: string
+      set_description:
+        description: 'Обновить описание канала ссылкой на Дзен'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Write Telegram env
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+        run: |
+          if [ -z "$TG_BOT_TOKEN" ]; then
+            echo "Нужен секрет TG_BOT_TOKEN."
+            exit 1
+          fi
+          CHANNEL="${TG_CHANNEL:-@scanrecipe}"
+          umask 077
+          printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$CHANNEL" > scripts/.env
+
+      - name: Publish catch-up posts
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.set_description }}" = "true" ]; then
+            EXTRA="--set-description"
+          fi
+          node scripts/tg-content.mjs --publish --force --now-dishes "${{ inputs.dishes }}" $EXTRA
+
+      - name: Scrub env
+        if: always()
+        run: rm -f scripts/.env

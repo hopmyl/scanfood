@@ -17,6 +17,7 @@
  * Возвращает массив проблем: [] = PASS.
  */
 export const SITE = 'https://scanrecipe.ru';
+export const DZEN_CHANNEL_URL = 'https://dzen.ru/scanrecipe.ru';
 
 /** Утверждённые владельцем CTA-фразы (строки, начинающиеся с 📲). В канале - на «вы». */
 export const APPROVED_CTAS = [
@@ -147,6 +148,17 @@ export function validatePack(bundle) {
   if (evening?.dishIds) {
     const edup = evening.dishIds.filter((x, i) => evening.dishIds.indexOf(x) !== i);
     if (edup.length) issues.push(`[ДУБЛИ] Повтор в вариантах опроса: ${edup.join(', ')}.`);
+  }
+
+  // 7b. Каждый пост канала ведёт на Дзен
+  for (const [where, text] of [
+    ['ТГ утро (подпись фото)', morning?.text || ''],
+    ['ТГ день (совет)', day?.text || ''],
+    ['ТГ вечер (вопрос опроса)', evening?.question || ''],
+  ]) {
+    if (text && !text.includes(DZEN_CHANNEL_URL)) {
+      issues.push(`[ДЗЕН] ${where}: нет ссылки на канал ${DZEN_CHANNEL_URL}.`);
+    }
   }
 
   // 8. Незаполненные шаблоны

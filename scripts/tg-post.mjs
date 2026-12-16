@@ -86,6 +86,15 @@ export async function sendPhoto(imagePath, caption = '', { html = true } = {}) {
   return json.result;
 }
 
+/** Описание канала, до 255 символов. Нужны права админа can_change_info. */
+export async function setChatDescription(description) {
+  return tgApi('setChatDescription', { description: String(description).slice(0, 255) });
+}
+
+export async function getChat() {
+  return tgApi('getChat', {});
+}
+
 /** Опрос: question <= 255 символов, 2-10 вариантов */
 export async function sendPoll(question, options, { silent = false } = {}) {
   if (!Array.isArray(options) || options.length < 2 || options.length > 10) {

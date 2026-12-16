@@ -45,9 +45,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { sendText, sendPhoto, sendPoll, loadTgEnv } from './tg-post.mjs';
+import { sendText, sendPhoto, sendPoll, loadTgEnv, setChatDescription, getChat } from './tg-post.mjs';
 import { validatePack, APPROVED_CTAS, SITE } from './tg-critic.mjs';
-import { dzenNote, scrubAiDash } from './dzen-lib.mjs';
+import { dzenNote, scrubAiDash, dzenTelegramHtml, dzenTelegramPlain } from './dzen-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -135,14 +135,17 @@ function tgCaption(dish, cat, cta) {
   if (steps.length) {
     lines.push('Как готовить:', ...steps, '');
   }
+  const dzenLine = dzenTelegramHtml('recipe');
   lines.push(
     'Полный рецепт с шагами и фото:',
     `<a href="${SITE}/dish/${dish.id}">${SITE}/dish/${dish.id}</a>`,
     '',
     cta,
+    '',
+    dzenLine,
   );
   let text = lines.join('\n');
-  // Лимит подписи Telegram - 1024. Если длиннее: убираем ингредиенты, оставляем шаги.
+  // Лимит подписи Telegram - 1024. Если длиннее: убираем ингредиенты, оставляем шаги и строку Дзена.
   if (text.length > 1024 && ings.length) {
     text = [
       `<b>${esc(scrubAiDash(dish.nameRu))}</b> ${meta.emoji || '🍽'}`,
@@ -153,9 +156,15 @@ function tgCaption(dish, cat, cta) {
       `<a href="${SITE}/dish/${dish.id}">${SITE}/dish/${dish.id}</a>`,
       '',
       cta,
+      '',
+      dzenLine,
     ].join('\n');
   }
-  return text.slice(0, 1024);
+  if (text.length > 1024) {
+    const budget = 1024 - dzenLine.length - 1;
+    text = `${text.slice(0, Math.max(0, budget)).trimEnd()}\n${dzenLine}`;
+  }
+  return text;
 }
 
 /** Чередование: функция сайта / совет / сценарий. */
@@ -174,11 +183,18 @@ function tipText(tipRaw, dayNum) {
     esc(tipRaw),
     '',
     `Попробуйте на <a href="${SITE}">scanrecipe.ru</a>`,
+    '',
+    dzenTelegramHtml('other'),
   ].join('\n');
 }
 
 function pollText(dishOfDay) {
-  return `Какой рецепт разобрать завтра? Голосуйте 👇 (сегодня: «${scrubAiDash(dishOfDay.nameRu)}»)`;
+  const q = `Какой рецепт разобрать завтра? Голосуйте 👇 (сегодня: «${scrubAiDash(dishOfDay.nameRu)}»)`;
+  const line = dzenTelegramPlain('other');
+  const combined = `${q}\n${line}`;
+  if (combined.length <= 255) return combined;
+  const short = `Какой рецепт разобрать завтра?\n${line}`;
+  return short.length <= 255 ? short : line.slice(0, 255);
 }
 
 function vkPost(dish, cat) {
@@ -442,6 +458,11 @@ const doPublish = argv.includes('--publish');
 const checkPublished = argv.includes('--check-published');
 const forcePublish = argv.includes('--force');
 const slotArg = getFlag('--slot');
+const nowDishes = (getFlag('--now-dishes') || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const setDescription = argv.includes('--set-description');
 // По умолчанию два слота дня: рецепт + совет
 const slots = slotArg ? [slotArg] : DAILY_SLOTS;
 
@@ -489,6 +510,70 @@ console.log(`КРИТИК: PASS`);
 console.log(`Пак записан: scripts/tg-drafts/${dateKey}.md`);
 console.log(`Рецепт дня: ${picks.dishOfDay.nameRu} (${picks.dishOfDay.id})`);
 
+const CHANNEL_DESCRIPTION =
+  'Из того, что есть - в то, что вкусно! https://scanrecipe.ru/ Дзен: https://dzen.ru/scanrecipe.ru';
+
+async function channelDishIds() {
+  const res = await fetch('https://t.me/s/scanrecipe', {
+    headers: { 'User-Agent': 'scanrecipe-tg-now' },
+    redirect: 'follow',
+  });
+  if (!res.ok) throw new Error(`t.me preview HTTP ${res.status}`);
+  const html = await res.text();
+  return new Set([...html.matchAll(/scanrecipe\.ru\/dish\/([a-z0-9-]+)/gi)].map((m) => m[1]));
+}
+
+async function publishNowDishes(ids) {
+  const already = await channelDishIds();
+  if (already.has('grilled-chicken-broccoli')) {
+    console.log('Канал уже содержит grilled-chicken-broccoli, этот рецепт не повторяем.');
+  }
+  let n = 0;
+  for (const id of ids) {
+    if (id === 'grilled-chicken-broccoli' || already.has(id)) {
+      console.log(`[now] пропуск ${id}: уже есть в канале`);
+      continue;
+    }
+    const dish = DISHES.find((d) => d.id === id);
+    if (!dish) {
+      console.error(`[now] нет блюда ${id}`);
+      process.exit(2);
+    }
+    const cta = APPROVED_CTAS[n % APPROVED_CTAS.length];
+    const caption = tgCaption(dish, CATEGORY_META, cta);
+    if (caption.includes('\u2014') || !caption.includes('https://dzen.ru/scanrecipe.ru')) {
+      console.error(`[now] подпись ${id} не прошла проверку Дзена/тире`);
+      process.exit(3);
+    }
+    if (caption.length > 1024) {
+      console.error(`[now] подпись ${id} длиннее 1024`);
+      process.exit(3);
+    }
+    const image = resolve(ROOT, 'public' + dish.image);
+    const r = await sendPhoto(image, caption);
+    const when = new Date((r.date || 0) * 1000).toISOString();
+    console.log(`[now] ${id} опубликован, message_id=${r.message_id}, date=${when}`);
+    n++;
+  }
+  if (!n) {
+    console.error('[now] ни одного нового поста');
+    process.exit(2);
+  }
+}
+
+async function updateChannelDescription() {
+  try {
+    const chat = await getChat();
+    console.log(`[desc] текущее описание: ${chat.description || '(пусто)'}`);
+    await setChatDescription(CHANNEL_DESCRIPTION);
+    const again = await getChat();
+    console.log(`[desc] новое описание: ${again.description || '(пусто)'}`);
+  } catch (e) {
+    console.error(`[desc] не удалось сменить описание: ${e.message}`);
+    console.error(`[desc] вставьте вручную: ${CHANNEL_DESCRIPTION}`);
+  }
+}
+
 if (checkPublished) {
   const checkSlots = slotArg ? [slotArg] : DAILY_SLOTS;
   for (const slot of checkSlots) {
@@ -500,8 +585,26 @@ if (checkPublished) {
       process.exit(2);
     }
   }
+} else if (doPublish && nowDishes.length) {
+  await publishNowDishes(nowDishes);
+  if (setDescription) await updateChannelDescription();
+} else if (doPublish && setDescription && !slotArg) {
+  await updateChannelDescription();
 } else if (doPublish) {
   await publish(slots, pack, { force: forcePublish, dateKey });
+  if (setDescription) await updateChannelDescription();
 } else {
   console.log('Публикация не выполнялась (dry-run). Для публикации: --publish');
+  if (nowDishes.length) {
+    for (const id of nowDishes) {
+      const dish = DISHES.find((d) => d.id === id);
+      if (!dish) {
+        console.error(`нет блюда ${id}`);
+        process.exit(2);
+      }
+      const caption = tgCaption(dish, CATEGORY_META, APPROVED_CTAS[0]);
+      console.log(`--- ${id} (${caption.length}) ---`);
+      console.log(caption);
+    }
+  }
 }
