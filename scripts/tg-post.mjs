@@ -73,7 +73,10 @@ export async function sendPhoto(imagePath, caption = '', { html = true } = {}) {
     form.append('caption', caption.slice(0, 1024));
     if (html) form.append('parse_mode', 'HTML');
   }
-  form.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'photo.jpg');
+  const lower = String(imagePath).toLowerCase();
+  const mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
+  const filename = mime === 'image/png' ? 'photo.png' : 'photo.jpg';
+  form.append('photo', new Blob([buf], { type: mime }), filename);
   const env = loadTgEnv();
   const res = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendPhoto`, {
     method: 'POST',

@@ -18,7 +18,8 @@
  *
  * Расписание канала (МСК; cron в UTC в tg-daily.yml, MSK=UTC+3 без DST):
  *   ~10:47 - рецепт дня с фото: ингредиенты + 3 шага + ссылка (slot morning)
- *   ~14:47 - совет / разбор функции сайта (slot day)
+ *   ~14:47 - совет / разбор функции сайта с обложкой-логотипом (slot day).
+ *            Текст без картинки Дзен кросспостит без обложки.
  * Ровно 2 поста в сутки. Опрос (slot evening) в паке остаётся для владельца,
  * в ежедневный cron и в --publish по умолчанию не входит.
  * CI также режет schedule-публикации вне окон слота (защита от дрейфа GHA)
@@ -41,7 +42,7 @@
  * CI: .github/workflows/tg-daily.yml (~10:47 / ~14:47 МСК).
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -50,6 +51,8 @@ import { validatePack, APPROVED_CTAS, SITE } from './tg-critic.mjs';
 import { dzenNote, scrubAiDash, dzenTelegramHtml, dzenTelegramPlain } from './dzen-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** Обложка дневного слота: тот же знак с колпаком, что на канале. JPEG для Telegram и Дзена. */
+const DAY_COVER = resolve(ROOT, 'public/dzen-day-cover.jpg');
 
 // ---------- 1. Загрузка базы блюд (esbuild-бандл TS во временный mjs) ----------
 async function loadDishes() {
@@ -234,7 +237,7 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
   const cta = APPROVED_CTAS[dayNum % APPROVED_CTAS.length];
   const cap = tgCaption(dishOfDay, cat, cta);
   const tgMorning = { kind: 'photo', image: resolve(ROOT, 'public' + dishOfDay.image), text: cap };
-  const tgDay = { kind: 'text', text: tipText(tipRaw, dayNum) };
+  const tgDay = { kind: 'photo', image: DAY_COVER, text: tipText(tipRaw, dayNum) };
   const tgEvening = {
     kind: 'poll',
     question: pollText(dishOfDay),
@@ -264,6 +267,8 @@ function buildPack(dateKey, { dayNum, dishOfDay, poll }, cat, count) {
     '```html',
     tgDay.text,
     '```',
+    '',
+    `Обложка: \`public/dzen-day-cover.jpg\` (логотип с колпаком). Без картинки Дзен оставляет пустую карточку.`,
     '',
     `Публикация: \`node scripts/tg-content.mjs --publish --slot day\``,
     '',
@@ -381,7 +386,8 @@ function slotAlreadyOnChannel(slot, posts, dateKey, dishId) {
   }
   if (slot === 'day') {
     return today.some((p) => {
-      if (p.hasPhoto || p.hasPoll) return false;
+      if (p.hasPoll) return false;
+      // Раньше дневной слот уходил текстом. Новые посты идут с обложкой-логотипом.
       return /Совет дня|Разбор функции|Как пользоваться/.test(p.text) || /Попробуйте на/.test(p.text);
     });
   }
@@ -435,6 +441,10 @@ async function publish(slots, posts, { force = false, dateKey } = {}) {
       continue;
     }
     if (p.kind === 'photo') {
+      if (!p.image || !existsSync(p.image)) {
+        console.error(`[${slot}] нет файла обложки: ${p.image || '(пусто)'}`);
+        process.exit(2);
+      }
       const r = await sendPhoto(p.image, p.text);
       console.log(`[${slot}] фото опубликовано, message_id=${r.message_id}`);
     } else if (p.kind === 'text') {
