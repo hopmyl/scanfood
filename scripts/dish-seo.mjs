@@ -55,6 +55,11 @@ export function dishImageUrl(dish) {
   return `${SITE}${path}`;
 }
 
+/** Карточка рецепта для превью ссылки в Telegram, Дзене и мессенджерах. */
+export function dishShareCardUrl(dish) {
+  return `${SITE}/share-cards/${dish.id}.jpg`;
+}
+
 export function isoDurationMinutes(min) {
   if (min == null || !Number.isFinite(min) || min <= 0) return undefined;
   return `PT${Math.round(min)}M`;
@@ -139,7 +144,7 @@ export function patchIndexHtml(template, dish, categoryMeta = {}) {
   const title = dishPageTitle(dish);
   const description = dishPageDescription(dish);
   const canonical = `${SITE}${dishCanonicalPath(dish)}`;
-  const image = dishImageUrl(dish);
+  const image = dishShareCardUrl(dish);
   const jsonLd = buildRecipeJsonLd(dish, steps, ingredientLines, categoryMeta);
   const article = staticArticleHtml(dish, steps, ingredientLines, categoryMeta);
 
@@ -176,6 +181,14 @@ export function patchIndexHtml(template, dish, categoryMeta = {}) {
   html = html.replace(
     /<meta\s+property="og:image"\s+content="[^"]*"\s*\/>/,
     `<meta property="og:image" content="${htmlEsc(image)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/>/,
+    `<meta property="og:image:width" content="720" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/>/,
+    `<meta property="og:image:height" content="1280" />`,
   );
 
   html = html.replace(

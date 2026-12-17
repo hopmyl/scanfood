@@ -25,6 +25,11 @@ for (const id of ids) {
   assert(html.includes(`https://scanrecipe.ru/dish/${id}`), `${id}: нет canonical URL`);
   assert(html.includes('<h1>'), `${id}: нет H1`);
   assert(html.includes('<h2>Ингредиенты</h2>'), `${id}: нет ингредиентов`);
+  assert(
+    html.includes(`https://scanrecipe.ru/share-cards/${id}.jpg`),
+    `${id}: og:image должен указывать на карточку рецепта`,
+  );
+  assert(existsSync(resolve(ROOT, 'dist/share-cards', `${id}.jpg`)), `${id}: нет dist/share-cards/${id}.jpg`);
   console.log(`ok dist/dish/${id}.html (sitemap URL /dish/${id})`);
 }
 
