@@ -116,9 +116,15 @@ export function validatePack(bundle) {
   // 5. Лимиты Telegram
   const lim = [
     ['подпись фото (ТГ утро)', morning?.text, 1024],
-    ['пост (ТГ день)', day?.text, 4096],
+    ['подпись фото (ТГ день)', day?.text, 1024],
     ['вопрос опроса', evening?.question, 255],
   ];
+  if (day && day.kind !== 'photo') {
+    issues.push('[ДЗЕН] ТГ день: пост должен уходить с картинкой. Без обложки кросспостинг в Дзен оставляет серую карточку.');
+  }
+  if (day && day.kind === 'photo' && !String(day.image || '').includes('dzen-day-cover.jpg')) {
+    issues.push('[ДЗЕН] ТГ день: нет обложки public/dzen-day-cover.jpg с логотипом.');
+  }
   for (const [where, text, max] of lim) {
     if (text && text.length > max) issues.push(`[ЛИМИТ ТГ] ${where}: ${text.length} символов при лимите ${max}.`);
   }
