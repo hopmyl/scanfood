@@ -10,8 +10,8 @@ export const SHARE_TELEGRAM = 'https://t.me/scanrecipe';
 export const SHARE_DZEN = 'https://dzen.ru/scanrecipe.ru';
 export const SHARE_SLOGAN = 'Из того, что есть - в то, что вкусно';
 
-const CARD_W = 750;
-const CARD_H = 1050;
+const CARD_W = 720;
+const CARD_H = 1280;
 
 export function scrubDash(s = ''): string {
   return s.replace(/\u2014/g, '-').replace(/\u2013/g, '-');
@@ -129,17 +129,17 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   const locked = ings.length === 0;
   const twoCol = ings.length > 7;
   const name = scrubDash(dish.nameRu);
-  const photoH = photo ? (locked ? 360 : twoCol ? 228 : 292) : 0;
+  const photoH = photo ? (locked ? 520 : twoCol ? 300 : 380) : 0;
 
   ctx.fillStyle = '#efe6d6';
   ctx.fillRect(0, 0, CARD_W, CARD_H);
-  roundRect(ctx, 16, 16, 718, 1018, 28);
+  roundRect(ctx, 14, 14, 692, 1252, 28);
   ctx.fillStyle = '#fffdf8';
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#2c2416';
   ctx.stroke();
-  roundRect(ctx, 24, 24, 702, 1002, 22);
+  roundRect(ctx, 22, 22, 676, 1236, 22);
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#c4a574';
   ctx.stroke();
@@ -151,7 +151,7 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   if (logo) {
     ctx.drawImage(logo, 25, 26, 46, 46);
     ctx.save();
-    ctx.translate(702, 999);
+    ctx.translate(672, 1231);
     ctx.rotate(Math.PI);
     ctx.drawImage(logo, -23, -23, 46, 46);
     ctx.restore();
@@ -159,9 +159,9 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   ctx.fillStyle = '#9a3412';
   ctx.font = '16px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('◆', 48, 74);
+  ctx.fillText('◆', 44, 74);
   ctx.save();
-  ctx.translate(702, 996);
+  ctx.translate(676, 1226);
   ctx.rotate(Math.PI);
   ctx.fillText('◆', 0, 20);
   ctx.restore();
@@ -169,17 +169,17 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   ctx.fillStyle = '#4d7c0f';
   ctx.font = '700 18px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('СканРецепт', 375, 56);
+  ctx.fillText('СканРецепт', 360, 56);
 
   const photoY = 72;
   if (photo && photoH) {
     ctx.save();
-    roundRect(ctx, 48, photoY, 654, photoH, 16);
+    roundRect(ctx, 40, photoY, 640, photoH, 16);
     ctx.clip();
-    drawCover(ctx, photo, 48, photoY, 654, photoH);
+    drawCover(ctx, photo, 40, photoY, 640, photoH);
     ctx.restore();
   } else if (photoH) {
-    roundRect(ctx, 48, photoY, 654, photoH, 16);
+    roundRect(ctx, 40, photoY, 640, photoH, 16);
     ctx.fillStyle = '#eef1ea';
     ctx.fill();
   }
@@ -188,7 +188,7 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   ctx.fillStyle = '#292524';
   ctx.font = `700 ${name.length > 24 ? 30 : 34}px Inter, sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText(name, 375, ty, 640);
+  ctx.fillText(name, 360, ty, 600);
   ty += 24;
   const meta = [
     dish.timeMin != null ? `${dish.timeMin} мин` : '',
@@ -202,7 +202,7 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   if (meta) {
     ctx.fillStyle = '#6b7280';
     ctx.font = '16px Inter, sans-serif';
-    ctx.fillText(meta, 375, ty);
+    ctx.fillText(meta, 360, ty);
   }
 
   ty += 32;
@@ -211,36 +211,36 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
     ctx.fillStyle = '#b45309';
     ctx.font = '700 18px Inter, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Авторский рецепт PRO', 375, ty);
+    ctx.fillText('Авторский рецепт PRO', 360, ty);
     ty += 28;
     ctx.fillStyle = '#6b7280';
     ctx.font = '16px Inter, sans-serif';
     ctx.fillText(
       `${dish.ingCount ?? 0} ингредиентов и ${dish.stepCount ?? 0} шагов на scanrecipe.ru`,
-      375,
+      360,
       ty,
     );
   } else {
     ctx.fillStyle = '#4d7c0f';
     ctx.font = '700 13px Inter, sans-serif';
-    ctx.fillText('ИНГРЕДИЕНТЫ', 48, ty);
+    ctx.fillText('ИНГРЕДИЕНТЫ', 40, ty);
     ty += 22;
     if (twoCol) {
       const mid = Math.ceil(ings.length / 2);
       const cols = [ings.slice(0, mid), ings.slice(mid)];
-      const colX = [48, 392];
+      const colX = [40, 368];
       let maxY = ty;
       cols.forEach((col, ci) => {
         let cy = ty;
         ctx.font = '14px Inter, sans-serif';
         for (const ing of col) {
           ctx.fillStyle = '#292524';
-          ctx.fillText(scrubDash(ing.name), colX[ci], cy, 220);
+          ctx.fillText(scrubDash(ing.name), colX[ci], cy, 200);
           const qty = formatQty(ing);
           if (qty) {
             ctx.fillStyle = '#6b7280';
             ctx.textAlign = 'right';
-            ctx.fillText(qty, colX[ci] + 310, cy);
+            ctx.fillText(qty, colX[ci] + 300, cy);
             ctx.textAlign = 'left';
           }
           cy += 20;
@@ -253,16 +253,16 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
       for (const ing of ings) {
         ctx.strokeStyle = '#eeeae2';
         ctx.beginPath();
-        ctx.moveTo(48, ty + 6);
-        ctx.lineTo(702, ty + 6);
+        ctx.moveTo(40, ty + 6);
+        ctx.lineTo(680, ty + 6);
         ctx.stroke();
         ctx.fillStyle = '#292524';
-        ctx.fillText(scrubDash(ing.name), 48, ty);
+        ctx.fillText(scrubDash(ing.name), 40, ty);
         const qty = formatQty(ing);
         if (qty) {
           ctx.fillStyle = '#6b7280';
           ctx.textAlign = 'right';
-          ctx.fillText(qty, 702, ty);
+          ctx.fillText(qty, 680, ty);
           ctx.textAlign = 'left';
         }
         ty += 23;
@@ -272,18 +272,18 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
 
     ctx.fillStyle = '#4d7c0f';
     ctx.font = '700 13px Inter, sans-serif';
-    ctx.fillText('ПРИГОТОВЛЕНИЕ', 48, ty);
+    ctx.fillText('ПРИГОТОВЛЕНИЕ', 40, ty);
     ty += 24;
     ctx.font = '15px Inter, sans-serif';
     steps.forEach((step, i) => {
       ctx.fillStyle = '#4d7c0f';
       ctx.font = '700 15px Inter, sans-serif';
-      ctx.fillText(String(i + 1), 48, ty);
+      ctx.fillText(String(i + 1), 40, ty);
       ctx.fillStyle = '#292524';
       ctx.font = '15px Inter, sans-serif';
-      const lines = wrapText(ctx, step, 620);
+      const lines = wrapText(ctx, step, 600);
       lines.forEach((ln) => {
-        ctx.fillText(ln, 70, ty);
+        ctx.fillText(ln, 62, ty);
         ty += 20;
       });
       ty += 5;
@@ -292,16 +292,16 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
 
   ctx.strokeStyle = '#e4e6df';
   ctx.beginPath();
-  ctx.moveTo(48, 978);
-  ctx.lineTo(702, 978);
+  ctx.moveTo(40, 1208);
+  ctx.lineTo(680, 1208);
   ctx.stroke();
   ctx.fillStyle = '#292524';
   ctx.font = '13px Inter, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(SHARE_SLOGAN, 48, 1004);
+  ctx.fillText(SHARE_SLOGAN, 40, 1234);
   ctx.fillStyle = '#6b7280';
   ctx.textAlign = 'right';
-  ctx.fillText('scanrecipe.ru', 668, 1004);
+  ctx.fillText('scanrecipe.ru', 640, 1234);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
   if (!blob) throw new Error('card blob');

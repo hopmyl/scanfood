@@ -184,11 +184,11 @@ export function patchIndexHtml(template, dish, categoryMeta = {}) {
   );
   html = html.replace(
     /<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:image:width" content="750" />`,
+    `<meta property="og:image:width" content="720" />`,
   );
   html = html.replace(
     /<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:image:height" content="1050" />`,
+    `<meta property="og:image:height" content="1280" />`,
   );
 
   html = html.replace(
