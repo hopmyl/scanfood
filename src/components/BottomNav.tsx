@@ -25,6 +25,7 @@ const items = [
  */
 export default function BottomNav() {
   const shoppingList = useAppStore((s) => s.shoppingList);
+  const favoritesCount = useAppStore((s) => s.favorites.length);
   const toBuy = useMemo(() => shoppingList.filter((i) => !i.done).length, [shoppingList]);
 
   return (
@@ -72,6 +73,12 @@ export default function BottomNav() {
                     <span className="absolute top-0 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-pro px-1 text-[10px] font-semibold text-white tabular-nums">
                       {toBuy}
                     </span>
+                  )}
+                  {to === '/profile' && favoritesCount > 0 && (
+                    <span
+                      className="absolute top-1 right-2 h-2 w-2 rounded-full bg-accent"
+                      aria-label="Есть избранные рецепты"
+                    />
                   )}
                 </>
               )}

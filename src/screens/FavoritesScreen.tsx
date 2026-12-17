@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Heart, ShoppingBasket } from 'lucide-react';
+import { Heart, LayoutGrid } from 'lucide-react';
 import { DISHES } from '../data/dishes';
 import DishCard from '../components/DishCard';
 import SiteHeader from '../components/SiteHeader';
@@ -41,14 +41,16 @@ export default function FavoritesScreen() {
         </div>
       )}
 
-      {/* ---------- Переход к списку покупок ---------- */}
-      <Link
-        to="/shopping"
-        className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink transition-colors hover:bg-soft"
-      >
-        <ShoppingBasket size={17} className="text-accent" />
-        Открыть список покупок
-      </Link>
+      {/* Пустое избранное ведёт в каталог: сердечко на карточке кладёт рецепт сюда */}
+      {favDishes.length === 0 && (
+        <Link
+          to="/"
+          className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink transition-colors hover:bg-soft"
+        >
+          <LayoutGrid size={17} className="text-accent" />
+          К каталогу
+        </Link>
+      )}
     </div>
   );
 }
