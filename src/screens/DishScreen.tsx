@@ -37,7 +37,7 @@ import { useAppStore } from '../store/useAppStore';
 import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 import { setPageMeta } from '../lib/page-meta';
-import { shareDishCard } from '../lib/share-card';
+import { prefetchShareCard, shareDishCard } from '../lib/share-card';
 
 const MAX_PORTIONS_LITE = 2;
 const MAX_PORTIONS_PRO = 12;
@@ -139,6 +139,13 @@ export default function DishScreen() {
     };
   }, [dish?.id, dish?.tier, dish?.ingredients.length, isPro, proRetry]);
 
+  useEffect(() => {
+    if (!dish) return;
+    const ready =
+      proRecipe && proSteps ? { ...dish, ingredients: proRecipe, steps: proSteps } : dish;
+    prefetchShareCard(ready);
+  }, [dish, proRecipe, proSteps]);
+
   if (!dish) {
     return (
       <div className="flex flex-col items-center py-20 text-center">
@@ -176,8 +183,8 @@ export default function DishScreen() {
     return 'snack';
   };
 
-  /** Поделиться карточкой рецепта: картинка + подпись со ссылками.
-   *  На десктопе без системного шеринга сохраняем JPEG и копируем подпись. */
+  /** Поделиться карточкой рецепта: JPEG и подпись со ссылками.
+   *  Если телефон не умеет отдать файл, сохраняем картинку и копируем подпись. */
   const shareDish = async () => {
     if (!dish) return;
     try {

@@ -324,6 +324,51 @@ export async function getShareCardBlob(dish: Dish): Promise<Blob> {
   return renderShareCardBlob(dish);
 }
 
+function cardKey(dish: Dish): string {
+  return `${dish.id}:${dish.ingredients?.length ?? 0}:${dish.steps?.length ?? 0}`;
+}
+
+const cardCache = new Map<string, Promise<Blob>>();
+
+function ensureShareCardBlob(dish: Dish): Promise<Blob> {
+  const key = cardKey(dish);
+  const hit = cardCache.get(key);
+  if (hit) return hit;
+  const pending = getShareCardBlob(dish).catch((err) => {
+    cardCache.delete(key);
+    throw err;
+  });
+  cardCache.set(key, pending);
+  return pending;
+}
+
+/** Готовим JPEG заранее, чтобы navigator.share вызвался в том же нажатии. */
+export function prefetchShareCard(dish: Dish): void {
+  void ensureShareCardBlob(dish);
+}
+
+function cardFile(dish: Dish, blob: Blob): File {
+  const jpeg = blob.type === 'image/jpeg' ? blob : blob.slice(0, blob.size, 'image/jpeg');
+  return new File([jpeg], `${dish.id}-scanrecipe.jpg`, { type: 'image/jpeg' });
+}
+
+function canShareFiles(file: File): boolean {
+  if (typeof navigator.share !== 'function') return false;
+  if (typeof navigator.canShare !== 'function') return true;
+  try {
+    return navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
+function showCardImage(blob: Blob, filename: string) {
+  downloadBlob(blob, filename);
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -335,32 +380,42 @@ function downloadBlob(blob: Blob, filename: string) {
 
 export async function shareDishCard(dish: Dish): Promise<'shared' | 'saved' | 'cancelled'> {
   const caption = buildShareCaption(dish);
-  const blob = await getShareCardBlob(dish);
-  const file = new File([blob], `${dish.id}-scanrecipe.jpg`, { type: 'image/jpeg' });
-  const payload: ShareData = {
-    title: scrubDash(dish.nameRu),
-    text: caption,
-    files: [file],
-  };
+  const blob = await ensureShareCardBlob(dish);
+  const file = cardFile(dish, blob);
 
-  try {
-    if (typeof navigator.share === 'function' && navigator.canShare?.(payload)) {
+  // Телефон должен получить сам JPEG. Запасной share только с текстом и URL
+  // открывает превью ссылки, и карточка в чат не попадает.
+  if (canShareFiles(file)) {
+    const withCaption: ShareData = {
+      title: scrubDash(dish.nameRu),
+      text: caption,
+      files: [file],
+    };
+    const payload =
+      typeof navigator.canShare === 'function' && !navigator.canShare(withCaption)
+        ? { title: scrubDash(dish.nameRu), files: [file] }
+        : withCaption;
+    try {
       await navigator.share(payload);
+      if (!payload.text) {
+        try {
+          await navigator.clipboard.writeText(caption);
+        } catch {
+          /* подпись можно скопировать отдельно */
+        }
+      }
       return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
     }
-    if (typeof navigator.share === 'function') {
-      await navigator.share({ title: scrubDash(dish.nameRu), text: caption, url: dishShareUrl(dish) });
-      return 'shared';
-    }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
   }
 
-  downloadBlob(blob, file.name);
+  if (typeof navigator.share === 'function') showCardImage(blob, file.name);
+  else downloadBlob(blob, file.name);
   try {
     await navigator.clipboard.writeText(caption);
   } catch {
-    await navigator.clipboard.writeText(dishShareUrl(dish));
+    /* буфер может быть недоступен, картинка уже сохранена */
   }
   return 'saved';
 }
