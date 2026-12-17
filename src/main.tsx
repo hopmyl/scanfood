@@ -8,7 +8,18 @@ import App from './App';
 // PWA: при выходе новой версии Service Worker обновляется и страница
 // автоматически перезагружается — без этого телефон может неделями держать
 // старый бандл из оффлайн-кэша (кейс «на телефоне 100 блюд, на компе 399»).
-registerSW({ immediate: true });
+registerSW({
+  immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+    const check = () => {
+      void registration.update();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') check();
+    });
+  },
+});
 
 document.documentElement.classList.add('app-ready');
 
