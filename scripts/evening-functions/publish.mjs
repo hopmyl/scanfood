@@ -29,19 +29,30 @@ function loadEnv() {
 }
 
 async function tgJson(token, method, body) {
-  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json();
-  if (!json.ok) {
-    const err = new Error(`Telegram ${method}: ${json.error_code || ''} ${json.description || 'unknown'}`);
-    err.code = json.error_code;
-    err.description = json.description;
-    throw err;
+  let lastErr;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        const err = new Error(`Telegram ${method}: ${json.error_code || ''} ${json.description || 'unknown'}`);
+        err.code = json.error_code;
+        err.description = json.description;
+        throw err;
+      }
+      return json.result;
+    } catch (e) {
+      lastErr = e;
+      const transient = e?.cause?.code === 'ETIMEDOUT' || e?.code === 'ETIMEDOUT' || e?.message === 'fetch failed';
+      if (!transient || attempt === 4) throw e;
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
   }
-  return json.result;
+  throw lastErr;
 }
 
 function caption() {
@@ -69,17 +80,22 @@ const member = await tgJson(env.TG_BOT_TOKEN, 'getChatMember', {
   user_id: me.id,
 });
 
+// Channel pin uses can_edit_messages. can_pin_messages is for groups only.
 const rights = {
   status: member.status,
   can_post_messages: member.can_post_messages === true || member.status === 'creator',
-  can_pin_messages: member.can_pin_messages === true || member.status === 'creator',
+  can_edit_messages: member.can_edit_messages === true || member.status === 'creator',
+  can_pin_messages: member.can_pin_messages === true,
   can_change_info: member.can_change_info === true || member.status === 'creator',
 };
+const canPinChannel = rights.can_edit_messages || rights.status === 'creator';
 console.log(JSON.stringify({
   bot: me.username,
   channel: chat.username || env.TG_CHANNEL,
   title: chat.title,
+  chat_type: chat.type,
   rights,
+  can_pin_in_channel: canPinChannel,
 }, null, 2));
 
 if (mode === 'check') {
@@ -87,8 +103,8 @@ if (mode === 'check') {
     console.error('BLOCKED: bot cannot post messages');
     process.exit(3);
   }
-  if (!rights.can_pin_messages) {
-    console.error('BLOCKED: bot cannot pin messages');
+  if (!canPinChannel) {
+    console.error('BLOCKED: bot cannot pin messages in the channel (needs can_edit_messages)');
     process.exit(4);
   }
   process.exit(0);
@@ -110,11 +126,24 @@ form.append('chat_id', env.TG_CHANNEL);
 form.append('caption', text);
 form.append('photo', new Blob([readFileSync(IMAGE)], { type: 'image/png' }), 'scanrecipe-functions.png');
 
-const sendRes = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendPhoto`, {
-  method: 'POST',
-  body: form,
-});
-const sendJson = await sendRes.json();
+let sendJson;
+for (let attempt = 1; attempt <= 4; attempt++) {
+  try {
+    const sendRes = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendPhoto`, {
+      method: 'POST',
+      body: form,
+    });
+    sendJson = await sendRes.json();
+    break;
+  } catch (e) {
+    const transient = e?.cause?.code === 'ETIMEDOUT' || e?.code === 'ETIMEDOUT' || e?.message === 'fetch failed';
+    if (!transient || attempt === 4) {
+      console.error(`BLOCKED: sendPhoto network error: ${e.message}`);
+      process.exit(5);
+    }
+    await new Promise((r) => setTimeout(r, 2000 * attempt));
+  }
+}
 if (!sendJson.ok) {
   console.error(`BLOCKED: sendPhoto ${sendJson.error_code || ''} ${sendJson.description || 'unknown'}`);
   process.exit(5);
@@ -124,8 +153,8 @@ const messageId = sendJson.result.message_id;
 const postUrl = `https://t.me/scanrecipe/${messageId}`;
 console.log(JSON.stringify({ published: true, message_id: messageId, url: postUrl }));
 
-if (!rights.can_pin_messages) {
-  console.error('BLOCKED: published, but bot cannot pin messages');
+if (!canPinChannel) {
+  console.error('BLOCKED: published, but bot cannot pin messages in the channel (needs can_edit_messages)');
   process.exit(4);
 }
 
