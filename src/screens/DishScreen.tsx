@@ -396,12 +396,12 @@ export default function DishScreen() {
 
       {/* Кухня: режим готовки — только для открытых рецептов (пайволл: у PRO-блюд шаги закрыты,
           кнопка ведёт на тарифы, а CookMode не рендерится вовсе — двойная защита) */}
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
+      <div className="mt-3 flex gap-1.5">
         {locked ? (
           <Link
             to="/pro"
             aria-label="Режим готовки откроется с PRO"
-            className="dish-prep__cta col-span-2 flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition-opacity"
+            className="dish-prep__cta flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition-opacity"
           >
             <Crown size={16} className="fill-current" />
             Готовить на кухне · PRO
@@ -410,7 +410,7 @@ export default function DishScreen() {
           <Link
             to="/pro"
             aria-label="Режим готовки откроется, когда рецепт загрузится"
-            className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-ink/55 py-3 text-sm font-semibold text-app/85"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink/55 py-3 text-sm font-semibold text-app/85"
           >
             <Crown size={16} className="fill-current" />
             Рецепт загружается…
@@ -420,22 +420,22 @@ export default function DishScreen() {
             <button
               type="button"
               onClick={() => setCookOpen(true)}
-              className="dish-prep__cta flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition-opacity"
+              className="dish-prep__cta flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-2xl px-2 py-3 text-[12px] font-semibold transition-opacity min-[390px]:gap-1.5 min-[390px]:px-2.5 min-[390px]:text-[13px]"
             >
-              <CookingPot size={16} />
+              <CookingPot size={14} className="shrink-0 min-[390px]:h-[15px] min-[390px]:w-[15px]" />
               Готовить на кухне
             </button>
             <button
               type="button"
               onClick={markCookedNow}
               className={cn(
-                'flex items-center justify-center gap-1.5 rounded-2xl px-1.5 py-3 text-center text-[13px] leading-tight font-semibold transition-colors',
+                'flex min-w-0 flex-1 items-center justify-center gap-0.5 whitespace-nowrap rounded-2xl px-1 py-3 text-[12px] font-semibold leading-none transition-colors min-[430px]:gap-1 min-[430px]:px-1.5 min-[430px]:text-[13px]',
                 eatenToday
                   ? 'bg-good/10 text-good'
                   : 'border border-line bg-card text-ink-2 hover:text-ink',
               )}
             >
-              <Check size={15} strokeWidth={3} />
+              <Check size={12} strokeWidth={3} className="shrink-0 min-[430px]:h-[13px] min-[430px]:w-[13px]" />
               {eatenToday ? 'Отмечено · в дневнике' : 'Отметить, что приготовил'}
             </button>
           </>
