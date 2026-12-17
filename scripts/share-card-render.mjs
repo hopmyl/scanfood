@@ -192,7 +192,7 @@ function layoutCard(dish, photoH) {
   add(`<rect x="17" y="17" width="686" height="1246" fill="${PAGE}" stroke="${MAT}" stroke-width="1"/>`);
 
   add(
-    `<text x="96" y="66" font-family="${FONT}" font-weight="700" font-size="18" fill="${BRAND}">СканРецепт</text>`,
+    `<text x="112" y="64" font-family="${FONT}" font-weight="700" font-size="18" fill="${BRAND}">СканРецепт</text>`,
   );
   add(
     `<text x="${RIGHT}" y="64" text-anchor="end" font-family="${FONT}" font-size="13" fill="${MUTED}">scanrecipe.ru</text>`,
@@ -367,7 +367,12 @@ export async function renderShareCardJpeg(dish, outPath) {
   const base = await sharp(Buffer.from(laid.svg)).png().toBuffer();
   const layers = [];
   const logoSvg = join(ROOT, 'scripts', 'share-card-logo.svg');
-  const logo = await sharp(logoSvg).resize(32, 32).png().toBuffer();
+  const logoRaster = await sharp(logoSvg).resize(1024, 1024).png().toBuffer();
+  const logo = await sharp(logoRaster)
+    .extract({ left: 160, top: 153, width: 704, height: 708 })
+    .resize(48, 48)
+    .png()
+    .toBuffer();
   if (photoPath && laid.photoH > 0) {
     const photo = await sharp(photoPath)
       .resize(laid.photoW, laid.photoH, { fit: 'cover', position: 'centre' })
@@ -375,7 +380,7 @@ export async function renderShareCardJpeg(dish, outPath) {
       .toBuffer();
     layers.push({ input: photo, left: laid.photoX, top: laid.photoY });
   }
-  layers.push({ input: logo, left: 54, top: 40 });
+  layers.push({ input: logo, left: 54, top: 32 });
 
   mkdirSync(dirname(outPath), { recursive: true });
   await sharp(base).composite(layers).jpeg({ quality: 84, mozjpeg: true }).toFile(outPath);

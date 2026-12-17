@@ -226,11 +226,22 @@ function paintCookbook(
   ctx.lineWidth = 1;
   ctx.strokeRect(17.5, 17.5, 685, 1245);
 
-  if (logo) ctx.drawImage(logo, 54, 40, 32, 32);
+  if (logo) {
+    const mark = document.createElement('canvas');
+    mark.width = 1024;
+    mark.height = 1024;
+    const markCtx = mark.getContext('2d');
+    if (markCtx) {
+      markCtx.drawImage(logo, 0, 0, 1024, 1024);
+      ctx.drawImage(mark, 160, 153, 704, 708, 54, 32, 48, 48);
+    } else {
+      ctx.drawImage(logo, 42, 20, 72, 72);
+    }
+  }
   ctx.fillStyle = BRAND;
   ctx.font = `700 18px ${SERIF}`;
   ctx.textAlign = 'left';
-  ctx.fillText('СканРецепт', 96, 66);
+  ctx.fillText('СканРецепт', 112, 64);
   ctx.fillStyle = MUTED;
   ctx.font = `13px ${SERIF}`;
   ctx.textAlign = 'right';
