@@ -37,6 +37,7 @@ import { useAppStore } from '../store/useAppStore';
 import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 import { setPageMeta } from '../lib/page-meta';
+import { shareDishCard } from '../lib/share-card';
 
 const MAX_PORTIONS_LITE = 2;
 const MAX_PORTIONS_PRO = 12;
@@ -175,22 +176,18 @@ export default function DishScreen() {
     return 'snack';
   };
 
-  /** Поделиться рецептом: системный шеринг на телефоне (iOS/Android),
-   *  на десктопе без navigator.share — копирование ссылки в буфер */
+  /** Поделиться карточкой рецепта: картинка + подпись со ссылками.
+   *  На десктопе без системного шеринга сохраняем JPEG и копируем подпись. */
   const shareDish = async () => {
     if (!dish) return;
-    const url = window.location.href;
-    const payload = { title: dish.nameRu, text: `${dish.nameRu} — рецепт на СканРецепт`, url };
     try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share(payload);
-      } else {
-        await navigator.clipboard.writeText(url);
+      const result = await shareDishCard(full);
+      if (result === 'saved') {
         setLinkCopied(true);
         window.setTimeout(() => setLinkCopied(false), 2200);
       }
     } catch {
-      /* пользователь закрыл шэр-лист — ничего не делаем */
+      /* пользователь закрыл шэр-лист или карточка не собралась */
     }
   };
 
@@ -313,7 +310,7 @@ export default function DishScreen() {
             <Heart size={16} className={cn(isFav && 'fill-current')} />
             {isFav ? 'В избранном' : 'В избранное'}
           </button>
-          {/* Поделиться: иконка-пилл рядом с «В избранное»; системный шэринг/копирование ссылки */}
+          {/* Поделиться: карточка рецепта и подпись со ссылками */}
           <button
             type="button"
             onClick={shareDish}

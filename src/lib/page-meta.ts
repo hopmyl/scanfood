@@ -1,7 +1,7 @@
 /**
  * Динамический title/description/canonical для SPA-страниц.
- * Open Graph у статического index.html остаётся общим — полноценные
- * превью рецептов появятся после SSR/пререндера или Cloudflare.
+ * Open Graph у карточки блюда задаёт статическая страница /dish/<id>
+ * (сборка gen-dish-pages + share-cards). SPA после гидрации OG не трогает.
  */
 export function setPageMeta(opts: {
   title: string;
