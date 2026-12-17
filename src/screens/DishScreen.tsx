@@ -295,7 +295,7 @@ export default function DishScreen() {
             aria-label={plannedInfo ? 'Уже в плане — открыть выбор дня' : 'Добавить в план'}
             title={plannedInfo ? 'Уже в плане' : undefined}
             className={cn(
-              'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-colors',
+              'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-semibold shadow-sm transition-colors md:text-sm',
               plannedInfo
                 ? 'border border-good/40 bg-good/10 text-good'
                 : 'bg-card text-ink hover:bg-soft',
@@ -310,7 +310,7 @@ export default function DishScreen() {
             aria-pressed={isFav}
             aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
             className={cn(
-              'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-colors',
+              'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-semibold shadow-sm transition-colors md:text-sm',
               isFav ? 'bg-accent text-on-accent' : 'bg-card text-ink hover:bg-soft',
             )}
           >
