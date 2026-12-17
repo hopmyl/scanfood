@@ -1,8 +1,9 @@
 /**
- * Шаринг рецепта: карточка «как игральная» + подпись со ссылками.
+ * Шаринг рецепта: страница поваренной книги + подпись со ссылками.
  * Готовый JPEG кладёт сборка в /share-cards/<id>.jpg; в dev рисуем canvas.
+ * Открытый PRO-рецепт рисуется в браузере тем же макетом.
  */
-import type { Dish } from '../data/dishes';
+import { CATEGORY_META, CUISINE_META, type Dish } from '../data/dishes';
 import { dishImgJpgUrl, dishImgUrl, pluralRu } from './utils';
 
 export const SHARE_SITE = 'https://scanrecipe.ru';
@@ -12,6 +13,28 @@ export const SHARE_SLOGAN = 'Из того, что есть - в то, что в
 
 const CARD_W = 720;
 const CARD_H = 1280;
+const SERIF = '"Liberation Serif", "Times New Roman", Times, serif';
+
+const PAGE = '#fbf6ec';
+const OUTER = '#f3ead8';
+const RULE = '#d9c7a8';
+const MAT = '#e0d0b4';
+const INK = '#2a1c12';
+const BRAND = '#5c3b22';
+const MUTED = '#8a7050';
+const META = '#7a5a38';
+const ACCENT = '#9a3412';
+const QTY = '#917050';
+const SLOGAN_COLOR = '#6b4e32';
+
+const MARGIN = 54;
+const RIGHT = 666;
+const CONTENT_W = RIGHT - MARGIN;
+const FOOTER_RULE_Y = 1211;
+const CONTENT_LIMIT = 1196;
+const PHOTO_MAX = 420;
+const PHOTO_MIN = 168;
+const MAT_PAD = 8;
 
 export function scrubDash(s = ''): string {
   return s.replace(/\u2014/g, '-').replace(/\u2013/g, '-');
@@ -43,6 +66,12 @@ function shareCardUrl(dish: Dish): string {
     ? import.meta.env.BASE_URL
     : `${import.meta.env.BASE_URL}/`;
   return `${base}share-cards/${dish.id}.jpg`;
+}
+
+function assetBase(): string {
+  return import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
 }
 
 function formatQty(ing: { qty?: number; unit?: string; note?: string }): string {
@@ -84,24 +113,6 @@ async function loadDishPhoto(dish: Dish): Promise<HTMLImageElement | null> {
   return (await loadImage(dishImgUrl(dish.image))) ?? (await loadImage(dishImgJpgUrl(dish.image)));
 }
 
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  const rr = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
-
 function drawCover(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -116,80 +127,87 @@ function drawCover(
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-async function renderShareCardBlob(dish: Dish): Promise<Blob> {
-  const canvas = document.createElement('canvas');
-  canvas.width = CARD_W;
-  canvas.height = CARD_H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('canvas');
+function cardKicker(dish: Dish): string {
+  if (dish.category === 'breakfast') return 'РЕЦЕПТ НА ЗАВТРАК';
+  if (dish.category === 'chicken' || dish.category === 'meat' || dish.category === 'fish' || dish.category === 'veg') {
+    return 'РЕЦЕПТ НА УЖИН';
+  }
+  return 'РЕЦЕПТ';
+}
 
-  const photo = await loadDishPhoto(dish);
+function cardCaption(dish: Dish): string {
+  const cuisine = dish.cuisine;
+  if (cuisine && cuisine !== 'russian') return `${CUISINE_META[cuisine].labelRu} кухня`;
+  return CATEGORY_META[dish.category]?.labelRu || 'Домашний рецепт';
+}
+
+function titleSize(name: string): number {
+  if (name.length > 36) return 28;
+  if (name.length > 26) return 32;
+  return 36;
+}
+
+let serifReady: Promise<void> | null = null;
+
+function ensureSerifFonts(): Promise<void> {
+  if (serifReady) return serifReady;
+  serifReady = (async () => {
+    if (typeof FontFace === 'undefined' || !document.fonts) return;
+    const base = assetBase();
+    const faces: Array<[string, string, string]> = [
+      ['400', 'normal', 'LiberationSerif-Regular.ttf'],
+      ['700', 'normal', 'LiberationSerif-Bold.ttf'],
+      ['400', 'italic', 'LiberationSerif-Italic.ttf'],
+    ];
+    await Promise.all(
+      faces.map(async ([weight, style, file]) => {
+        try {
+          const face = new FontFace('Liberation Serif', `url(${base}fonts/${file})`, { weight, style });
+          await face.load();
+          document.fonts.add(face);
+        } catch {
+          /* системный serif остаётся запасным */
+        }
+      }),
+    );
+  })();
+  return serifReady;
+}
+
+function dottedRule(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number) {
+  ctx.save();
+  ctx.strokeStyle = RULE;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([1.4, 3.2]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y);
+  ctx.lineTo(x2, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+type Layout = {
+  photoY: number;
+  photoX: number;
+  photoW: number;
+  photoH: number;
+  contentBottom: number;
+  overflow: boolean;
+};
+
+function paintCookbook(
+  ctx: CanvasRenderingContext2D,
+  dish: Dish,
+  photo: HTMLImageElement | null,
+  logo: HTMLImageElement | null,
+  photoH: number,
+): Layout {
   const ings = dish.ingredients ?? [];
   const steps = dish.steps ?? [];
   const locked = ings.length === 0;
-  const twoCol = ings.length > 7;
+  const twoCol = ings.length >= 4;
   const name = scrubDash(dish.nameRu);
-  const photoH = photo ? (locked ? 520 : twoCol ? 300 : 380) : 0;
-
-  ctx.fillStyle = '#efe6d6';
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-  roundRect(ctx, 14, 14, 692, 1252, 28);
-  ctx.fillStyle = '#fffdf8';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#2c2416';
-  ctx.stroke();
-  roundRect(ctx, 22, 22, 676, 1236, 22);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#c4a574';
-  ctx.stroke();
-
-  const logoBase = import.meta.env.BASE_URL.endsWith('/')
-    ? import.meta.env.BASE_URL
-    : `${import.meta.env.BASE_URL}/`;
-  const logo = await loadImage(`${logoBase}share-card-logo.svg`);
-  if (logo) {
-    ctx.drawImage(logo, 25, 26, 46, 46);
-    ctx.save();
-    ctx.translate(672, 1231);
-    ctx.rotate(Math.PI);
-    ctx.drawImage(logo, -23, -23, 46, 46);
-    ctx.restore();
-  }
-  ctx.fillStyle = '#9a3412';
-  ctx.font = '16px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('◆', 44, 74);
-  ctx.save();
-  ctx.translate(676, 1226);
-  ctx.rotate(Math.PI);
-  ctx.fillText('◆', 0, 20);
-  ctx.restore();
-
-  ctx.fillStyle = '#4d7c0f';
-  ctx.font = '700 18px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('СканРецепт', 360, 56);
-
-  const photoY = 72;
-  if (photo && photoH) {
-    ctx.save();
-    roundRect(ctx, 40, photoY, 640, photoH, 16);
-    ctx.clip();
-    drawCover(ctx, photo, 40, photoY, 640, photoH);
-    ctx.restore();
-  } else if (photoH) {
-    roundRect(ctx, 40, photoY, 640, photoH, 16);
-    ctx.fillStyle = '#eef1ea';
-    ctx.fill();
-  }
-
-  let ty = photoY + (photoH || 8) + 38;
-  ctx.fillStyle = '#292524';
-  ctx.font = `700 ${name.length > 24 ? 30 : 34}px Inter, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText(name, 360, ty, 600);
-  ty += 24;
+  const nameSize = titleSize(name);
   const meta = [
     dish.timeMin != null ? `${dish.timeMin} мин` : '',
     dish.kcal ? `${dish.kcal} ккал` : '',
@@ -199,109 +217,250 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   ]
     .filter(Boolean)
     .join('  ·  ');
+
+  ctx.fillStyle = OUTER;
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.fillStyle = PAGE;
+  ctx.fillRect(17, 17, 686, 1246);
+  ctx.strokeStyle = MAT;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(17.5, 17.5, 685, 1245);
+
+  if (logo) {
+    const mark = document.createElement('canvas');
+    mark.width = 1024;
+    mark.height = 1024;
+    const markCtx = mark.getContext('2d');
+    if (markCtx) {
+      markCtx.drawImage(logo, 0, 0, 1024, 1024);
+      ctx.drawImage(mark, 160, 153, 704, 708, 54, 32, 48, 48);
+    } else {
+      ctx.drawImage(logo, 42, 20, 72, 72);
+    }
+  }
+  ctx.fillStyle = BRAND;
+  ctx.font = `700 18px ${SERIF}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('СканРецепт', 112, 64);
+  ctx.fillStyle = MUTED;
+  ctx.font = `13px ${SERIF}`;
+  ctx.textAlign = 'right';
+  ctx.fillText('scanrecipe.ru', RIGHT, 64);
+
+  ctx.strokeStyle = RULE;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(MARGIN, 88);
+  ctx.lineTo(RIGHT, 88);
+  ctx.stroke();
+
+  ctx.fillStyle = ACCENT;
+  ctx.font = `12px ${SERIF}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(cardKicker(dish), MARGIN, 116);
+
+  ctx.fillStyle = INK;
+  ctx.font = `700 ${nameSize}px ${SERIF}`;
+  const titleLines = wrapText(ctx, name, CONTENT_W);
+  let ty = 150;
+  for (const ln of titleLines) {
+    ctx.fillText(ln, MARGIN, ty);
+    ty += nameSize + 4;
+  }
   if (meta) {
-    ctx.fillStyle = '#6b7280';
-    ctx.font = '16px Inter, sans-serif';
-    ctx.fillText(meta, 360, ty);
+    ctx.fillStyle = META;
+    ctx.font = `italic 15px ${SERIF}`;
+    ctx.fillText(meta, MARGIN, ty);
+    ty += 18;
   }
 
-  ty += 32;
+  const matY = ty + 10;
+  const matH = photoH > 0 ? photoH + MAT_PAD * 2 : 0;
+  const photoX = MARGIN + MAT_PAD;
+  const photoY = matY + MAT_PAD;
+  const photoW = CONTENT_W - MAT_PAD * 2;
+  if (matH) {
+    ctx.fillStyle = MAT;
+    ctx.fillRect(MARGIN, matY, CONTENT_W, matH);
+    if (photo) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(photoX, photoY, photoW, photoH);
+      ctx.clip();
+      drawCover(ctx, photo, photoX, photoY, photoW, photoH);
+      ctx.restore();
+    }
+  }
+
+  ty = matY + matH + 28;
+  ctx.fillStyle = MUTED;
+  ctx.font = `italic 14px ${SERIF}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(scrubDash(cardCaption(dish)), 360, ty);
+  ty += 28;
   ctx.textAlign = 'left';
+
   if (locked) {
-    ctx.fillStyle = '#b45309';
-    ctx.font = '700 18px Inter, sans-serif';
+    ctx.fillStyle = ACCENT;
+    ctx.font = `700 20px ${SERIF}`;
     ctx.textAlign = 'center';
-    ctx.fillText('Авторский рецепт PRO', 360, ty);
-    ty += 28;
-    ctx.fillStyle = '#6b7280';
-    ctx.font = '16px Inter, sans-serif';
+    ctx.fillText('Авторский рецепт PRO', 360, ty + 8);
+    ty += 36;
+    ctx.fillStyle = MUTED;
+    ctx.font = `italic 16px ${SERIF}`;
     ctx.fillText(
       `${dish.ingCount ?? 0} ингредиентов и ${dish.stepCount ?? 0} шагов на scanrecipe.ru`,
       360,
       ty,
     );
+    ty += 24;
+    ctx.textAlign = 'left';
   } else {
-    ctx.fillStyle = '#4d7c0f';
-    ctx.font = '700 13px Inter, sans-serif';
-    ctx.fillText('ИНГРЕДИЕНТЫ', 40, ty);
-    ty += 22;
+    ctx.fillStyle = BRAND;
+    ctx.font = `700 20px ${SERIF}`;
+    ctx.fillText('Ингредиенты', MARGIN, ty);
+    const ingHeadW = ctx.measureText('Ингредиенты').width;
+    ctx.strokeStyle = MAT;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(MARGIN, ty + 8);
+    ctx.lineTo(MARGIN + ingHeadW, ty + 8);
+    ctx.stroke();
+    ty += 32;
+
+    ctx.font = `16px ${SERIF}`;
     if (twoCol) {
       const mid = Math.ceil(ings.length / 2);
       const cols = [ings.slice(0, mid), ings.slice(mid)];
-      const colX = [40, 368];
+      const colX = [MARGIN, 372];
+      const colR = [348, RIGHT];
       let maxY = ty;
       cols.forEach((col, ci) => {
         let cy = ty;
-        ctx.font = '14px Inter, sans-serif';
         for (const ing of col) {
-          ctx.fillStyle = '#292524';
-          ctx.fillText(scrubDash(ing.name), colX[ci], cy, 200);
           const qty = formatQty(ing);
-          if (qty) {
-            ctx.fillStyle = '#6b7280';
-            ctx.textAlign = 'right';
-            ctx.fillText(qty, colX[ci] + 300, cy);
+          ctx.font = `16px ${SERIF}`;
+          const qtyW = qty ? ctx.measureText(qty).width + 12 : 0;
+          const nameLines = wrapText(ctx, ing.name, colR[ci] - colX[ci] - qtyW);
+          nameLines.forEach((ln, li) => {
+            ctx.fillStyle = INK;
+            ctx.font = `16px ${SERIF}`;
             ctx.textAlign = 'left';
-          }
-          cy += 20;
+            ctx.fillText(ln, colX[ci], cy);
+            if (li === 0 && qty) {
+              ctx.fillStyle = QTY;
+              ctx.textAlign = 'right';
+              ctx.fillText(qty, colR[ci], cy);
+              ctx.textAlign = 'left';
+            }
+            if (li < nameLines.length - 1) cy += 20;
+          });
+          dottedRule(ctx, colX[ci], colR[ci], cy + 8);
+          cy += 28;
         }
         if (cy > maxY) maxY = cy;
       });
-      ty = maxY + 8;
+      ty = maxY + 10;
     } else {
-      ctx.font = '16px Inter, sans-serif';
       for (const ing of ings) {
-        ctx.strokeStyle = '#eeeae2';
-        ctx.beginPath();
-        ctx.moveTo(40, ty + 6);
-        ctx.lineTo(680, ty + 6);
-        ctx.stroke();
-        ctx.fillStyle = '#292524';
-        ctx.fillText(scrubDash(ing.name), 40, ty);
         const qty = formatQty(ing);
+        ctx.fillStyle = INK;
+        ctx.font = `16px ${SERIF}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(scrubDash(ing.name), MARGIN, ty, qty ? CONTENT_W - 90 : CONTENT_W);
         if (qty) {
-          ctx.fillStyle = '#6b7280';
+          ctx.fillStyle = QTY;
           ctx.textAlign = 'right';
-          ctx.fillText(qty, 680, ty);
+          ctx.fillText(qty, RIGHT, ty);
           ctx.textAlign = 'left';
         }
-        ty += 23;
+        dottedRule(ctx, MARGIN, RIGHT, ty + 8);
+        ty += 28;
       }
-      ty += 6;
+      ty += 10;
     }
 
-    ctx.fillStyle = '#4d7c0f';
-    ctx.font = '700 13px Inter, sans-serif';
-    ctx.fillText('ПРИГОТОВЛЕНИЕ', 40, ty);
-    ty += 24;
-    ctx.font = '15px Inter, sans-serif';
+    ctx.fillStyle = BRAND;
+    ctx.font = `700 20px ${SERIF}`;
+    ctx.fillText('Приготовление', MARGIN, ty);
+    const stepHeadW = ctx.measureText('Приготовление').width;
+    ctx.strokeStyle = MAT;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(MARGIN, ty + 8);
+    ctx.lineTo(MARGIN + stepHeadW, ty + 8);
+    ctx.stroke();
+    ty += 34;
+
     steps.forEach((step, i) => {
-      ctx.fillStyle = '#4d7c0f';
-      ctx.font = '700 15px Inter, sans-serif';
-      ctx.fillText(String(i + 1), 40, ty);
-      ctx.fillStyle = '#292524';
-      ctx.font = '15px Inter, sans-serif';
-      const lines = wrapText(ctx, step, 600);
+      ctx.fillStyle = ACCENT;
+      ctx.font = `700 16px ${SERIF}`;
+      ctx.fillText(`${i + 1}.`, MARGIN, ty);
+      ctx.fillStyle = INK;
+      ctx.font = `16px ${SERIF}`;
+      const lines = wrapText(ctx, step, CONTENT_W - 28);
       lines.forEach((ln) => {
-        ctx.fillText(ln, 62, ty);
-        ty += 20;
+        ctx.fillText(ln, MARGIN + 28, ty);
+        ty += 22;
       });
-      ty += 5;
+      ty += 8;
     });
   }
 
-  ctx.strokeStyle = '#e4e6df';
+  ctx.setLineDash([]);
+  ctx.strokeStyle = RULE;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(40, 1208);
-  ctx.lineTo(680, 1208);
+  ctx.moveTo(MARGIN, FOOTER_RULE_Y);
+  ctx.lineTo(RIGHT, FOOTER_RULE_Y);
   ctx.stroke();
-  ctx.fillStyle = '#292524';
-  ctx.font = '13px Inter, sans-serif';
+  ctx.fillStyle = SLOGAN_COLOR;
+  ctx.font = `italic 14px ${SERIF}`;
   ctx.textAlign = 'left';
-  ctx.fillText(SHARE_SLOGAN, 40, 1234);
-  ctx.fillStyle = '#6b7280';
+  ctx.fillText(SHARE_SLOGAN, MARGIN, 1234);
+  ctx.font = `13px ${SERIF}`;
   ctx.textAlign = 'right';
-  ctx.fillText('scanrecipe.ru', 640, 1234);
+  ctx.fillText('scanrecipe.ru', RIGHT, 1234);
+
+  return {
+    photoY,
+    photoX,
+    photoW,
+    photoH,
+    contentBottom: ty,
+    overflow: ty > CONTENT_LIMIT,
+  };
+}
+
+async function renderShareCardBlob(dish: Dish): Promise<Blob> {
+  await ensureSerifFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD_W;
+  canvas.height = CARD_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+
+  const photo = await loadDishPhoto(dish);
+  const logo = await loadImage(`${assetBase()}share-card-logo.svg`);
+  const locked = (dish.ingredients ?? []).length === 0;
+  let photoH = photo ? (locked ? PHOTO_MAX : 360) : 0;
+  let laid = paintCookbook(ctx, dish, photo, logo, photoH);
+  for (let i = 0; i < 10 && laid.overflow && photoH > PHOTO_MIN; i++) {
+    photoH -= 24;
+    laid = paintCookbook(ctx, dish, photo, logo, photoH);
+  }
+  if (photo && !laid.overflow) {
+    const leftover = CONTENT_LIMIT - laid.contentBottom;
+    if (leftover > 36 && photoH < PHOTO_MAX) {
+      photoH = Math.min(PHOTO_MAX, photoH + leftover - 20);
+      laid = paintCookbook(ctx, dish, photo, logo, photoH);
+      if (laid.overflow && photoH > PHOTO_MIN) {
+        photoH = Math.max(PHOTO_MIN, photoH - 24);
+        laid = paintCookbook(ctx, dish, photo, logo, photoH);
+      }
+    }
+  }
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
   if (!blob) throw new Error('card blob');
