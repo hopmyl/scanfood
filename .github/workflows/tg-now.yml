@@ -1,5 +1,7 @@
 # Разовая публикация выбранных рецептов в @scanrecipe.
 # Не трогает расписание tg-daily.yml. Секреты: TG_BOT_TOKEN, TG_CHANNEL.
+# Вечерний пост с функциями: dishes=evening-functions-check|evening-functions-publish
+# и set_description=false. Описание, имя и аватар канала не меняются.
 name: Telegram catch-up posts
 
 on:
@@ -34,9 +36,31 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
+      - name: Evening functions post
+        if: inputs.dishes == 'evening-functions-check' || inputs.dishes == 'evening-functions-publish'
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+        run: |
+          if [ -z "$TG_BOT_TOKEN" ]; then
+            echo "BLOCKED: TG_BOT_TOKEN is missing"
+            exit 1
+          fi
+          if [ "${{ inputs.set_description }}" = "true" ]; then
+            echo "Refusing evening functions run with set_description=true"
+            exit 1
+          fi
+          MODE=check
+          if [ "${{ inputs.dishes }}" = "evening-functions-publish" ]; then
+            MODE=publish
+          fi
+          node scripts/evening-functions/publish.mjs "$MODE"
+
       - run: npm ci
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
 
       - name: Write Telegram env
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
@@ -50,6 +74,7 @@ jobs:
           printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$CHANNEL" > scripts/.env
 
       - name: Publish catch-up posts
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
         run: |
           EXTRA=""
           if [ "${{ inputs.set_description }}" = "true" ]; then
