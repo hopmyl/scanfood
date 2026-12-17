@@ -117,7 +117,6 @@ function layoutCard(dish, photoH) {
 
   const pip = (x, y, rot) => `
     <g transform="translate(${x} ${y}) rotate(${rot})">
-      <text x="0" y="0" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="22" fill="#9a3412">${esc(name.charAt(0) || 'С')}</text>
       <text x="0" y="20" text-anchor="middle" font-family="${FONT}" font-size="16" fill="#9a3412">◆</text>
     </g>`;
   add(pip(48, 54, 0));
@@ -258,6 +257,9 @@ export async function renderShareCardJpeg(dish, outPath) {
 
   const base = await sharp(Buffer.from(laid.svg)).png().toBuffer();
   const layers = [];
+  const logoSvg = join(ROOT, 'scripts', 'share-card-logo.svg');
+  const logo = await sharp(logoSvg).resize(46, 46).png().toBuffer();
+  const logoFlip = await sharp(logo).rotate(180).png().toBuffer();
   if (photoPath && photoH > 0) {
     const photo = await sharp(photoPath)
       .resize(654, photoH, { fit: 'cover', position: 'centre' })
@@ -269,6 +271,8 @@ export async function renderShareCardJpeg(dish, outPath) {
     const rounded = await sharp(photo).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
     layers.push({ input: rounded, left: 48, top: laid.photoY });
   }
+  layers.push({ input: logo, left: 25, top: 26 });
+  layers.push({ input: logoFlip, left: 679, top: 976 });
 
   mkdirSync(dirname(outPath), { recursive: true });
   await sharp(base).composite(layers).jpeg({ quality: 84, mozjpeg: true }).toFile(outPath);

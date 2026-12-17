@@ -144,18 +144,25 @@ async function renderShareCardBlob(dish: Dish): Promise<Blob> {
   ctx.strokeStyle = '#c4a574';
   ctx.stroke();
 
+  const logoBase = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  const logo = await loadImage(`${logoBase}share-card-logo.svg`);
+  if (logo) {
+    ctx.drawImage(logo, 25, 26, 46, 46);
+    ctx.save();
+    ctx.translate(702, 999);
+    ctx.rotate(Math.PI);
+    ctx.drawImage(logo, -23, -23, 46, 46);
+    ctx.restore();
+  }
   ctx.fillStyle = '#9a3412';
-  ctx.font = '700 22px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(name.charAt(0) || 'С', 48, 54);
   ctx.font = '16px Inter, sans-serif';
+  ctx.textAlign = 'center';
   ctx.fillText('◆', 48, 74);
   ctx.save();
   ctx.translate(702, 996);
   ctx.rotate(Math.PI);
-  ctx.font = '700 22px Inter, sans-serif';
-  ctx.fillText(name.charAt(0) || 'С', 0, 0);
-  ctx.font = '16px Inter, sans-serif';
   ctx.fillText('◆', 0, 20);
   ctx.restore();
 
