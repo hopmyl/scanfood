@@ -115,7 +115,7 @@ export default function AccountSection() {
               PRO открыт на неделю бесплатно — попробуйте всё. Активен до{' '}
               <b>{trialEnd}</b>
               {trial.daysLeft > 0 ? ` · осталось ${trial.daysLeft} дн.` : ' · последний день'}, дальше — тариф Лайт
-              (1 скан/нед), PRO можно оформить отдельно.
+              (1 скан продуктов и 1 скан чека в неделю), PRO можно оформить отдельно.
             </p>
           ) : trial && !trial.active ? (
             <p className="mt-2 rounded-xl bg-soft px-3 py-2 text-[11px] leading-snug text-ink-2">
@@ -176,7 +176,7 @@ export default function AccountSection() {
                 чтобы попробовать всё до оформления подписки.
               </>
             ) : (
-              <> Лайт — 1 скан/нед бесплатно; PRO и «Семья» — по подписке: карты, SberPay, T-Pay или СБП через ЮKassa.</>
+              <> Лайт — 1 скан продуктов и 1 скан чека в неделю бесплатно; PRO и «Семья» — по подписке: карты, SberPay, T-Pay или СБП через ЮKassa.</>
             )}
           </p>
 

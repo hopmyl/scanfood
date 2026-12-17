@@ -18,7 +18,7 @@ import AccountSection from '../components/AccountSection';
 import SiteHeader from '../components/SiteHeader';
 import CabinetSection from '../components/CabinetSection';
 import InstallApp from '../components/InstallApp';
-import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
+import { useAppStore, FREE_SCANS_LIMIT, FREE_RECEIPT_SCANS_LIMIT, PRO_SCANS_LIMIT, FAMILY_SCANS_LIMIT, type ThemeId } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 
@@ -57,7 +57,7 @@ export default function ProfileScreen() {
     {
       icon: InfinityIcon,
       title: 'ИИ-скан + чек одним фото',
-      text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} в неделю. PRO: ${PRO_SCANS_LIMIT} сканов в неделю и чек одним фото — 15–20 продуктов сразу в Кладовую`,
+      text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} продуктов и ${FREE_RECEIPT_SCANS_LIMIT} скан чека в неделю. PRO: ${PRO_SCANS_LIMIT} сканов в неделю и чек одним фото — 15–20 продуктов сразу в Кладовую`,
     },
     {
       icon: CookingPot,

@@ -429,14 +429,14 @@ export default function DishScreen() {
               type="button"
               onClick={markCookedNow}
               className={cn(
-                'flex items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-semibold transition-colors',
+                'flex items-center justify-center gap-1.5 rounded-2xl px-1.5 py-3 text-center text-[13px] leading-tight font-semibold transition-colors',
                 eatenToday
                   ? 'bg-good/10 text-good'
                   : 'border border-line bg-card text-ink-2 hover:text-ink',
               )}
             >
               <Check size={15} strokeWidth={3} />
-              {eatenToday ? 'Приготовлено · в дневнике' : 'Приготовлено'}
+              {eatenToday ? 'Отмечено · в дневнике' : 'Отметить, что приготовил'}
             </button>
           </>
         )}
@@ -699,7 +699,7 @@ export default function DishScreen() {
           {!locked && (dish.tier !== 'pro' || proRecipe) && (
             <button type="button" onClick={() => setCookOpen(true)} className="dish-prep__kitchen">
               <CookingPot size={13} />
-              На кухню
+              Начать готовить
             </button>
           )}
         </div>

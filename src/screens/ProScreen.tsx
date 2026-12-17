@@ -121,7 +121,7 @@ const FEATURES = [
   {
     icon: Receipt,
     title: 'Скан чека одним фото',
-    text: 'Заносит 15–20 продуктов из бумажного чека прямо в Кладовую',
+    text: 'Заносит 15–20 продуктов из бумажного чека прямо в Кладовую. Лайт: 1 раз в неделю',
   },
   {
     icon: Bell,
@@ -250,7 +250,7 @@ export default function ProScreen() {
         <p className="mx-auto mt-1 max-w-xs text-sm text-ink-2">
           {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} каталога —
           бесплатно всегда. PRO добавляет {PRO_DISHES_COUNT} авторских рецептов, {PRO_SCANS_LIMIT}{' '}
-          сканов в неделю, скан чека одним фото и автоматику против выброшенной еды.
+          сканов в неделю и автоматику против выброшенной еды. На Лайте скан чека — 1 раз в неделю.
         </p>
       </header>
 
@@ -274,7 +274,7 @@ export default function ProScreen() {
           </p>
           <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-2">
             Аккаунт e-mail + пароль: 7 дней лимитов PRO (5 сканов в неделю,
-            скан чека, автоплан), потом — Лайт 1 скан/нед.
+            скан чека, автоплан), потом — Лайт: 1 скан продуктов и 1 скан чека в неделю.
           </p>
           <Link
             to="/profile"

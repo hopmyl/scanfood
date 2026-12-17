@@ -7,7 +7,6 @@ import {
   CameraOff,
   Check,
   CookingPot,
-  Crown,
   ImagePlus,
   Package,
   Pencil,
@@ -28,6 +27,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
 import { scanProducts } from '../lib/scan-client';
+import { consumeReceiptScan, receiptScansLeft } from '../lib/receipt-quota';
 import { ymGoal } from '../lib/analytics';
 
 type Phase = 'idle' | 'scanning' | 'result';
@@ -57,7 +57,7 @@ type ScanFail = null | 'generic' | 'noprovider' | 'quota';
  */
 function failHeadline(fail: ScanFail, detail: string | null): string {
   if (fail === 'noprovider') {
-    return 'Распознавание фото ещё не подключено. Штрих-коды и демо-скан уже работают — попробуйте их.';
+    return 'Распознавание фото ещё не подключено. Штрих-коды уже работают — попробуйте их.';
   }
   if (detail && detail.includes('перегружен')) {
     return 'Сервис распознавания сейчас занят — попробуйте ещё раз через минуту.';
@@ -298,10 +298,18 @@ export default function ScanScreen() {
 
   // Этап 1.2: квоту ведёт сервер — статус, тариф и остаток гостя отсюда
   const authStatus = useAuthStore((s) => s.status);
+  const authUser = useAuthStore((s) => s.user);
   const authQuota = useAuthStore((s) => s.quota);
   const anonQuota = useAuthStore((s) => s.anonQuota);
   const setAnonQuota = useAuthStore((s) => s.setAnonQuota);
   const refreshAuth = useAuthStore((s) => s.refresh);
+  const initAuth = useAuthStore((s) => s.init);
+  const isAuthed = authStatus === 'authed';
+
+  // Скан открывают напрямую: без init вошедший пользователь выглядел бы гостем
+  useEffect(() => {
+    if (useAuthStore.getState().status === 'idle') void initAuth();
+  }, [initAuth]);
 
   const [mode, setMode] = useState<ScanMode>('products');
   /** Сессия barcode-сканера: инкремент = перезапуск чтения кода
@@ -317,6 +325,8 @@ export default function ScanScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [isDemo, setIsDemo] = useState(false);
+  /** Счётчик, чтобы перечитать недельный лимит чека Лайта после демо-чека */
+  const [receiptTick, setReceiptTick] = useState(0);
   const [match, setMatch] = useState<MatchResult | null>(null);
   const [savedToPantry, setSavedToPantry] = useState(false);
   const [addedNames, setAddedNames] = useState<string[]>([]);
@@ -766,8 +776,16 @@ export default function ScanScreen() {
     setPhase('result');
   };
 
-  /** Демо-чек (PRO): одно фото чека заносит сразу список продуктов в Кладовую */
+  const liteReceiptLeft =
+    isAuthed && !isPro && authUser && receiptTick >= 0 ? receiptScansLeft(authUser.id) : 0;
+
+  /** Демо-чек: одно фото чека заносит сразу список продуктов в Кладовую */
   const demoReceipt = () => {
+    if (!isPro) {
+      if (!isAuthed || !authUser) return;
+      if (!consumeReceiptScan(authUser.id)) return;
+      setReceiptTick((n) => n + 1);
+    }
     const detected = pickRandom(SCAN_POOL, 6 + Math.floor(Math.random() * 4));
     const list: ScanItem[] = detected.map((name) => ({
       name,
@@ -1041,7 +1059,7 @@ export default function ScanScreen() {
             mode === 'receipt' ? 'bg-card text-ink shadow-sm' : 'text-ink-2',
           )}
         >
-          <Receipt size={16} className={cn(!isPro && 'text-pro')} />
+          <Receipt size={16} />
           Чек
         </button>
       </div>
@@ -1190,7 +1208,7 @@ export default function ScanScreen() {
                       <span className="md:hidden">Сделать фото</span>
                       <span className="hidden md:inline">Загрузить фото</span>
                     </button>
-                    <div className="grid w-full grid-cols-2 gap-2">
+                    <div className={cn('grid w-full gap-2', isAuthed ? 'grid-cols-2' : 'grid-cols-1')}>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
@@ -1199,22 +1217,26 @@ export default function ScanScreen() {
                         <ImagePlus size={14} />
                         Из галереи
                       </button>
+                      {isAuthed && (
+                        <button
+                          type="button"
+                          onClick={demoScan}
+                          className="flex items-center justify-center gap-1.5 rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+                        >
+                          <RefreshCw size={14} />
+                          Демо-скан
+                        </button>
+                      )}
+                    </div>
+                    {isAuthed && (
                       <button
                         type="button"
-                        onClick={demoScan}
-                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
+                        onClick={() => setLiveCam(true)}
+                        className="mt-0.5 text-xs font-semibold text-accent underline-offset-2 hover:underline"
                       >
-                        <RefreshCw size={14} />
-                        Демо-скан
+                        Открыть камеру
                       </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLiveCam(true)}
-                      className="mt-0.5 text-xs font-semibold text-accent underline-offset-2 hover:underline"
-                    >
-                      Открыть камеру
-                    </button>
+                    )}
                   </div>
                 )}
 
@@ -1271,14 +1293,16 @@ export default function ScanScreen() {
                     <ImagePlus size={17} />
                     Загрузить фото из галереи
                   </button>
-                  <button
-                    type="button"
-                    onClick={demoScan}
-                    disabled={phase === 'scanning'}
-                    className="w-full rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink-2 transition-colors hover:text-ink disabled:opacity-60"
-                  >
-                    Демо-скан (без списания)
-                  </button>
+                  {isAuthed && (
+                    <button
+                      type="button"
+                      onClick={demoScan}
+                      disabled={phase === 'scanning'}
+                      className="w-full rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink-2 transition-colors hover:text-ink disabled:opacity-60"
+                    >
+                      Демо-скан (без списания)
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1596,18 +1620,16 @@ export default function ScanScreen() {
         </>
       ) : (
         <>
-          {/* ================= РЕЖИМ: ЧЕК — PRO-функция (стратегия 26.11) ================= */}
-          {/* Результат демо-чека показывается тем же компонентом, что и «Продукты» */}
+          {/* ================= РЕЖИМ: ЧЕК ================= */}
+          {/* Гость регистрируется; Лайт — 1 скан чека в неделю; PRO — как раньше */}
           {phase === 'result' ? (
             scanResultBlock
-          ) : !isPro ? (
-            <div className="rounded-3xl border border-pro/30 bg-card p-6 text-center shadow-sm">
-              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-pro/10 text-pro">
+          ) : !isAuthed ? (
+            <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <Receipt size={26} />
               </span>
-              <h2 className="flex items-center justify-center gap-1.5 text-lg font-bold text-ink">
-                Скан чека — одним фото
-              </h2>
+              <h2 className="text-lg font-bold text-ink">Скан чека — одним фото</h2>
               <p className="mt-1 mb-4 text-sm text-ink-2">
                 Наведите камеру на чек — 15–20 продуктов из него сразу появятся в Кладовой.
                 Без ручного ввода позиций.
@@ -1622,19 +1644,27 @@ export default function ScanScreen() {
                   Сразу после чека — подборка «что приготовить из купленного»
                 </li>
               </ul>
+              <p className="mb-4 text-sm text-ink-2">
+                Чтобы сканировать чек, создайте аккаунт. На тарифе Лайт доступен 1 бесплатный
+                скан чека в неделю.
+              </p>
               <Link
-                to={authStatus === 'authed' ? '/pro' : '/profile'}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-pro py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                to="/profile"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
               >
-                <Crown size={16} className="fill-current" />
-                {authStatus === 'authed' ? 'Сравнить тарифы PRO' : 'Создать аккаунт — неделя PRO бесплатно'}
+                Создать аккаунт
               </Link>
-              <Link
-                to="/pro"
-                className="mt-2 flex w-full items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
-              >
-                Подробнее про PRO
-              </Link>
+            </div>
+          ) : !isPro && liteReceiptLeft <= 0 ? (
+            <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent">
+                <Receipt size={26} />
+              </span>
+              <h2 className="text-lg font-bold text-ink">Скан чека на этой неделе уже использован</h2>
+              <p className="mt-2 text-sm text-ink-2">
+                На тарифе Лайт доступен 1 бесплатный скан чека в неделю. Следующий откроется
+                в понедельник в 00:00 по Москве.
+              </p>
             </div>
           ) : (
             <div className="rounded-3xl border border-line bg-card p-6 text-center shadow-sm">
@@ -1645,6 +1675,7 @@ export default function ScanScreen() {
               <p className="mt-1 text-sm text-ink-2">
                 Позиции чека распознаются на сервере и превращаются в список продуктов.
                 До включения живого распознавания можно попробовать демо-чек:
+                {!isPro ? ' на Лайте это 1 бесплатный скан чека в неделю.' : ''}
               </p>
               <button
                 type="button"

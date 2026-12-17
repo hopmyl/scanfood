@@ -130,8 +130,10 @@ interface AppState {
   resetProgress: () => void;
 }
 
-/** Лайт: 1 скан в неделю (окно — понедельник 00:00 МСК; для авторизованных квоту ведёт сервер) */
+/** Лайт: 1 скан продуктов в неделю (окно — понедельник 00:00 МСК; для авторизованных квоту ведёт сервер) */
 export const FREE_SCANS_LIMIT = 1;
+/** Лайт: 1 скан чека в неделю. Раньше чек был только в PRO. */
+export const FREE_RECEIPT_SCANS_LIMIT = 1;
 /** PRO: 5 сканов в неделю, Семья: 25 */
 export const PRO_SCANS_LIMIT = 5;
 export const FAMILY_SCANS_LIMIT = 25;
