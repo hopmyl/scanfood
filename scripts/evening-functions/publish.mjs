@@ -110,8 +110,42 @@ if (mode === 'check') {
   process.exit(0);
 }
 
+if (mode === 'edit') {
+  if (!rights.can_edit_messages) {
+    console.error('BLOCKED: bot cannot edit channel messages');
+    process.exit(8);
+  }
+  const before = await tgJson(env.TG_BOT_TOKEN, 'getChat', { chat_id: env.TG_CHANNEL });
+  const pinnedBefore = before.pinned_message?.message_id || null;
+  console.log(JSON.stringify({ pinned_before: pinnedBefore }));
+  if (pinnedBefore !== 22) {
+    console.error(`BLOCKED: pinned_message_id is ${pinnedBefore}, expected 22. No edit.`);
+    process.exit(9);
+  }
+  const text = caption();
+  const edited = await tgJson(env.TG_BOT_TOKEN, 'editMessageCaption', {
+    chat_id: env.TG_CHANNEL,
+    message_id: 22,
+    caption: text,
+  });
+  const after = await tgJson(env.TG_BOT_TOKEN, 'getChat', { chat_id: env.TG_CHANNEL });
+  const pinnedAfter = after.pinned_message?.message_id || null;
+  console.log(JSON.stringify({
+    edited: true,
+    message_id: edited.message_id || 22,
+    caption_len: text.length,
+    pinned_message_id: pinnedAfter,
+    url: 'https://t.me/scanrecipe/22',
+  }));
+  if (pinnedAfter !== 22) {
+    console.error(`BLOCKED: edit done, but pinned_message_id is ${pinnedAfter}`);
+    process.exit(10);
+  }
+  process.exit(0);
+}
+
 if (mode !== 'publish') {
-  console.error('Usage: node scripts/evening-functions/publish.mjs check|publish');
+  console.error('Usage: node scripts/evening-functions/publish.mjs check|publish|edit');
   process.exit(1);
 }
 

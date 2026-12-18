@@ -1,7 +1,8 @@
 # Разовая публикация выбранных рецептов в @scanrecipe.
 # Не трогает расписание tg-daily.yml. Секреты: TG_BOT_TOKEN, TG_CHANNEL.
-# Вечерний пост с функциями: dishes=evening-functions-check|evening-functions-publish
+# Вечерний пост с функциями: dishes=evening-functions-check|evening-functions-publish|evening-functions-edit
 # и set_description=false. Описание, имя и аватар канала не меняются.
+# evening-functions-edit правит только подпись поста 22 и ничего не публикует заново.
 name: Telegram catch-up posts
 
 on:
@@ -37,7 +38,7 @@ jobs:
           cache: 'npm'
 
       - name: Evening functions post
-        if: inputs.dishes == 'evening-functions-check' || inputs.dishes == 'evening-functions-publish'
+        if: inputs.dishes == 'evening-functions-check' || inputs.dishes == 'evening-functions-publish' || inputs.dishes == 'evening-functions-edit'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
@@ -53,14 +54,16 @@ jobs:
           MODE=check
           if [ "${{ inputs.dishes }}" = "evening-functions-publish" ]; then
             MODE=publish
+          elif [ "${{ inputs.dishes }}" = "evening-functions-edit" ]; then
+            MODE=edit
           fi
           node scripts/evening-functions/publish.mjs "$MODE"
 
       - run: npm ci
-        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish' && inputs.dishes != 'evening-functions-edit'
 
       - name: Write Telegram env
-        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish' && inputs.dishes != 'evening-functions-edit'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
@@ -74,7 +77,7 @@ jobs:
           printf 'TG_BOT_TOKEN=%s\nTG_CHANNEL=%s\n' "$TG_BOT_TOKEN" "$CHANNEL" > scripts/.env
 
       - name: Publish catch-up posts
-        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish'
+        if: inputs.dishes != 'evening-functions-check' && inputs.dishes != 'evening-functions-publish' && inputs.dishes != 'evening-functions-edit'
         run: |
           EXTRA=""
           if [ "${{ inputs.set_description }}" = "true" ]; then
