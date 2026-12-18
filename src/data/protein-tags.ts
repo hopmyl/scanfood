@@ -74,6 +74,8 @@ export const PROTEIN_TAG_MAP: Readonly<Record<string, readonly string[]>> = {
   'kuay-teow-beef-soup': ['beef'],
   'la-galbi': ['beef'],
   'lahmacun': ['lamb', 'mince'],
+  'lamb-kazan-kebab': ['lamb'],
+  'lamb-shashlik': ['lamb'],
   'larb-chicken': ['mince'],
   'lasagna-bolognese': ['beef', 'mince'],
   'lyulya-kebab': ['lamb', 'mince'],

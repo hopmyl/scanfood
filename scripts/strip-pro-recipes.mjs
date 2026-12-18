@@ -167,7 +167,7 @@ if (recipes.size === 0) {
       'dishes-world-thai-b', 'dishes-world-chinese-a', 'dishes-world-chinese-b',
       'dishes-world-usa-a', 'dishes-world-usa-b', 'dishes-world-jpn-a', 'dishes-world-jpn-b',
       'dishes-world-mex-a', 'dishes-world-mex-b', 'dishes-world-ind-a', 'dishes-world-ind-b',
-      'dishes-world-ita-a', 'dishes-world-ita-b', 'dishes-world-kor']
+      'dishes-world-ita-a', 'dishes-world-ita-b', 'dishes-world-kor', 'dishes-hidden-100']
       .map((n) => join(DATA_DIR, `${n}.ts`)),
   ];
   let touched = 0;
