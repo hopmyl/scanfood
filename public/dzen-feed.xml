@@ -11,7 +11,21 @@
     <language>ru</language>
     <description>Ежедневные рецепты и разборы СканРецепт</description>
     <atom:link href="https://scanrecipe.ru/dzen-feed.xml" rel="self" type="application/rss+xml"/>
-    <lastBuildDate>Mon, 21 Dec 2026 17:15:36 +0000</lastBuildDate>
+    <lastBuildDate>Tue, 22 Dec 2026 15:20:03 +0000</lastBuildDate>
+  <item>
+    <title>Хэш-браун хрустящий: простой рецепт на каждый день</title>
+    <link>https://scanrecipe.ru/dish/hash-browns</link>
+    <guid isPermaLink="true">https://scanrecipe.ru/dish/hash-browns</guid>
+    <pubDate>Tue, 22 Dec 2026 07:30:00 +0000</pubDate>
+    <category>native-draft</category>
+    <category>format-article</category>
+    <category>blogs_only</category>
+    <category>index</category>
+    <category>comment-all</category>
+    <enclosure url="https://scanrecipe.ru/dishes/hash-browns.jpg" type="image/jpeg"/>
+    <description>Хэш-браун хрустящий - рецепт дня в СканРецепт. ~15 мин • 280 ккал.</description>
+    <content:encoded><![CDATA[<h1>Хэш-браун хрустящий: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/hash-browns.jpg"/></figure><p>Завтраки и перекусы • ~15 минут • 280 ккал на порцию • сложность: средняя. Как приготовить хэш-браун хрустящий дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul><li>Картофель - 700 г</li><li>Сливочное масло - 40 г</li><li>Масло растительное - 3 ст. л.</li><li>Лук - 0.5 шт</li></ul><h2>Приготовление</h2><ol><li>Натрите картофель на крупной тёрке и отожмите насухо через полотенце - влага главный враг хруста.</li><li>Смешайте с тёртым луком, солью и перцем.</li><li>Разогрейте оба масла и выложите слой в полсантиметра.</li><li>Жарьте 6 минут, не трогая, до тёмно-золотой корочки.</li><li>Переверните и дожарьте 4 минуты; разрежьте на квадраты и подавайте с яйцами.</li></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/hash-browns">https://scanrecipe.ru/dish/hash-browns</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
+  </item>
   <item>
     <title>Харира - марокканский суп с чечевицей: простой рецепт на каждый день</title>
     <link>https://scanrecipe.ru/dish/harira</link>
@@ -137,20 +151,6 @@
     <enclosure url="https://scanrecipe.ru/dishes/greek-yogurt-granola.jpg" type="image/jpeg"/>
     <description>Греческий йогурт с гранолой и мёдом - рецепт дня в СканРецепт. ~10 мин • 290 ккал.</description>
     <content:encoded><![CDATA[<h1>Греческий йогурт с гранолой и мёдом: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/greek-yogurt-granola.jpg"/></figure><p>Завтраки и перекусы • ~10 минут • 290 ккал на порцию • сложность: лёгкая. Как приготовить греческий йогурт с гранолой и мёдом дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul><li>Йогурт греческий - 200 г</li><li>Гранола - 40 г</li><li>Мёд - 1 ст. л.</li><li>Ягоды - горсть</li><li>Мята для украшения</li></ul><h2>Приготовление</h2><ol><li>Выложите йогурт в креманку.</li><li>Добавьте слой гранолы.</li><li>Полейте мёдом и добавьте ягоды.</li><li>Украсьте мятой и подавайте.</li></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/greek-yogurt-granola">https://scanrecipe.ru/dish/greek-yogurt-granola</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
-  </item>
-  <item>
-    <title>Греческий салат с фетой: простой рецепт на каждый день</title>
-    <link>https://scanrecipe.ru/dish/greek-salad</link>
-    <guid isPermaLink="true">https://scanrecipe.ru/dish/greek-salad</guid>
-    <pubDate>Sat, 12 Dec 2026 07:30:00 +0000</pubDate>
-    <category>native-draft</category>
-    <category>format-article</category>
-    <category>blogs_only</category>
-    <category>index</category>
-    <category>comment-all</category>
-    <enclosure url="https://scanrecipe.ru/dishes/greek-salad.jpg" type="image/jpeg"/>
-    <description>Греческий салат с фетой - рецепт дня в СканРецепт. ~25 мин • 280 ккал.</description>
-    <content:encoded><![CDATA[<h1>Греческий салат с фетой: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/greek-salad.jpg"/></figure><p>Вегетарианское • ~25 минут • 280 ккал на порцию • сложность: лёгкая. Как приготовить греческий салат с фетой дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul><li>Помидоры - 3 шт</li><li>Огурец - 1 шт</li><li>Фета - 100 г</li><li>Оливки - горсть</li><li>Красный лук - 0.25 шт</li><li>Оливковое масло, орегано</li></ul><h2>Приготовление</h2><ol><li>Нарежьте помидоры и огурец крупными кусками.</li><li>Добавьте лук полукольцами и оливки.</li><li>Полейте оливковым маслом и посыпьте орегано.</li><li>Сверху положите целый пласт феты.</li></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/greek-salad">https://scanrecipe.ru/dish/greek-salad</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
   </item>
   </channel>
 </rss>
