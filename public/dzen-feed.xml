@@ -11,7 +11,21 @@
     <language>ru</language>
     <description>Ежедневные рецепты и разборы СканРецепт</description>
     <atom:link href="https://scanrecipe.ru/dzen-feed.xml" rel="self" type="application/rss+xml"/>
-    <lastBuildDate>Tue, 22 Dec 2026 15:20:03 +0000</lastBuildDate>
+    <lastBuildDate>Wed, 23 Dec 2026 15:14:46 +0000</lastBuildDate>
+  <item>
+    <title>Селёдка под шубой: простой рецепт на каждый день</title>
+    <link>https://scanrecipe.ru/dish/herring-shuba</link>
+    <guid isPermaLink="true">https://scanrecipe.ru/dish/herring-shuba</guid>
+    <pubDate>Wed, 23 Dec 2026 07:30:00 +0000</pubDate>
+    <category>native-draft</category>
+    <category>format-article</category>
+    <category>blogs_only</category>
+    <category>index</category>
+    <category>comment-all</category>
+    <enclosure url="https://scanrecipe.ru/dishes/herring-shuba.jpg" type="image/jpeg"/>
+    <description>Селёдка под шубой - рецепт дня в СканРецепт. ~180 мин • 460 ккал.</description>
+    <content:encoded><![CDATA[<h1>Селёдка под шубой: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/herring-shuba.jpg"/></figure><p>Салаты и закуски • ~180 минут • 460 ккал на порцию • сложность: средняя. Как приготовить селёдка под шубой дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul><li>Селёдка малосольная - 1 шт, филе</li><li>Свёкла - 2 шт, отварная</li><li>Картофель - 3 шт, отварной</li><li>Морковь - 2 шт, отварная</li><li>Яйца - 3 шт</li><li>Лук - 1 шт</li><li>Майонез - 5 ст. л.</li></ul><h2>Приготовление</h2><ol><li>Отварите овощи и яйца заранее, остудите до конца.</li><li>Натрите картофель, морковь, свёклу и яйца на крупной терке в отдельные тарелки.</li><li>Филе селёдки нарежьте мелким кубиком, лук - тонко.</li><li>Выкладывайте слоями: картофель, селёдка, лук, морковь, яйца, свёкла. Каждый слой тонко промазывайте майонезом.</li><li>Дайте шубе пропитаться в холодильнике минимум 4 часа, лучше overnight.</li></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/herring-shuba">https://scanrecipe.ru/dish/herring-shuba</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
+  </item>
   <item>
     <title>Хэш-браун хрустящий: простой рецепт на каждый день</title>
     <link>https://scanrecipe.ru/dish/hash-browns</link>
@@ -137,20 +151,6 @@
     <enclosure url="https://scanrecipe.ru/dishes/green-curry-chicken.jpg" type="image/jpeg"/>
     <description>Зелёный карри с курицей и кокосовым молоком - рецепт дня в СканРецепт. ~15 мин • 450 ккал.</description>
     <content:encoded><![CDATA[<h1>Зелёный карри с курицей и кокосовым молоком: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/green-curry-chicken.jpg"/></figure><p>Курица • ~15 минут • 450 ккал на порцию • сложность: высокая. Как приготовить зелёный карри с курицей и кокосовым молоком дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul></ul><h2>Приготовление</h2><ol></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/green-curry-chicken">https://scanrecipe.ru/dish/green-curry-chicken</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
-  </item>
-  <item>
-    <title>Греческий йогурт с гранолой и мёдом: простой рецепт на каждый день</title>
-    <link>https://scanrecipe.ru/dish/greek-yogurt-granola</link>
-    <guid isPermaLink="true">https://scanrecipe.ru/dish/greek-yogurt-granola</guid>
-    <pubDate>Sun, 13 Dec 2026 07:30:00 +0000</pubDate>
-    <category>native-draft</category>
-    <category>format-article</category>
-    <category>blogs_only</category>
-    <category>index</category>
-    <category>comment-all</category>
-    <enclosure url="https://scanrecipe.ru/dishes/greek-yogurt-granola.jpg" type="image/jpeg"/>
-    <description>Греческий йогурт с гранолой и мёдом - рецепт дня в СканРецепт. ~10 мин • 290 ккал.</description>
-    <content:encoded><![CDATA[<h1>Греческий йогурт с гранолой и мёдом: простой рецепт на каждый день</h1><figure><img src="https://scanrecipe.ru/dishes/greek-yogurt-granola.jpg"/></figure><p>Завтраки и перекусы • ~10 минут • 290 ккал на порцию • сложность: лёгкая. Как приготовить греческий йогурт с гранолой и мёдом дома: список ингредиентов и пошаговый рецепт.</p><h2>Ингредиенты (на 1 порцию)</h2><ul><li>Йогурт греческий - 200 г</li><li>Гранола - 40 г</li><li>Мёд - 1 ст. л.</li><li>Ягоды - горсть</li><li>Мята для украшения</li></ul><h2>Приготовление</h2><ol><li>Выложите йогурт в креманку.</li><li>Добавьте слой гранолы.</li><li>Полейте мёдом и добавьте ягоды.</li><li>Украсьте мятой и подавайте.</li></ol><p>Этот рецепт и ещё 322 других в каталоге СканРецепт (<a href="https://scanrecipe.ru/dish/greek-yogurt-granola">https://scanrecipe.ru/dish/greek-yogurt-granola</a>). Сервис подбирает рецепты под ваши продукты: сфотографируйте содержимое холодильника - распознаем ингредиенты и предложим, что приготовить. Ингредиенты пересчитываются на нужное число порций, список покупок собирается автоматически.</p><p>Подписывайтесь на канал, чтобы не пропустить рецепты дня.</p>]]></content:encoded>
   </item>
   </channel>
 </rss>
