@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>СканРецепт — админка</title>
+  <script>
+    (function () {
+      var host = location.hostname;
+      var pagesHost =
+        host === 'scanrecipe.ru' ||
+        host === 'www.scanrecipe.ru' ||
+        host === 'scanrecipe.online' ||
+        host === 'www.scanrecipe.online' ||
+        host.slice(-10) === '.github.io' ||
+        host === 'localhost' ||
+        host === '127.0.0.1';
+      // На Vercel файл важнее rewrite /admin → /api/admin, поэтому там
+      // уходим на саму функцию, без петли обратно на /admin.
+      location.replace(pagesHost ? 'https://api.scanrecipe.ru/admin' : '/api/admin');
+    })();
+  </script>
+</head>
+<body>
+  <p><a href="https://api.scanrecipe.ru/admin">Открыть админку СканРецепт</a></p>
+</body>
+</html>
