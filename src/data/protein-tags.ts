@@ -130,4 +130,5 @@ export const PROTEIN_TAG_MAP: Readonly<Record<string, readonly string[]>> = {
   'yu-xiang-pork': ['pork'],
   'yukgaejang': ['beef'],
   'zharkoe-gorshochki': ['beef'],
+  'chakapuli-lamb-tarragon': ['lamb'],
 };

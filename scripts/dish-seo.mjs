@@ -27,7 +27,8 @@ export function expandStep(step, stepIndex, ingredients) {
   const names = ingredients.map((i) => i.name.toLowerCase());
   const lower = t.toLowerCase();
 
-  if (stepIndex === 0 && names.some((n) => lower.includes(n.split(/[\s,]+/)[0]))) {
+  const frying = /жар|обжар|поджар|пассер/i.test(lower);
+  if (stepIndex === 0 && frying && names.some((n) => lower.includes(n.split(/[\s,]+/)[0]))) {
     if (!/^на\s/i.test(t) && !/сковород/i.test(t)) {
       t = `На сковороде ${t.charAt(0).toLowerCase()}${t.slice(1)}`;
     }
