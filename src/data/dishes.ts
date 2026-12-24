@@ -338,6 +338,7 @@ import { DISHES_MORE } from './dishes-more';
 import { DISHES_WORLD, WORLD_PRO_IDS } from './dishes-world';
 import { DISHES_BEEF } from './dishes-beef';
 import { DISHES_GAP_SOUPS } from './dishes-gap-soups';
+import { DISHES_HIDDEN_100 } from './dishes-hidden-100';
 import { PROTEIN_TAG_MAP } from './protein-tags';
 
 /** Полный массив до фильтра фото (экспорт для скриптов обслуживания: strip-pro-recipes и др.) */
@@ -1143,6 +1144,8 @@ export const ALL_DISHES: Dish[] = [
   ...DISHES_BEEF,
   // ==================== добор слабых категорий (супы / завтраки / рыба) ====================
   ...DISHES_GAP_SOUPS,
+  // ==================== 100 домашних рецептов: скрыты, пока нет фото в public/dishes ====================
+  ...DISHES_HIDDEN_100,
 ];
 
 // ==================== Кухни: тип и подписи фильтра ====================
@@ -1271,6 +1274,17 @@ export const PRO_DISH_IDS: ReadonlySet<string> = new Set([
   'stifado-beef',
   'bbq-beef-brisket',
   'braised-beef-short-ribs',
+  // Партия 100: ресторанные и премиальные позиции, остальное — домашняя классика (Lite)
+  'poached-egg-rye-cheese',
+  'creamy-salmon-soup',
+  'pike-perch-quenelle-soup',
+  'lamb-shashlik',
+  'lamb-kazan-kebab',
+  'duck-breast-orange',
+  'steamed-pink-salmon-veg',
+  'squid-sour-cream',
+  'turkey-baked-apples',
+  'baked-pike-perch-onion',
 ]);
 
 // Фото-манифест: карточки без фото скрыты (решение пользователя 2026-10-31),
