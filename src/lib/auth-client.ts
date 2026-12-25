@@ -123,6 +123,12 @@ function errorText(status: number, code: string | null, detail: string | null): 
       return detail ?? 'тариф недоступен — обновите страницу и выберите снова';
     case 'yookassa_failed':
       return detail ?? 'платёжный сервис не ответил — попробуйте ещё раз';
+    case 'robokassa_not_configured':
+      return detail ?? 'оплата ещё настраивается на сервере — скоро заработает';
+    case 'email_required':
+      return detail ?? 'для чека нужен email аккаунта';
+    case 'pay_failed':
+      return detail ?? 'не удалось создать платёж — попробуйте ещё раз';
     case 'family_required':
       return detail ?? 'нужен тариф PRO Семья';
     case 'family_full':
@@ -479,7 +485,7 @@ export async function accountAction(
   return { ok: false, error: errorText(status, code, detail), json };
 }
 
-/* ==================== Оплата (этап 2, ЮKassa) ==================== */
+/* ==================== Оплата (этап 2, Robokassa) ==================== */
 
 export type PayProduct = 'pro_month' | 'pro_year' | 'family_month' | 'family_year';
 
@@ -488,12 +494,13 @@ export type PayResult =
   | { ok: false; error: string };
 
 /**
- * Создать платёж ЮKassa для тарифа: сервер вернёт ссылку на страницу оплаты
- * (confirmation_url) — браузер уходит на неё целиком, после оплаты возвращается
- * на /pro?pay=done. Тариф включает вебхук ЮKassa (см. /api/pay-webhook).
+ * Создать платёж Robokassa для тарифа: сервер вернёт ссылку на страницу оплаты
+ * (confirmationUrl), браузер уходит на неё целиком, после оплаты возвращается
+ * на /pro?pay=done. Тариф включает Result URL Robokassa (см. /api/pay-robokassa-result).
+ * ЮKassa /api/pay и её вебхук остаются на сервере для старых платежей.
  */
 export async function createPayment(product: PayProduct): Promise<PayResult> {
-  const { status, json } = await postAuth('/api/pay', { product });
+  const { status, json } = await postAuth('/api/pay-robokassa', { product });
   if (status === 200 && typeof json.confirmationUrl === 'string') {
     return { ok: true, confirmationUrl: json.confirmationUrl };
   }

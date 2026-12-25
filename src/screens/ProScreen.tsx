@@ -3,13 +3,10 @@
  *   Лайт 0 ₽ — 1 скан/нед · PRO 399 ₽/мес или 3 490 ₽/год — 5 скан/нед ·
  *   PRO Семья 1 490 ₽/мес или 12 900 ₽/год — 25 скан/нед, до 5 устройств.
  *
- * Этап 2 (оплата, ЮKassa): кнопка тарифа создаёт платёж (redirect на
- * страницу ЮKassa — карты, SberPay, T-Pay, СБП), после оплаты возвращаемся
- * на /pro?pay=done, тариф включает вебхук payment.succeeded. Пробная неделя
- * при регистрации работает как раньше.
- * Чеки: сейчас оплата через ЮKassa; авточеки «Мой налог» для самозанятых —
- * через Robokassa (Робочеки СМЗ) после активации магазина. Не обещаем
- * авточек на email, пока Robokassa не подключена.
+ * Этап 2 (оплата, Robokassa): кнопка тарифа создаёт платёж (redirect на
+ * страницу Robokassa), после оплаты возвращаемся на /pro?pay=done, тариф
+ * включает Result URL. Пробная неделя при регистрации работает как раньше.
+ * Чеки НПД: Робочеки СМЗ регистрируют чек в «Мой налог» и шлют его на email.
  */
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -193,11 +190,11 @@ export default function ProScreen() {
 
   const savedRub = cookedFromPantry * 180;
 
-  /** Чекаут: создаём платёж и уходим на страницу ЮKassa (redirect) */
+  /** Чекаут: создаём платёж и уходим на страницу Robokassa (redirect) */
   const checkout = async (product: PayProduct) => {
     if (paying) return;
     setPaying(product);
-    ymGoal('pro_pay_click'); // цель: клик по кнопке тарифа (уход на оплату ЮKassa)
+    ymGoal('pro_pay_click'); // цель: клик по кнопке тарифа (уход на оплату Robokassa)
     setPayError(null);
     const res = await createPayment(product);
     setPaying(null);
@@ -254,7 +251,7 @@ export default function ProScreen() {
         </p>
       </header>
 
-      {/* Возвращение со страницы оплаты: тариф включает вебхук ЮKassa */}
+      {/* Возвращение со страницы оплаты: тариф включает Result URL Robokassa */}
       {doneBanner && (
         <div
           role="status"
@@ -397,10 +394,9 @@ export default function ProScreen() {
           </p>
         )}
         <p className="mt-2.5 text-center text-[11px] leading-relaxed text-ink-3">
-          Оплата картой, SberPay, T-Pay или СБП через ЮKassa. Подписка начинается с момента
-          оплаты (30/365 дней, см. Оферту). Чек самозанятого (НПД) в «Мой налог» пока
-          оформляется вручную — автоматические чеки подключим через Robokassa после
-          активации магазина.
+          Оплата картой или СБП через Robokassa. Подписка начинается с момента
+          оплаты (30/365 дней, см. Оферту). Чек самозанятого (НПД) уходит на email
+          аккаунта через Робочеки СМЗ.
         </p>
       </section>
 

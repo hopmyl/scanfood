@@ -11,7 +11,7 @@
  *   scan_start    — пользователь запустил распознавание фото
  *   scan_done     — распознавание успешно (нашли продукты на фото)
  *   register_done — успешная регистрация по email (AccountSection)
- *   pro_pay_click — клик по кнопке тарифа PRO (уход на ЮKassa)
+ *   pro_pay_click — клик по кнопке тарифа PRO (уход на Robokassa)
  *   diary_add     — блюдо записано в дневник (DishScreen / DiaryScreen)
  */
 
