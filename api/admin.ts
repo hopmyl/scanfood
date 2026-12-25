@@ -667,10 +667,81 @@ function adminPasswordOk(given: string | undefined): boolean {
   return timingSafeEqual(a, b);
 }
 
+/**
+ * Тёплый инстанс держит одно соединение. Раньше каждый POST открывал Postgres
+ * заново и сразу вызывал sql.end(), поэтому обновление списка снова платило
+ * холодный connect (потолок connect_timeout 20 с).
+ */
+let adminSql: postgres.Sql | null = null;
+let adminSqlUrl = '';
+let adminSchemaReady = false;
+
 function db(): postgres.Sql | null {
   const url = process.env.DATABASE_URL?.trim();
   if (!url || !/^(postgres|postgresql):\/\//.test(url)) return null;
-  return postgres(url, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
+  if (adminSql && adminSqlUrl === url) return adminSql;
+  if (adminSql) {
+    const stale = adminSql;
+    adminSql = null;
+    adminSqlUrl = '';
+    stale.end({ timeout: 1 }).catch(() => {});
+  }
+  adminSqlUrl = url;
+  adminSql = postgres(url, { max: 1, idle_timeout: 20, connect_timeout: 20, prepare: false });
+  return adminSql;
+}
+
+function dropAdminSql(sql: postgres.Sql): void {
+  if (adminSql === sql) {
+    adminSql = null;
+    adminSqlUrl = '';
+    adminSchemaReady = false;
+  }
+  sql.end({ timeout: 5 }).catch(() => {});
+}
+
+/** Таблицы и колонки, без которых list, set_plan, set_trial и вход не работают. */
+async function adminSchemaPresent(sql: postgres.Sql): Promise<boolean> {
+  try {
+    const rows = await sql`
+      SELECT (
+        to_regclass('users') IS NOT NULL
+        AND to_regclass('scan_usage') IS NOT NULL
+        AND to_regclass('admin_guard') IS NOT NULL
+        AND EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'users'
+            AND column_name = 'trial_ends_at'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'users'
+            AND column_name = 'paid_until'
+        )
+      ) AS ok`;
+    const ok = (rows[0] as { ok?: unknown } | undefined)?.ok;
+    return ok === true || ok === 't' || ok === 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Полный SCHEMA_SQL только если схемы ещё нет.
+ * На живой базе достаточно одной проверки каталога, без 26 DDL на каждый list.
+ */
+async function ensureAdminSchema(sql: postgres.Sql): Promise<void> {
+  if (adminSchemaReady) return;
+  if (await adminSchemaPresent(sql)) {
+    adminSchemaReady = true;
+    return;
+  }
+  await ensureSchema(sql);
+  adminSchemaReady = true;
 }
 
 function sendJson(res: ServerResponse, status: number, data: unknown): void {
@@ -1295,7 +1366,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
     );
     try {
-      await ensureSchema(sql);
+      await ensureAdminSchema(sql);
       const winIso = new Date(Date.now() - ADMIN_BURST.windowMs).toISOString();
       const g = await sql`
         INSERT INTO admin_guard (ip_hash, failed, last_at)
@@ -1306,7 +1377,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         RETURNING failed`;
       const failed = Number((g[0] as { failed: number } | undefined)?.failed ?? 1);
       if (failed > ADMIN_BURST.max) {
-        sql.end();
         return sendJson(res, 429, {
           error: 'rate_limited',
           detail: 'слишком много неверных попыток — подождите 15 минут',
@@ -1333,14 +1403,13 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as typeof body);
   } catch {
-    sql.end();
     return sendJson(res, 400, { error: 'bad_json' });
   }
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   try {
-    await ensureSchema(sql);
+    await ensureAdminSchema(sql);
     switch (body.action) {
       case 'list': {
         const week = mskWeekStart();
@@ -1395,7 +1464,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
                 : String(u.created_at).slice(0, 16).replace('T', ' '),
           };
         });
-        sql.end();
         return sendJson(res, 200, { users, weekStart: week });
       }
 
@@ -1403,7 +1471,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
         const plan = normalizePlan(body.plan);
         if (!uid) {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_user_id' });
         }
         // Этап 2: у платного тарифа есть срок — ручной оверрайд админа ставит
@@ -1419,7 +1486,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
               plan_updated_at = now()
           WHERE id = ${uid}
           RETURNING id`;
-        sql.end();
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, plan, months });
       }
@@ -1427,19 +1493,16 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       case 'set_quota': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
         if (!uid) {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_user_id' });
         }
         let override: number | null = null;
         if (typeof body.quota === 'number' && Number.isFinite(body.quota) && body.quota >= 0) {
           override = Math.floor(body.quota);
         } else if (body.quota !== null && body.quota !== undefined && body.quota !== '') {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_quota' });
         }
         const upd = await sql`
           UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`;
-        sql.end();
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, quota_override: override });
       }
@@ -1447,13 +1510,11 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       case 'set_blocked': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
         if (!uid) {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_user_id' });
         }
         const blocked = body.blocked === true;
         const upd = await sql`
           UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`;
-        sql.end();
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, blocked });
       }
@@ -1461,7 +1522,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       case 'set_trial': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
         if (!uid) {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_user_id' });
         }
         let days: number | null = null;
@@ -1469,7 +1529,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           days = Math.floor(body.days);
         }
         if (days === null) {
-          sql.end();
           return sendJson(res, 400, { error: 'bad_days', detail: 'days — число: 0 снять, >0 продлить/назначить' });
         }
         // days=0 → снять пробный (NULL); days>0 → считаем от более поздней из
@@ -1482,7 +1541,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           END
           WHERE id = ${uid}
           RETURNING trial_ends_at`;
-        sql.end();
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         const newEnd = (upd[0] as { trial_ends_at: Date | string | null }).trial_ends_at;
         return sendJson(res, 200, {
@@ -1494,11 +1552,10 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       }
 
       default:
-        sql.end();
         return sendJson(res, 400, { error: 'bad_action' });
     }
   } catch (err) {
-    sql.end().catch(() => {});
+    dropAdminSql(sql);
     return sendJson(res, 500, { error: 'admin_failed', detail: errMsg(err).slice(0, 200) });
   }
 }
