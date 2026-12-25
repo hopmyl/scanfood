@@ -40,8 +40,10 @@ export default defineConfig({
       workbox: {
         // Фото блюд (jpg) не прекешируем — кешируются на лету, чтобы раздуть бандл офлайна
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Шрифты панели админки не нужны офлайн-каталогу.
+        globIgnores: ['**/admin/**'],
         // /admin на Pages — не каталог: SW не должен подменять навигацию на index.html
-        navigateFallbackDenylist: [/\/admin\/?$/],
+        navigateFallbackDenylist: [/\/admin(\/|$)/],
         runtimeCaching: [
           {
             // ⚠️ CacheFirst живёт 30 дней и переживает обновления SW. Инвалидация
