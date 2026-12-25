@@ -140,8 +140,10 @@ const webhookSrc = readFileSync(resolve(root, 'api/pay-webhook.ts'), 'utf8');
 const clientSrc = readFileSync(resolve(root, 'src/lib/auth-client.ts'), 'utf8');
 const proSrc = readFileSync(resolve(root, 'src/screens/ProScreen.tsx'), 'utf8');
 check('live /api/pay still creates YooKassa payment', paySrc.includes('https://api.yookassa.ru/v3/payments'));
-check('client checkout still posts /api/pay', clientSrc.includes("postAuth('/api/pay'"));
-check('live Pro copy still names YooKassa', proSrc.includes('через ЮKassa'));
+check('client checkout posts /api/pay-robokassa', clientSrc.includes("postAuth('/api/pay-robokassa'"));
+check('client checkout no longer posts /api/pay', !clientSrc.includes("postAuth('/api/pay'"));
+check('live Pro copy names Robokassa', proSrc.includes('через Robokassa'));
+check('live Pro copy no longer names YooKassa cashier', !proSrc.includes('через ЮKassa'));
 check('robokassa result answers OKInvId', webhookSrc.includes('OK${invId}'));
 check('missing robokassa secrets fail closed', paySrc.includes('robokassa_not_configured'));
 
