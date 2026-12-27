@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChefHat, Clock, Crown, Heart } from 'lucide-react';
 import type { Dish } from '../data/dishes';
-import { canCookFrom } from '../lib/match';
+import { canCookFrom, useFreshPantry } from '../lib/match';
 import { useAppStore } from '../store/useAppStore';
 import { cn, dishImgUrl, dishImgJpgUrl } from '../lib/utils';
 
@@ -120,7 +120,7 @@ function FavButton({ dish, className }: { dish: Dish; className?: string }) {
  *  Кнопки «В план» на карточке больше нет (решение владельца 2026-12-06):
  *  планер — внутри страницы блюда, каталог ведёт в рецепт одним касанием. */
 export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean }) {
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
   // Блюдо целиком готовится из текущих запасов — тихий маркер в строке метаданных
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
 
@@ -165,7 +165,7 @@ export default function DishCard({ dish, eager }: { dish: Dish; eager?: boolean 
 
 /** Строка в режиме «Список»: миниатюра слева, метаданные и избранное справа */
 export function DishRow({ dish, eager }: { dish: Dish; eager?: boolean }) {
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
   const cookable = useMemo(() => canCookFrom(dish, pantry), [dish, pantry]);
 
   return (

@@ -16,10 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { DISHES, type Dish } from '../data/dishes';
-import { coveredBy } from '../lib/match';
+import { coveredBy, useFreshPantry } from '../lib/match';
 import { useAppStore, type DiaryEntry, type MealSlot } from '../store/useAppStore';
 import SiteHeader from '../components/SiteHeader';
-import { cn, formatAmount, pluralRu } from '../lib/utils';
+import { cn, formatAmount, formatNumber, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 
 // ============================================================================
@@ -139,7 +139,8 @@ function DishPicker({
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-base font-bold text-ink">
             {kind === 'planned' ? 'Запланировать блюдо' : 'Записать блюдо'}
-            <span className="ml-1.5 text-xs font-normal text-ink-2">
+            {' '}
+            <span className="text-xs font-normal text-ink-2">
               · {wdShort(date)}, {dayNum(date)}
             </span>
           </h3>
@@ -205,7 +206,7 @@ function DishPicker({
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors hover:bg-soft"
               >
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">{d.nameRu}</span>
-                <span className="text-xs text-ink-3">{d.kcal} ккал</span>
+                <span className="text-xs text-ink-3">{formatNumber(d.kcal)} ккал</span>
                 <Plus size={15} className="shrink-0 text-accent" />
               </button>
             </li>
@@ -262,7 +263,7 @@ export default function DiaryScreen() {
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
   const isPro = useAppStore((s) => s.userProfile.isPro);
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
 
   const [tab, setTab] = useState<'diary' | 'plan'>('diary');
   const [selectedDate, setSelectedDate] = useState(() => isoOf(new Date()));
@@ -360,7 +361,7 @@ export default function DiaryScreen() {
     }
     setPlanInfo(
       added > 0
-        ? `Неделя заполнена: +${added} ${pluralRu(added, 'блюдо', 'блюда', 'блюд')} под цель ${kcalTarget} ккал. Проверьте и поправьте руками — план не догма`
+        ? `Неделя заполнена: +${added} ${pluralRu(added, 'блюдо', 'блюда', 'блюд')} под цель ${formatNumber(kcalTarget)} ккал. Проверьте и поправьте руками — план не догма`
         : 'Все слоты недели уже заполнены — сначала очистите то, что не нужно',
     );
     window.setTimeout(() => setPlanInfo(null), 6000);
@@ -496,8 +497,8 @@ export default function DiaryScreen() {
                   съедено
                 </p>
                 <p className="mt-0.5 text-2xl font-bold text-ink">
-                  {kcalToday}
-                  <span className="ml-1 text-sm font-medium text-ink-3">/ {kcalTarget} ккал</span>
+                  {formatNumber(kcalToday)}{' '}
+                  <span className="text-sm font-medium text-ink-3">/ {formatNumber(kcalTarget)} ккал</span>
                 </p>
               </div>
               {editingTarget ? (
@@ -540,14 +541,14 @@ export default function DiaryScreen() {
             </div>
             <p className="mt-1.5 text-[11px] text-ink-2">
               {overTarget
-                ? `${kcalToday - kcalTarget} ккал больше цели`
-                : `${leftToday} ккал осталось до цели`}
+                ? `${formatNumber(kcalToday - kcalTarget)} ккал больше цели`
+                : `${formatNumber(leftToday)} ккал осталось до цели`}
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {[
                 { label: 'Белки', value: `${pToday} г` },
                 { label: 'Жиры', value: `${fToday} г` },
-                { label: 'Углев.', value: `${cToday} г` },
+                { label: 'Углеводы', value: `${cToday} г` },
               ].map((t) => (
                 <div key={t.label} className="rounded-xl bg-soft px-2 py-2 text-center">
                   <p className="text-sm font-bold text-ink">{t.value}</p>
@@ -567,13 +568,13 @@ export default function DiaryScreen() {
               <div
                 className="pointer-events-none absolute inset-x-0 border-t border-dashed border-accent/70"
                 style={{ bottom: `${targetPct}%` }}
-                title={`Цель: ${kcalTarget} ккал`}
+                title={`Цель: ${formatNumber(kcalTarget)} ккал`}
               />
               {week.map((iso, i) => {
                 const kcal = weekEaten[i];
                 const pct = Math.max(3, Math.round((kcal / chartScale) * 100));
                 return (
-                  <div key={iso} className="flex h-full flex-1 items-end" title={`${wdShort(iso)}: ${kcal} ккал`}>
+                  <div key={iso} className="flex h-full flex-1 items-end" title={`${wdShort(iso)}: ${formatNumber(kcal)} ккал`}>
                     <div
                       className={cn(
                         'w-full rounded-t-md',
@@ -610,7 +611,7 @@ export default function DiaryScreen() {
                   <h3 className="flex items-center gap-1.5 text-sm font-bold text-ink">
                     {m.labelRu}
                   </h3>
-                  <span className="text-xs text-ink-2">{sum} ккал</span>
+                  <span className="text-xs text-ink-2">{formatNumber(sum)} ккал</span>
                 </div>
                 {items.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line px-3 py-2.5 text-xs text-ink-3">
@@ -630,7 +631,7 @@ export default function DiaryScreen() {
                         ) : (
                           <span className="min-w-0 flex-1 truncate text-sm text-ink">{e.name}</span>
                         )}
-                        <span className="shrink-0 text-xs text-ink-3">{e.kcal} ккал</span>
+                        <span className="shrink-0 text-xs text-ink-3">{formatNumber(e.kcal)} ккал</span>
                         <button
                           type="button"
                           onClick={() => removeDiaryEntry(e.id)}
@@ -737,10 +738,13 @@ export default function DiaryScreen() {
                     <p className="text-sm font-bold text-ink">
                       {wdShort(iso)}, {dayNum(iso)}
                       {iso === todayIso && (
-                        <span className="ml-1.5 text-[10px] font-semibold text-accent">сегодня</span>
+                        <>
+                          {' '}
+                          <span className="ml-0.5 text-[10px] font-semibold text-accent">сегодня</span>
+                        </>
                       )}
                     </p>
-                    <p className="text-xs text-ink-2">{sum} ккал</p>
+                    <p className="text-xs text-ink-2">{formatNumber(sum)} ккал</p>
                   </div>
                   {planned.length === 0 ? (
                     <p className="text-xs text-ink-3">Пока ничего не запланировано</p>
@@ -766,7 +770,7 @@ export default function DiaryScreen() {
                               {e.name}
                             </span>
                           )}
-                          <span className="shrink-0 text-[11px] text-ink-3">{e.kcal}</span>
+                          <span className="shrink-0 text-[11px] text-ink-3">{formatNumber(e.kcal)}</span>
                           <button
                             type="button"
                             onClick={() => planToDiary(e.id)}

@@ -182,8 +182,8 @@ export default function ProfileScreen() {
         {cookedFromPantry > 0 ? (
           <>
             <p className="mt-1 text-2xl font-bold text-good">
-              ~{(cookedFromPantry * 180).toLocaleString('ru-RU')} ₽
-              <span className="ml-1 text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
+              ~{(cookedFromPantry * 180).toLocaleString('ru-RU')} ₽{' '}
+              <span className="text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
             </p>
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}
@@ -284,7 +284,10 @@ export default function ProfileScreen() {
             <span className="text-sm font-medium text-ink">
               Избранное
               {favoritesCount > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-ink-2">({favoritesCount})</span>
+                <>
+                  {' '}
+                  <span className="ml-0.5 text-xs font-normal text-ink-2">({favoritesCount})</span>
+                </>
               )}
             </span>
           </span>

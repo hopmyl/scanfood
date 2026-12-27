@@ -35,6 +35,8 @@ function plural(n, one, few, many) {
   return many;
 }
 const word = plural(n, 'рецепт', 'рецепта', 'рецептов');
+/** После «из» нужен родительный падеж: «из 521 рецепта», «из 523 рецептов» */
+const genitive = plural(n, 'рецепта', 'рецептов', 'рецептов');
 
 const htmlPath = 'index.html';
 let html = readFileSync(htmlPath, 'utf8');
@@ -42,8 +44,8 @@ let html = readFileSync(htmlPath, 'utf8');
 const before = html;
 // «из 399 рецептов 10 кухонь» / «399 рецептов 10 кухонь» → актуальные числа
 // (\w в JS не покрывает кириллицу — нужен явный класс)
-html = html.replace(/из \d+ рецепт[а-яё]*/g, `из ${n} ${word}`);
-html = html.replace(/\d+ рецепт[а-яё]*(?=\s+\d+ кухонь)/g, `${n} ${word}`);
+html = html.replace(/из \d+ рецепт[а-яё]*/g, `из ${n} ${genitive}`);
+html = html.replace(/(?<!из )\b\d+ рецепт[а-яё]*(?=\s+\d+ кухонь)/g, `${n} ${word}`);
 
 if (html === before) {
   console.log(`[meta-count] замены не потребовались (уже ${n} ${word}, ${cuisines} кухонь)`);

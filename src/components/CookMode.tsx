@@ -12,15 +12,28 @@ import type { Dish } from '../data/dishes';
 import { DishImage } from './DishCard';
 import { cn } from '../lib/utils';
 
-/** «Варить 12 минут», «жарь по 2–3 минуты», «на 45 сек» → {sec: 720} */
+const TIMER_NUM = String.raw`\d{1,3}(?:[.,]\d+)?`;
+const TIMER_RE = new RegExp(
+  String.raw`(${TIMER_NUM})\s*(?:[-–—]\s*(${TIMER_NUM}))?\s*(мин|сек|час(?:а|ов)?(?![а-яё]))`,
+  'i',
+);
+const TIMER_TAIL_MIN_RE = /^\s*(\d{1,2})\s*мин/i;
+
+const toNum = (s: string) => Number(s.replace(',', '.'));
+
+/** «Варить 12 минут», «жарь по 2–3 минуты», «1,5 часа», «1 час 20 минут», «на 45 сек» → секунды */
 function parseTimerSec(step: string): number | null {
-  const m = /(\d{1,3})\s*[-–—]?\s*(\d{1,3})?\s*(мин|сек)/i.exec(step);
+  const m = TIMER_RE.exec(step);
   if (!m) return null;
   const unit = m[3].toLowerCase();
-  const a = Number(m[1]);
-  const b = m[2] ? Number(m[2]) : a;
+  const a = toNum(m[1]);
+  const b = m[2] ? toNum(m[2]) : a;
   const max = Math.max(a, b);
-  return unit.startsWith('мин') ? max * 60 : max;
+  if (unit.startsWith('час')) {
+    const tail = TIMER_TAIL_MIN_RE.exec(step.slice(m.index + m[0].length));
+    return Math.round(max * 3600) + (tail ? Number(tail[1]) * 60 : 0);
+  }
+  return Math.round(unit.startsWith('мин') ? max * 60 : max);
 }
 
 const fmtClock = (sec: number): string => {
@@ -242,7 +255,10 @@ function EggTimerDial({
         </svg>
 
         <div className="cook-egg__readout">
-          <span className="cook-egg__clock" aria-live="polite">
+          <span
+            className={cn('cook-egg__clock', centerLabel.length > 5 && 'cook-egg__clock--long')}
+            aria-live="polite"
+          >
             {centerLabel}
           </span>
           <span className="cook-egg__unit">

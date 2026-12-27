@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -33,8 +33,7 @@ import type { Difficulty } from '../data/dish-meta';
 import { COLLECTIONS, COLLECTION_BY_ID } from '../data/collections';
 import DishCard, { DishRow } from '../components/DishCard';
 import SiteHeader from '../components/SiteHeader';
-import { canCookFrom } from '../lib/match';
-import { useAppStore } from '../store/useAppStore';
+import { canCookFrom, useFreshPantry } from '../lib/match';
 import { cn, pluralRu } from '../lib/utils';
 
 /** Сколько карточек показываем сразу (остальные — кнопкой «Показать ещё») */
@@ -181,7 +180,7 @@ const panelChip = (active: boolean) =>
   );
 
 export default function CatalogScreen() {
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
   const [searchParams, setSearchParams] = useSearchParams();
 
   /** Категория — только типы блюд (завтрак/суп/салат…, запрос владельца 2026-12-06:
@@ -234,6 +233,31 @@ export default function CatalogScreen() {
   /** Панель «Все фильтры» */
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const morePanelRef = useRef<HTMLDivElement>(null);
+
+  // Панель держим в пределах строки фильтров и над нижним меню
+  useLayoutEffect(() => {
+    if (!moreOpen) return;
+    const fit = () => {
+      const panel = morePanelRef.current;
+      const anchor = moreRef.current;
+      const row = anchor?.parentElement;
+      if (!panel || !anchor || !row) return;
+      const rowRect = row.getBoundingClientRect();
+      const anchorRect = anchor.getBoundingClientRect();
+      const width = Math.min(rowRect.width < 480 ? rowRect.width : 340, rowRect.width);
+      const left = Math.min(Math.max(0, anchorRect.right - rowRect.left - width), rowRect.width - width);
+      panel.style.width = `${width}px`;
+      panel.style.left = `${left}px`;
+      panel.style.top = `${anchorRect.bottom - rowRect.top + 6}px`;
+      const bottom = document.querySelector('main')?.getBoundingClientRect().bottom ?? window.innerHeight;
+      const room = bottom - (anchorRect.bottom + 6) - 8;
+      panel.style.maxHeight = `${Math.max(240, Math.floor(room))}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [moreOpen]);
 
   useEffect(() => {
     localStorage.setItem('sr-catalog-view', view);
@@ -291,6 +315,7 @@ export default function CatalogScreen() {
     return DISHES.filter((d) => {
       if (collectionId && !COLLECTION_BY_ID.get(collectionId)?.ids.has(d.id)) return false;
       if (category !== 'all' && d.category !== category) return false;
+      if (cuisines.size > 0 && (!d.cuisine || !cuisines.has(d.cuisine))) return false;
       if (meat !== 'all') {
         // Курица/рыба — по категории блюда; остальные виды — по тегам белка,
         // поэтому супы и салаты с говядиной/фаршем тоже попадают в фильтр
@@ -377,7 +402,7 @@ export default function CatalogScreen() {
 
       {/* Строка 2: 3 выпадающих фильтра + «Без PRO» + «Все фильтры».
           Переносятся на новую строку: overflow у ленты клипал бы выпадающие панели. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="relative mb-3 flex flex-wrap items-center gap-2">
         <SelectMenu
           label="Категория"
           icon={UtensilsCrossed}
@@ -436,7 +461,7 @@ export default function CatalogScreen() {
           <FilterButtonIcon icon={LockOpen} active={onlyFree} />
           Без PRO
         </button>
-        <div ref={moreRef} className="relative shrink-0">
+        <div ref={moreRef} className="shrink-0">
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
@@ -453,7 +478,7 @@ export default function CatalogScreen() {
             {hiddenFiltersActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
           </button>
           {moreOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-[min(340px,calc(100vw-2.5rem))] rounded-2xl border border-line bg-card p-3.5 shadow-lg">
+            <div ref={morePanelRef} className="absolute z-20 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-card p-3.5 shadow-lg">
               <p className="mb-1.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">Кухня</p>
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(CUISINE_META) as CuisineId[]).map((c) => (
@@ -539,7 +564,10 @@ export default function CatalogScreen() {
               {hasActiveFilters && (
                 <button
                   type="button"
-                  onClick={reset}
+                  onClick={() => {
+                    reset();
+                    setMoreOpen(false);
+                  }}
                   className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-xs font-semibold text-ink-2 transition-colors hover:text-ink"
                 >
                   <RotateCcw size={12} />
@@ -555,13 +583,16 @@ export default function CatalogScreen() {
       <p className="mb-3 text-xs text-ink-2 tabular-nums">
         Найдено: {filtered.length} {pluralRu(filtered.length, 'блюдо', 'блюда', 'блюд')}
         {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={reset}
-            className="ml-2 font-medium text-accent hover:underline"
-          >
-            сбросить
-          </button>
+          <>
+            {' '}
+            <button
+              type="button"
+              onClick={reset}
+              className="ml-1 font-medium text-accent hover:underline"
+            >
+              сбросить
+            </button>
+          </>
         )}
       </p>
 

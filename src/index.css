@@ -416,6 +416,10 @@ html[data-theme='dark'] body {
   color: var(--egg-ink);
 }
 
+.cook-egg__clock--long {
+  font-size: clamp(1.55rem, 5.8vw, 1.95rem);
+}
+
 .cook-egg__unit {
   display: inline-flex;
   align-items: center;

@@ -19,10 +19,44 @@ export function formatAmount(qty: number): string {
   return s.replace('.', ',');
 }
 
+/** Счётные единицы в примечаниях: [1, 2–4, 5+] */
+const NOTE_COUNT_UNITS: Array<[string, string, string]> = [
+  ['ломтик', 'ломтика', 'ломтиков'],
+  ['веточка', 'веточки', 'веточек'],
+  ['булочка', 'булочки', 'булочек'],
+  ['зубчик', 'зубчика', 'зубчиков'],
+];
+
+const NOTE_AMOUNT_RE = new RegExp(
+  `(^|[^\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(ст\\.\\s?л\\.|ч\\.\\s?л\\.|шт\\.?|кг|мл|г|л|см|${NOTE_COUNT_UNITS.flat().join('|')})(?![а-яё])`,
+  'gi',
+);
+
+/** Пересчёт числа внутри примечания: «2 шт, отварная» → «4 шт, отварная» */
+function scaleNote(note: string, scale: number): string {
+  if (scale === 1) return note;
+  return note.replace(NOTE_AMOUNT_RE, (_, before: string, num: string, unit: string) => {
+    const amount = formatAmount(Number(num.replace(',', '.')) * scale);
+    const forms = NOTE_COUNT_UNITS.find((f) => f.includes(unit.toLowerCase()));
+    if (!forms) return `${before}${amount} ${unit}`;
+    const value = Number(amount.replace(',', '.'));
+    const word = Number.isInteger(value) ? pluralRu(value, ...forms) : forms[1];
+    return `${before}${amount} ${word}`;
+  });
+}
+
 /** Количество для списка покупок: «400 г», «1 шт», «по вкусу» */
-export function formatIngredientAmount(ing: { qty?: number; unit?: string; note?: string }): string {
-  if (ing.qty === undefined) return ing.note ?? '';
-  return [formatAmount(ing.qty), ing.unit].filter(Boolean).join(' ');
+export function formatIngredientAmount(
+  ing: { qty?: number; unit?: string; note?: string },
+  scale = 1,
+): string {
+  if (ing.qty === undefined) return scaleNote(ing.note ?? '', scale);
+  return [formatAmount(ing.qty * scale), ing.unit].filter(Boolean).join(' ');
+}
+
+/** Число с разделителем тысяч: 2000 → «2 000» */
+export function formatNumber(n: number): string {
+  return n.toLocaleString('ru-RU');
 }
 
 /** Русская плюрализация: pluralRu(3, 'рецепт', 'рецепта', 'рецептов') → «рецепта» */

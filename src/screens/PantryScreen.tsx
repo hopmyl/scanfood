@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlarmClock, Check, CookingPot, PackageOpen, Plus, X } from 'lucide-react';
 import { SHELF_POOL } from '../data/dishes';
-import { emojiFor, matchDishes } from '../lib/match';
+import { coveredBy, emojiFor, matchDishes, useFreshPantry } from '../lib/match';
 import DishCard from '../components/DishCard';
 import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
@@ -148,7 +148,17 @@ export default function PantryScreen() {
   /** Черновик даты в русском формате ДД.ММ.ГГГГ (в стор пишем ISO «YYYY-MM-DD») */
   const [expiryRu, setExpiryRu] = useState('');
 
-  const match = useMemo(() => matchDishes(pantry), [pantry]);
+  const fresh = useFreshPantry();
+  const match = useMemo(() => {
+    const result = matchDishes(fresh);
+    const expired = pantry.filter((name) => !fresh.includes(name));
+    if (expired.length === 0) return result;
+    // Просроченный продукт уже в кладовой: не предлагаем «добавить» его ещё раз
+    return {
+      ...result,
+      missingGroups: result.missingGroups.filter((g) => !coveredBy(g.ingredient, expired)),
+    };
+  }, [fresh, pantry]);
 
   // Панель «Пополнить» открывается под списком запасов — прокатываем к ней,
   // иначе пользователь не видит отклик (баг-репорт 26.11)
@@ -171,8 +181,8 @@ export default function PantryScreen() {
 
   /** Блюда из запасов, в которых участвует скоропорт */
   const useFirstDishes = useMemo(() => {
-    if (expiringSoon.length === 0) return [];
-    const soon = new Set(expiringSoon.map((e) => e.name.toLowerCase()));
+    const soon = new Set(expiringSoon.filter((e) => e.days >= 0).map((e) => e.name.toLowerCase()));
+    if (soon.size === 0) return [];
     return match.canCook
       .filter((d) => d.ingredients.some((i) => soon.has(i.name.toLowerCase())))
       .slice(0, 4);
@@ -413,6 +423,11 @@ export default function PantryScreen() {
               </button>
             ))}
           </div>
+          {expiringSoon.some((e) => e.days < 0) && (
+            <p className="mt-2 text-xs text-amber-900/90 dark:text-amber-200/90">
+              Просроченные продукты в подборе рецептов не участвуют.
+            </p>
+          )}
           {useFirstDishes.length > 0 && (
             <p className="mt-2 text-xs text-amber-900/90 dark:text-amber-200/90">
               Приготовьте из этого:{' '}

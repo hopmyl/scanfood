@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { FRIDGE_PRODUCTS, SCAN_POOL } from '../data/dishes';
-import { emojiFor, matchDishes, type MatchResult } from '../lib/match';
+import { emojiFor, matchDishes, useFreshPantry, type MatchResult } from '../lib/match';
 import DishCard from '../components/DishCard';
 import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
@@ -294,7 +294,7 @@ export default function ScanScreen() {
   const countScan = useAppStore((s) => s.countScan);
   const addToPantry = useAppStore((s) => s.addToPantry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
 
   // Этап 1.2: квоту ведёт сервер — статус, тариф и остаток гостя отсюда
   const authStatus = useAuthStore((s) => s.status);
@@ -1437,13 +1437,16 @@ export default function ScanScreen() {
                   { label: 'ккал', value: product.kcal },
                   { label: 'белки', value: product.protein, unit: 'г' },
                   { label: 'жиры', value: product.fat, unit: 'г' },
-                  { label: 'углев.', value: product.carbs, unit: 'г' },
+                  { label: 'углеводы', value: product.carbs, unit: 'г' },
                 ].map((tile) => (
                   <div key={tile.label} className="rounded-xl bg-soft px-2 py-2.5 text-center">
                     <p className="text-sm font-bold text-ink">
-                      {tile.value === null ? '—' : tile.value}
+                      {tile.value === null ? '—' : String(tile.value).replace('.', ',')}
                       {tile.value !== null && tile.unit ? (
-                        <span className="ml-0.5 text-[10px] font-normal text-ink-3">{tile.unit}</span>
+                        <>
+                          {' '}
+                          <span className="text-[10px] font-normal text-ink-3">{tile.unit}</span>
+                        </>
                       ) : null}
                     </p>
                     <p className="mt-0.5 text-[10px] text-ink-3">{tile.label}</p>

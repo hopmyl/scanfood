@@ -114,7 +114,7 @@ export default function ShoppingScreen() {
             Доставка недостающего
           </h2>
           <p className="mt-0.5 text-xs text-ink-2">
-            Отметьте, что уже купили, — остальное закажите на сайте магазина
+            Отметьте, что уже купили. Кнопка откроет сайт магазина, корзину нужно собрать там вручную
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {DELIVERY_SERVICES.map((s) => (

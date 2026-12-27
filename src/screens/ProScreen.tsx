@@ -37,13 +37,15 @@ import { FREE_DISHES_COUNT, PRO_DISHES_COUNT } from '../data/dishes';
 import { useAppStore, FREE_SCANS_LIMIT, PRO_SCANS_LIMIT } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { createPayment, type PayProduct } from '../lib/auth-client';
-import { cn, pluralRu } from '../lib/utils';
+import { cn, formatNumber, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 
 const PER_MONTH_PRICE = 399;
 const FAMILY_MONTH_PRICE = 1490;
 const PRO_YEAR_PRICE = 3490;
 const FAMILY_YEAR_PRICE = 12900;
+/** Выгода годового PRO против 12 месячных платежей */
+const PRO_YEAR_DISCOUNT = Math.round((1 - PRO_YEAR_PRICE / (PER_MONTH_PRICE * 12)) * 100);
 
 /**
  * Иконки подборок — монохромные SVG вместо эмодзи (баг-репорт 2026-12-05 №2:
@@ -78,14 +80,14 @@ const TIERS: Tier[] = [
     priceRub: PER_MONTH_PRICE,
     perShort: '/мес',
     perLine: `${PER_MONTH_PRICE} ₽ в месяц · ≈ ${Math.round(PER_MONTH_PRICE / 30)} ₽/день`,
-    noteRu: 'ИИ-скан, БЖУ и авторские рецепты',
+    noteRu: 'ИИ-скан, КБЖУ и авторские рецепты',
   },
   {
     id: 'pro_year',
     titleRu: 'PRO Год',
     priceRub: PRO_YEAR_PRICE,
     perShort: '/год',
-    perLine: `≈ ${Math.round(PRO_YEAR_PRICE / 12)} ₽ в месяц`,
+    perLine: `≈ ${formatNumber(Math.round(PRO_YEAR_PRICE / 12))} ₽ в месяц`,
     hit: true,
     oldPrice: PER_MONTH_PRICE * 12,
     noteRu: 'Один платёж за год — без ежемесячных списаний',
@@ -103,7 +105,7 @@ const TIERS: Tier[] = [
     titleRu: 'PRO Семья Год',
     priceRub: FAMILY_YEAR_PRICE,
     perShort: '/год',
-    perLine: `≈ ${Math.round(FAMILY_YEAR_PRICE / 12)} ₽ в месяц`,
+    perLine: `≈ ${formatNumber(Math.round(FAMILY_YEAR_PRICE / 12))} ₽ в месяц`,
     oldPrice: FAMILY_MONTH_PRICE * 12,
     noteRu: 'Год семейного доступа · до 5 устройств',
   },
@@ -288,8 +290,8 @@ export default function ProScreen() {
         {cookedFromPantry > 0 ? (
           <>
             <p className="mt-1.5 text-2xl font-bold text-good">
-              ~{savedRub.toLocaleString('ru-RU')} ₽
-              <span className="ml-1 text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
+              ~{savedRub.toLocaleString('ru-RU')} ₽{' '}
+              <span className="text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
             </p>
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}
@@ -320,7 +322,7 @@ export default function ProScreen() {
             >
               {t.hit && (
                 <span className="absolute -top-2.5 left-4 rounded-full bg-pro px-3 py-0.5 text-[11px] font-bold text-white shadow-sm">
-                  ХИТ · выгода ≈38%
+                  ХИТ · выгода ≈{PRO_YEAR_DISCOUNT}%
                 </span>
               )}
               <div className="flex items-start justify-between gap-3 pt-1">
