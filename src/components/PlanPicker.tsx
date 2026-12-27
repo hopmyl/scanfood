@@ -89,6 +89,7 @@ export default function PlanPicker({
   }, [dish, pantry, shoppingList, hasIngredients]);
 
   const confirm = () => {
+    if (dish.tier === 'pro' && !useAppStore.getState().userProfile.isPro) return;
     const date = isoInDays(dayOffset);
     addDiaryEntry({
       date,

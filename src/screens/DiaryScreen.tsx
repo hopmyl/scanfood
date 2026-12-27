@@ -88,6 +88,7 @@ function DishPicker({
   onClose: () => void;
 }) {
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
+  const isPro = useAppStore((s) => s.userProfile.isPro);
   const [meal, setMeal] = useState<MealSlot>('breakfast');
   const [q, setQ] = useState('');
   const [customName, setCustomName] = useState('');
@@ -105,11 +106,15 @@ function DishPicker({
   if (!open) return null;
 
   const query = q.trim().toLowerCase();
-  const results = query
+  /** PRO-блюда в план — только с подпиской */
+  const planLocked = (d: Dish) => kind === 'planned' && d.tier === 'pro' && !isPro;
+  const matches = query
     ? DISHES.filter(
         (d) => d.nameRu.toLowerCase().includes(query) || d.nameEn.toLowerCase().includes(query),
-      ).slice(0, 8)
-    : DISHES.slice(0, 8);
+      )
+    : DISHES;
+  // Доступные блюда показываем первыми
+  const results = [...matches.filter((d) => !planLocked(d)), ...matches.filter(planLocked)].slice(0, 8);
 
   const add = (e: Omit<DiaryEntry, 'id'>) => {
     addDiaryEntry(e);
@@ -188,6 +193,19 @@ function DishPicker({
         <ul className="mb-3 space-y-1">
           {results.map((d) => (
             <li key={d.id}>
+              {planLocked(d) ? (
+                <Link
+                  to="/pro"
+                  aria-label={`${d.nameRu} — в план с PRO`}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors hover:bg-soft"
+                >
+                  <span className="min-w-0 flex-1 truncate text-sm text-ink-2">{d.nameRu}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-pro-ink">
+                    <Crown size={13} className="fill-current text-pro" />
+                    PRO
+                  </span>
+                </Link>
+              ) : (
               <button
                 type="button"
                 onClick={() =>
@@ -209,6 +227,7 @@ function DishPicker({
                 <span className="text-xs text-ink-3">{formatNumber(d.kcal)} ккал</span>
                 <Plus size={15} className="shrink-0 text-accent" />
               </button>
+              )}
             </li>
           ))}
           {results.length === 0 && (

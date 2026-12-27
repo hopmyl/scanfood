@@ -145,6 +145,7 @@ export const DISHES_WORLD_ITA_A: Dish[] = [
     nameRu: 'Минестроне',
     category: 'soups',
     cuisine: 'italian',
+    servings: 3,
     kcal: 260,
     bju: { p: 9, f: 6, c: 44 },
     image: '/dishes/minestrone.jpg',

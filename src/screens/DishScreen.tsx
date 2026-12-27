@@ -296,6 +296,17 @@ export default function DishScreen() {
         </Link>
         <div className="flex items-center gap-2">
           {/* «В план» — рядом с «В избранное»; статус ✓ из стора живёт при возврате на рецепт */}
+          {locked ? (
+            <Link
+              to="/pro"
+              aria-label="Добавление PRO-блюда в план откроется с PRO"
+              title="Доступно с PRO"
+              className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-card px-4 text-xs font-semibold text-ink shadow-sm transition-colors hover:bg-soft md:text-sm"
+            >
+              <Crown size={16} className="fill-current text-pro" />
+              В план
+            </Link>
+          ) : (
           <button
             type="button"
             onClick={() => setPlanOpen(true)}
@@ -311,6 +322,7 @@ export default function DishScreen() {
             {plannedInfo ? <Check size={16} strokeWidth={3} /> : <CalendarPlus size={16} className="text-accent" />}
             {plannedInfo ? 'В плане' : 'В план'}
           </button>
+          )}
           <button
             type="button"
             onClick={() => toggleFavorite(dish.id)}
@@ -738,7 +750,7 @@ export default function DishScreen() {
         <CookMode dish={full} onClose={() => setCookOpen(false)} onCooked={handleCookedFromKitchen} />
       )}
       {/* Пикер «В план»: день / приём пищи / недостающие продукты в Покупки */}
-      {planOpen && (
+      {planOpen && !locked && (
         <PlanPicker dish={dish} portions={portions} scale={portions / (dish.servings ?? 1)} onClose={() => setPlanOpen(false)} />
       )}
     </div>

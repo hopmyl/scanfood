@@ -75,15 +75,18 @@ function explicitMinutes(text) {
   // «1,5 часа», «полтора часа» → 90 минут. ВАЖНО: сначала убираем десятичные
   // формы из текста, иначе «1,5 часа» одиночный (\d+)\s*час ловит «5 час» и
   // добавляет 300 минут (баг времён borscht/solyanka — 180 мин вместо ~100).
-  if (/полтора\s+часа|1,5\s+часа/i.test(text)) sum += 90;
-  const withoutDecimalHours = text.replace(/\d+,\d+\s*(часа|часов|час)/gi, ' ');
-  for (const m of withoutDecimalHours.matchAll(/(\d+)\s*(часа|часов|час)/gi)) sum += Number(m[1]) * 60;
+  if (/полтора\s+часа/i.test(text)) sum += 90;
+  const withoutDecimalHours = text.replace(/(\d+)[,.](\d+)\s*час(?:ов|а)?(?![а-яё])/gi, (m, a, b) => {
+    sum += Number(`${a}.${b}`) * 60;
+    return ' ';
+  });
+  for (const m of withoutDecimalHours.matchAll(/(\d+)\s*час(?:ов|а)?(?![а-яё])/gi)) sum += Number(m[1]) * 60;
   // БАГ-ФИКС 2026-12-02 (2): «запекай час», «томи два часа» — час БЕЗ цифры
   // не распознавался вовсе (yemista: 10 мин вместо ~75). Идём после цифровых
   // форм и вырезаем из текста всё уже учтённое, иначе «2 часа» посчитается
   // как 120 (цифра) + 60 (голое «часа»).
   let withoutHours = withoutDecimalHours
-    .replace(/\d+\s*(часа|часов|час)/gi, ' ')
+    .replace(/\d+\s*час(?:ов|а)?(?![а-яё])/gi, ' ')
     .replace(/полтора\s+часа|часа?\s+полтора|1,5\s+часа/gi, ' ')
     .replace(/полчаса[а-яё]*/gi, ' ');
   // числительные словом: «два часа», «томи три часа» ...
@@ -110,7 +113,7 @@ function explicitMinutes(text) {
 }
 
 function round5(n) {
-  return Math.max(5, Math.min(180, Math.round(n / 5) * 5));
+  return Math.max(5, Math.round(n / 5) * 5);
 }
 
 function estimateTime(d) {

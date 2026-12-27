@@ -120,7 +120,7 @@ const FEATURES = [
   {
     icon: Receipt,
     title: 'Скан чека одним фото',
-    text: 'Заносит 15–20 продуктов из бумажного чека прямо в Кладовую. Лайт: 1 раз в неделю',
+    text: `Распознаёт до 20 продуктов из чека для Кладовой. Лайт: 1 раз в неделю, PRO: ${PRO_SCANS_LIMIT}`,
   },
   {
     icon: Bell,
@@ -244,7 +244,7 @@ export default function ProScreen() {
           <Crown size={30} className="fill-current" />
         </span>
         <h1 className="text-xl font-bold tracking-tight text-ink">
-          PRO — окупается за первую неделю
+          PRO — больше рецептов и сканов
         </h1>
         <p className="mx-auto mt-1 max-w-xs text-sm text-ink-2">
           {FREE_DISHES_COUNT} {pluralRu(FREE_DISHES_COUNT, 'блюдо', 'блюда', 'блюд')} каталога —
@@ -296,8 +296,8 @@ export default function ProScreen() {
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}
               {pluralRu(cookedFromPantry, 'блюдо', 'блюда', 'блюд')} · {scannedTotal}{' '}
-              {pluralRu(scannedTotal, 'скан', 'скана', 'сканов')} камеры. С PRO обычный
-              пользователь экономит ~2 400 ₽ в месяц.
+              {pluralRu(scannedTotal, 'скан', 'скана', 'сканов')} камеры. Оценка — ~180 ₽ продуктов на
+              порцию.
             </p>
           </>
         ) : (
