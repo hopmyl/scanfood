@@ -1,23 +1,22 @@
-# Ежедневная RSS-лента для Яндекс Дзена (официальный путь без publisher API).
+# Ежедневная публикация блога и RSS-ленты для Яндекс Дзена.
 #
-# Публичного API/токена Дзена нет. Скрипт пишет public/dzen-feed.xml;
-# после выкладки на scanrecipe.ru ленту подключают в Студии → Свой сайт.
-# Быстрый обход без RSS: кросспостинг @scanrecipe через @zen_sync_bot
-# (см. docs/dzen-auto-publish.md).
-#
-# Расписание: 10:45 Europe/Moscow (после morning TG 10:17).
+# Схема:
+#   1) Раз в неделю в content/blog/*.md добавляются статьи со status: approved
+#      и датами на 7 дней вперёд (date: YYYY-MM-DD).
+#   2) Каждый день в 10:45 МСК этот workflow:
+#      - пересобирает src/data/blog-posts.generated.ts (только date <= сегодня);
+#      - генерирует public/dzen-feed.xml (статьи блога + полные бесплатные рецепты дня);
+#      - обновляет public/sitemap.xml;
+#      - коммитит изменения обратно в hopmyl/scanfood;
+#      - если задан секрет PAGES_DEPLOY_TOKEN, собирает сайт с VITE_BASE=/ и
+#        обновляет зеркало https://scanrecipe.ru (блог + dzen-feed.xml + sitemap.xml).
 #
 # Секреты / переменные Actions (Settings → Secrets and variables → Actions):
-#   PAGES_DEPLOY_TOKEN  - classic PAT с push в hopmyl/hopmyl.github.io
-#                         (чтобы dzen-feed.xml появился на https://scanrecipe.ru/dzen-feed.xml
-#                         без полного Windows-деплоя). Не путать с TG_BOT_TOKEN.
-#   DZEN_PUBLISH_MODE   - repository variable: draft (по умолчанию, native-draft)
-#                         или publish (сразу на канал Дзена).
-#   DZEN_FEED_ITEMS     - опционально, сколько дней в окне ленты (default 10).
-#
-# Если PAGES_DEPLOY_TOKEN нет: лента всё равно генерируется и коммитится в
-# public/dzen-feed.xml этого репо; на live-зеркало попадёт при следующем
-# deploy-pages / Windows-деплое.
+#   MIRROR_TOKEN        - уже существующий токен с push в hopmyl/hopmyl.github.io
+#                         (также поддерживается PAGES_DEPLOY_TOKEN как запасное имя)
+#   DZEN_PUBLISH_MODE   - repository variable: draft (по умолчанию) или publish
+#   DZEN_FEED_ITEMS     - окно дней для рецептов дня (default 10)
+#   DZEN_BLOG_ITEMS     - максимум статей блога в RSS (default 20)
 name: Dzen daily RSS
 
 on:
@@ -29,15 +28,20 @@ on:
       mode:
         description: 'draft (native-draft) или publish (сразу на канал)'
         required: true
-        default: 'draft'
+        default: 'publish'
         type: choice
         options:
           - draft
           - publish
       items:
-        description: 'Сколько дней в окне ленты (≥10 для первой заявки в Студии)'
+        description: 'Сколько дней в окне рецептов (≥10 для первой заявки в Студии)'
         required: false
         default: '10'
+      deploy_site:
+        description: 'Полностью пересобрать и обновить зеркало scanrecipe.ru (нужен PAGES_DEPLOY_TOKEN)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -62,61 +66,86 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MODE="${{ inputs.mode }}"
             ITEMS="${{ inputs.items }}"
+            DEPLOY_SITE="${{ inputs.deploy_site }}"
           else
             MODE="${{ vars.DZEN_PUBLISH_MODE }}"
             ITEMS="${{ vars.DZEN_FEED_ITEMS }}"
+            DEPLOY_SITE="true"
           fi
           MODE="${MODE:-draft}"
           ITEMS="${ITEMS:-10}"
+          BLOG_ITEMS="${{ vars.DZEN_BLOG_ITEMS }}"
+          BLOG_ITEMS="${BLOG_ITEMS:-20}"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "items=$ITEMS" >> "$GITHUB_OUTPUT"
-          echo "Режим=$MODE items=$ITEMS"
+          echo "blog_items=$BLOG_ITEMS" >> "$GITHUB_OUTPUT"
+          echo "deploy_site=$DEPLOY_SITE" >> "$GITHUB_OUTPUT"
+          echo "Режим=$MODE items=$ITEMS blog_items=$BLOG_ITEMS deploy_site=$DEPLOY_SITE"
 
-      - name: Generate Dzen RSS
+      - name: Generate blog data
+        run: node scripts/gen-blog.mjs
+
+      - name: Generate sitemap
+        run: node scripts/gen-sitemap.mjs
+
+      - name: Generate Dzen RSS (blog + full recipes)
         env:
           DZEN_PUBLISH_MODE: ${{ steps.cfg.outputs.mode }}
           DZEN_FEED_ITEMS: ${{ steps.cfg.outputs.items }}
+          DZEN_BLOG_ITEMS: ${{ steps.cfg.outputs.blog_items }}
         run: node scripts/dzen-publish.mjs
 
-      - name: Commit feed in scanfood
+      - name: Commit generated files in scanfood
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/dzen-feed.xml
+          git add public/dzen-feed.xml public/sitemap.xml src/data/blog-posts.generated.ts
           if git diff --staged --quiet; then
-            echo "Лента не изменилась - коммит не нужен."
+            echo "Обновлений нет - коммит не нужен."
           else
-            git commit -m "chore(dzen): refresh dzen-feed.xml"
+            git commit -m "chore(dzen): refresh blog & dzen-feed.xml"
             git push
           fi
 
-      - name: Publish feed to scanrecipe.ru mirror
+      - name: Publish blog & feed to scanrecipe.ru mirror
         env:
-          PAGES_DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+          PAGES_DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN || secrets.MIRROR_TOKEN }}
+          DEPLOY_SITE: ${{ steps.cfg.outputs.deploy_site }}
         run: |
           if [ -z "$PAGES_DEPLOY_TOKEN" ]; then
-            echo "::warning::Секрет PAGES_DEPLOY_TOKEN не задан."
-            echo "Лента записана в public/dzen-feed.xml этого репо."
-            echo "На https://scanrecipe.ru/dzen-feed.xml она попадёт при следующем деплое зеркала"
-            echo "(scripts/deploy-pages.sh) либо после добавления PAGES_DEPLOY_TOKEN."
-            echo "Чеклист: docs/dzen-auto-publish.md"
+            echo "::warning::Секрет MIRROR_TOKEN / PAGES_DEPLOY_TOKEN не задан."
+            echo "Файлы обновлены в hopmyl/scanfood."
+            echo "На https://scanrecipe.ru они попадут после добавления токена или scripts/deploy-pages.sh."
             exit 0
           fi
+
           tmp=$(mktemp -d)
           git clone --depth 1 "https://x-access-token:${PAGES_DEPLOY_TOKEN}@github.com/hopmyl/hopmyl.github.io.git" "$tmp"
-          cp public/dzen-feed.xml "$tmp/dzen-feed.xml"
+
+          if [ "$DEPLOY_SITE" = "true" ]; then
+            echo "Собираю scanrecipe.ru с VITE_BASE=/ ..."
+            VITE_BASE=/ VITE_SCAN_API_URL=https://scanfood-lac.vercel.app npm run build
+            # Копируем свежую сборку поверх клона зеркала (сохраняя историю git)
+            find "$tmp" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+            cp -a dist/. "$tmp/"
+          else
+            cp public/dzen-feed.xml "$tmp/dzen-feed.xml"
+            cp public/sitemap.xml "$tmp/sitemap.xml"
+          fi
+
           # robots.txt на зеркале: не блокировать ленту (идемпотентно)
           if [ -f "$tmp/robots.txt" ] && ! grep -q 'dzen-feed.xml' "$tmp/robots.txt"; then
             printf '\nAllow: /dzen-feed.xml\n' >> "$tmp/robots.txt"
           fi
+
           cd "$tmp"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dzen-feed.xml robots.txt 2>/dev/null || git add dzen-feed.xml
+          git add -A
           if git diff --staged --quiet; then
-            echo "На зеркале лента уже актуальна."
+            echo "На зеркале уже актуально."
           else
-            git commit -m "chore(dzen): update dzen-feed.xml"
+            git commit -m "chore(dzen): update blog & dzen-feed.xml"
             git push
-            echo "Обновлено: https://scanrecipe.ru/dzen-feed.xml"
+            echo "Обновлено: https://scanrecipe.ru/blog и https://scanrecipe.ru/dzen-feed.xml"
           fi

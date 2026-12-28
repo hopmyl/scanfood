@@ -10,6 +10,9 @@ export default function SiteFooter() {
   return (
     <footer className="mt-10 border-t border-line pt-4 text-center text-[11px] leading-relaxed text-ink-3">
       <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <Link to="/blog" className="underline decoration-line underline-offset-2 transition-colors hover:text-ink">
+          Блог
+        </Link>
         <Link to="/offer" className="underline decoration-line underline-offset-2 transition-colors hover:text-ink">
           Оферта
         </Link>

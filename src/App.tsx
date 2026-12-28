@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import BottomNav from './components/BottomNav';
 import CatalogScreen from './screens/CatalogScreen';
@@ -16,6 +16,9 @@ import AuthResetScreen from './screens/AuthResetScreen';
 import SiteFooter from './components/SiteFooter';
 import { useAppStore } from './store/useAppStore';
 import { ymHit } from './lib/analytics';
+
+const BlogListScreen = lazy(() => import('./screens/BlogListScreen'));
+const BlogPostScreen = lazy(() => import('./screens/BlogPostScreen'));
 
 /** При переходе на новый экран скроллим main наверх и шлём просмотр в Метрику */
 function ScrollToTop() {
@@ -54,22 +57,26 @@ export default function App() {
       */}
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1160px] px-4 pt-3 pb-4 sm:px-5 md:px-6">
-          <Routes>
-            <Route path="/" element={<CatalogScreen />} />
-            <Route path="/dish/:id" element={<DishScreen />} />
-            <Route path="/scan" element={<ScanScreen />} />
-            <Route path="/pantry" element={<PantryScreen />} />
-            <Route path="/shopping" element={<ShoppingScreen />} />
-            <Route path="/favorites" element={<FavoritesScreen />} />
-            <Route path="/diary" element={<DiaryScreen />} />
-            <Route path="/profile" element={<ProfileScreen />} />
-            <Route path="/pro" element={<ProScreen />} />
-            <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
-            <Route path="/offer" element={<LegalScreen doc="offer" />} />
-            <Route path="/auth/finish" element={<AuthFinishScreen />} />
-            <Route path="/auth/reset" element={<AuthResetScreen />} />
-            <Route path="*" element={<CatalogScreen />} />
-          </Routes>
+          <Suspense fallback={<div className="py-12 text-center text-sm text-ink-3">Загрузка…</div>}>
+            <Routes>
+              <Route path="/" element={<CatalogScreen />} />
+              <Route path="/dish/:id" element={<DishScreen />} />
+              <Route path="/blog" element={<BlogListScreen />} />
+              <Route path="/blog/:slug" element={<BlogPostScreen />} />
+              <Route path="/scan" element={<ScanScreen />} />
+              <Route path="/pantry" element={<PantryScreen />} />
+              <Route path="/shopping" element={<ShoppingScreen />} />
+              <Route path="/favorites" element={<FavoritesScreen />} />
+              <Route path="/diary" element={<DiaryScreen />} />
+              <Route path="/profile" element={<ProfileScreen />} />
+              <Route path="/pro" element={<ProScreen />} />
+              <Route path="/privacy" element={<LegalScreen doc="privacy" />} />
+              <Route path="/offer" element={<LegalScreen doc="offer" />} />
+              <Route path="/auth/finish" element={<AuthFinishScreen />} />
+              <Route path="/auth/reset" element={<AuthResetScreen />} />
+              <Route path="*" element={<CatalogScreen />} />
+            </Routes>
+          </Suspense>
           <SiteFooter />
         </div>
       </main>

@@ -4,10 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { scanApiPlugin } from './scan-api';
 
-// GitHub Pages обслуживает проект из подпути /scanfood/, Vercel и локальная
-// сборка — из корня. Раннер GitHub Actions всегда выставляет GITHUB_ACTIONS=true,
-// на Vercel и локально переменной нет, поэтому base остаётся '/'.
-const BASE = process.env.GITHUB_ACTIONS === 'true' ? '/scanfood/' : '/';
+// GitHub Pages обслуживает проект из подпути /scanfood/, Vercel, зеркало
+// scanrecipe.ru (VITE_BASE=/) и локальная сборка — из корня '/'.
+const BASE = process.env.VITE_BASE || (process.env.GITHUB_ACTIONS === 'true' ? '/scanfood/' : '/');
 
 export default defineConfig({
   base: BASE,
