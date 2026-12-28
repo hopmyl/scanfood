@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, NotebookPen, PackageOpen, ScanLine, ShoppingCart, User } from 'lucide-react';
+import { BookOpen, Home, NotebookPen, PackageOpen, ScanLine, ShoppingCart, User } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { cn } from '../lib/utils';
 
@@ -10,6 +10,7 @@ const items = [
   { to: '/shopping', label: 'Покупки', icon: ShoppingCart, badge: true },
   { to: '/scan', label: 'Скан', icon: ScanLine, center: true },
   { to: '/diary', label: 'Дневник', icon: NotebookPen },
+  { to: '/blog', label: 'Блог', icon: BookOpen },
   { to: '/profile', label: 'Профиль', icon: User },
 ];
 
@@ -60,7 +61,7 @@ export default function BottomNav() {
               title={label}
               className={({ isActive }) =>
                 cn(
-                  'relative flex min-w-[52px] max-[389px]:min-w-0 flex-col items-center gap-0.5 rounded-full px-2 max-[389px]:px-1 py-1 text-[10px] max-[389px]:text-[9px] font-medium transition-colors md:min-w-[46px] md:px-1.5 md:py-0.5',
+                  'relative flex min-w-[48px] max-[419px]:min-w-0 flex-col items-center gap-0.5 rounded-full px-2 max-[419px]:px-1.5 max-[389px]:px-1 py-1 text-[10px] max-[389px]:text-[9px] font-medium transition-colors md:min-w-[46px] md:px-1.5 md:py-0.5',
                   isActive ? 'bg-soft text-accent-ink' : 'text-ink-3 hover:text-ink-2',
                 )
               }

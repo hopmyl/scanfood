@@ -41,8 +41,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Шрифты панели админки не нужны офлайн-каталогу.
         globIgnores: ['**/admin/**'],
-        // /admin на Pages — не каталог: SW не должен подменять навигацию на index.html
-        navigateFallbackDenylist: [/\/admin(\/|$)/],
+        // /admin и служебные XML/TXT на Pages — не каталог: SW не должен подменять их на index.html
+        navigateFallbackDenylist: [/\/admin(\/|$)/, /\/dzen-feed\.xml$/, /\/sitemap\.xml$/, /\/robots\.txt$/],
         runtimeCaching: [
           {
             // ⚠️ CacheFirst живёт 30 дней и переживает обновления SW. Инвалидация
