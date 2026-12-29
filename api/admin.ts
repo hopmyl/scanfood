@@ -4,7 +4,11 @@
  *
  * GET  /admin          → HTML-панель (ввести пароль админа, хранится в localStorage)
  * POST /api/admin      → { action, … } + заголовок x-admin-password
- *   action: 'list'            → { users: [{id, email, plan, used, limit, trial, …}] }
+ *   action: 'list'            → { users: [{id, email, plan, used, limit, trial,
+ *                                last_paid_amount_kop, last_paid_at, …}] }
+ *                                last_paid_* — последний успешный платёж
+ *                                (payments.status = 'paid'); ручная смена
+ *                                тарифа сюда не попадает.
  *   action: 'set_plan'        → { user_id, plan: 'lite'|'pro'|'family' }
  *   action: 'set_quota'       → { user_id, quota: number|null }  (персональный оверрайд)
  *   action: 'set_blocked'     → { user_id, blocked: boolean }
@@ -722,6 +726,7 @@ async function adminSchemaPresent(sql: postgres.Sql): Promise<boolean> {
             AND table_name = 'users'
             AND column_name = 'paid_until'
         )
+        AND to_regclass('payments') IS NOT NULL
       ) AS ok`;
     const ok = (rows[0] as { ok?: unknown } | undefined)?.ok;
     return ok === true || ok === 't' || ok === 1;
@@ -915,7 +920,7 @@ function adminHtml(): string {
     background: var(--card); border: 1px solid var(--line); border-radius: 12px;
     box-shadow: var(--shadow); overflow: auto; max-height: calc(100vh - 220px);
   }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1080px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1280px; }
   th, td {
     text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
     font-size: 13px; vertical-align: middle;
@@ -1125,6 +1130,26 @@ function adminHtml(): string {
     return '<span class="pill expired" title="Истекла">истекла · ' + escapeHtml(label) + '</span>';
   }
 
+  function fmtRubFromKop(kop) {
+    var n = Number(kop);
+    if (!isFinite(n)) return '—';
+    var rub = n / 100;
+    var digits = Math.abs(rub % 1) < 0.001 ? 0 : 2;
+    return rub.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: 2 }) + ' ₽';
+  }
+
+  function payAmountCell(u) {
+    if (u.last_paid_amount_kop === null || u.last_paid_amount_kop === undefined) {
+      return '<span class="pill muted">нет платежа</span>';
+    }
+    return '<span class="pill paid">' + escapeHtml(fmtRubFromKop(u.last_paid_amount_kop)) + '</span>';
+  }
+
+  function payDateCell(u) {
+    if (!u.last_paid_at) return '<span class="pill muted">нет платежа</span>';
+    return '<span class="mono">' + escapeHtml(fmtMsk(u.last_paid_at, true)) + '</span>';
+  }
+
   function planCell(u) {
     var sel = '<select data-act="plan-sel" data-id="' + u.id + '">' +
       ['lite', 'pro', 'family'].map(function (p) {
@@ -1195,6 +1220,8 @@ function adminHtml(): string {
         '<td>' + id + '</td>' +
         '<td>' + planCell(u) + '</td>' +
         '<td>' + paidCell(u) + '</td>' +
+        '<td>' + payAmountCell(u) + '</td>' +
+        '<td>' + payDateCell(u) + '</td>' +
         '<td>' + trialCell(u) + '</td>' +
         '<td>' + quota + '</td>' +
         '<td>' + overrideInput + '</td>' +
@@ -1204,7 +1231,8 @@ function adminHtml(): string {
         '</tr>';
     }).join('');
     tblEl.innerHTML = '<div class="wrap"><table><thead><tr>' +
-      '<th class="sticky">Email</th><th>ID</th><th>Тариф</th><th>Оплачен до</th><th>Пробный PRO</th>' +
+      '<th class="sticky">Email</th><th>ID</th><th>Тариф</th><th>Оплачен до</th>' +
+      '<th>Сумма оплаты</th><th>Дата оплаты</th><th>Пробный PRO</th>' +
       '<th>Неделя</th><th>Оверрайд</th><th>Статус</th><th>Создан</th><th></th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>';
     bindRows();
@@ -1415,9 +1443,20 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         const week = mskWeekStart();
         const rows = await sql`
           SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.created_at, u.trial_ends_at, u.paid_until,
-                 COALESCE(s.count, 0) AS used
+                 COALESCE(s.count, 0) AS used,
+                 pay.amount AS last_paid_amount,
+                 pay.paid_at AS last_paid_at
           FROM users u
           LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
+          LEFT JOIN LATERAL (
+            SELECT p.amount,
+                   COALESCE(p.updated_at, p.created_at) AS paid_at
+            FROM payments p
+            WHERE p.user_id = u.id
+              AND p.status = 'paid'
+            ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+            LIMIT 1
+          ) pay ON true
           ORDER BY u.created_at DESC
           LIMIT 500`;
         const users = (rows as unknown as Array<{
@@ -1430,6 +1469,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           trial_ends_at: Date | string | null;
           paid_until: Date | string | null;
           used: number;
+          last_paid_amount: number | string | null;
+          last_paid_at: Date | string | null;
         }>).map((u) => {
           const basePlan = normalizePlan(u.plan);
           // Этап 2: платный тариф учитывает срок (paid_until), затем пробный
@@ -1438,6 +1479,12 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           const limit = effectiveQuota(effPlan, u.quota_override);
           const trial = trialDate(u.trial_ends_at);
           const paid = trialDate(u.paid_until);
+          const lastPaidAt = trialDate(u.last_paid_at);
+          const lastPaidKopRaw = u.last_paid_amount;
+          const lastPaidKop =
+            lastPaidKopRaw === null || lastPaidKopRaw === undefined || lastPaidKopRaw === ''
+              ? null
+              : Number(lastPaidKopRaw);
           const nowMs = Date.now();
           return {
             id: u.id,
@@ -1446,6 +1493,9 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
             eff_plan: effPlan,
             paid_until: paid === null ? null : paid.toISOString(),
             paid_active: paid !== null && paid.getTime() > nowMs,
+            last_paid_amount_kop:
+              lastPaidKop === null || !Number.isFinite(lastPaidKop) ? null : Math.round(lastPaidKop),
+            last_paid_at: lastPaidAt === null ? null : lastPaidAt.toISOString(),
             used: u.used,
             limit,
             left: Math.max(0, limit - u.used),
