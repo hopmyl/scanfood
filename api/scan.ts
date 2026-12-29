@@ -678,6 +678,24 @@ const SCAN_PROMPT =
   'Ответ — СТРОГО валидный JSON без markdown-обёрток: ' +
   '{"ingredients": [{"name": "сыр", "confidence": "high"}, {"name": "сметана", "confidence": "medium"}]}';
 
+/** Промпт распознавания кассового чека */
+const RECEIPT_PROMPT =
+  'Ты — модуль распознавания кассовых чеков в приложении для готовки. ' +
+  'Прочитай фото кассового чека из продуктового магазина и перечисли купленные продукты питания. ' +
+  'Расшифруй сокращения и убери бренды, вес, объём, жирность и цены ' +
+  '(например, «Мол. Простоквашино 2,5% 930мл» → «молоко», «Филе кур. грудки охл.» → «куриное филе»). ' +
+  'Правила: до 20 наименований; по-русски; именительный падеж; ' +
+  'множественное число, где уместно (помидоры, яйца, огурцы); ' +
+  'пропускай пакеты, бытовую химию, косметику, корм для животных и другие непродукты; ' +
+  'не придумывай товары, которых нет в чеке; без пояснений и комментариев. ' +
+  'Для каждого продукта оцени уверенность: "high" — строка чека прочитана уверенно; ' +
+  '"medium" — строка неразборчива или неоднозначна. ' +
+  'Если на фото нет чека или продуктов в нём нет, верни пустой список. ' +
+  'Ответ — СТРОГО валидный JSON без markdown-обёрток: ' +
+  '{"ingredients": [{"name": "молоко", "confidence": "high"}, {"name": "яйца", "confidence": "medium"}]}';
+
+const RECEIPT_MAX_ITEMS = 20;
+
 /** Распознанный продукт с уверенностью модели */
 export interface DetectedProduct {
   name: string;
@@ -688,7 +706,7 @@ export interface DetectedProduct {
  * Парсит ответ модели. Терпим к формату: принимает и новые объекты
  * {name, confidence}, и старые строки — так ответ старой модели не уронит API.
  */
-export function extractProducts(raw: string): DetectedProduct[] {
+export function extractProducts(raw: string, maxItems = 12): DetectedProduct[] {
   if (!raw) return [];
   // Убираем возможные markdown-обёртки ```json ... ```
   let text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
@@ -726,7 +744,7 @@ export function extractProducts(raw: string): DetectedProduct[] {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ name, confidence });
-    if (out.length >= 12) break;
+    if (out.length >= maxItems) break;
   }
   return out;
 }
@@ -789,7 +807,9 @@ function visionProvider(): VisionProvider | null {
 async function scanWithOpenAICompat(
   provider: VisionProvider,
   imageDataUrl: string,
+  receipt = false,
 ): Promise<DetectedProduct[]> {
+  const maxItems = receipt ? RECEIPT_MAX_ITEMS : 12;
   if (!provider.model) {
     throw new Error(
       'VISION_MODEL (или AI_MODEL) не задан — укажи модель провайдера (например, glm-4.5v для z.ai, llama-3.2-11b-vision-instruct для Groq, Qwen/Qwen2.5-VL-7B-Instruct для HuggingFace)',
@@ -824,7 +844,7 @@ async function scanWithOpenAICompat(
             {
               role: 'user',
               content: [
-                { type: 'text', text: SCAN_PROMPT },
+                { type: 'text', text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT },
                 { type: 'image_url', image_url: { url: imageDataUrl } },
               ],
             },
@@ -844,10 +864,10 @@ async function scanWithOpenAICompat(
       const msg =
         (data as { choices?: Array<{ message?: { content?: string; reasoning?: unknown } }> })
           ?.choices?.[0]?.message ?? {};
-      let products = extractProducts(msg.content ?? '');
+      let products = extractProducts(msg.content ?? '', maxItems);
       if (products.length === 0 && typeof msg.reasoning === 'string' && msg.reasoning) {
         // Страховка: JSON мог остаться в блоке рассуждения (обрезанный контент)
-        products = extractProducts(msg.reasoning);
+        products = extractProducts(msg.reasoning, maxItems);
       }
       if (products.length > 0) return products;
       sawEmptyOk = true;
@@ -860,7 +880,7 @@ async function scanWithOpenAICompat(
 }
 
 /** Google AI Studio (Gemini Flash) — бесплатный тариф, резервный путь */
-async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> {
+async function scanWithGemini(imageDataUrl: string, receipt = false): Promise<DetectedProduct[]> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) {
     throw new Error(
@@ -889,7 +909,7 @@ async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> 
         body: JSON.stringify({
           contents: [
             {
-              parts: [{ text: SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }],
+              parts: [{ text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }],
             },
           ],
           // запас на thinking-токены: на 512 у reasoning-моделей контент не влезает
@@ -908,7 +928,7 @@ async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> 
       }
     )?.candidates?.[0]?.content?.parts;
     const text = (parts ?? []).map((p) => p.text ?? '').join('');
-    return extractProducts(text);
+    return extractProducts(text, receipt ? RECEIPT_MAX_ITEMS : 12);
   } finally {
     clearTimeout(timer);
   }
@@ -966,6 +986,136 @@ async function effBasePlan(
   return p;
 }
 
+/** Публичный /api/scan-receipt приходит сюда через rewrite ?route=receipt. */
+function isReceiptRoute(req: IncomingMessage): boolean {
+  const url = new URL(req.url ?? '/', 'https://localhost');
+  if (url.pathname.endsWith('/api/scan-receipt')) return true;
+  if (url.searchParams.get('route') === 'receipt') return true;
+  const orig = req.headers['x-vercel-rewrite'];
+  const origStr = Array.isArray(orig) ? orig[0] : orig;
+  return typeof origStr === 'string' && origStr.includes('/api/scan-receipt');
+}
+
+/**
+ * Скан чека: только для аккаунтов, отдельный недельный счётчик
+ * (Лайт 1 / PRO 5 / Семья 25). Fail-closed: без БД чек не распознаём.
+ */
+async function handleReceipt(
+  req: Req,
+  image: string,
+  secret: string,
+  sendJson: (status: number, data: unknown) => void,
+): Promise<void> {
+  const bearer = bearerFromHeader(req.headers.authorization);
+  if (!bearer) {
+    sendJson(401, { error: 'no_token' });
+    return;
+  }
+  const uid = secret.length >= 32 ? verifyToken(bearer, secret) : null;
+  if (!uid) {
+    sendJson(401, { error: 'bad_token' });
+    return;
+  }
+  const provider = visionProvider();
+  if (!provider) {
+    sendJson(501, { error: 'no_provider' });
+    return;
+  }
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  const unavailable = () =>
+    sendJson(503, {
+      error: 'db_unavailable',
+      detail: 'сервис распознавания временно недоступен — попробуйте позже',
+    });
+  if (!dbUrl || !/^(postgres|postgresql):\/\//.test(dbUrl)) {
+    unavailable();
+    return;
+  }
+  const sql = postgres(dbUrl, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
+  try {
+    const week = mskWeekStart();
+    let info: QuotaInfo;
+    try {
+      await ensureSchema(sql);
+      await sql`
+        CREATE TABLE IF NOT EXISTS receipt_usage (
+          user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          week_start date NOT NULL,
+          count      integer NOT NULL DEFAULT 0,
+          updated_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (user_id, week_start)
+        )`;
+      const rows = await sql`
+        SELECT u.id, u.plan, u.quota_override, u.is_blocked, u.trial_ends_at, u.paid_until, r.count AS used
+        FROM users u
+        LEFT JOIN receipt_usage r ON r.user_id = u.id AND r.week_start = ${week}
+        WHERE u.id = ${uid}
+        LIMIT 1`;
+      const u = rows[0] as
+        | {
+            id: string;
+            plan: string;
+            quota_override: number | null;
+            is_blocked: boolean;
+            trial_ends_at: string | Date | null;
+            paid_until: string | Date | null;
+            used: number | null;
+          }
+        | undefined;
+      if (!u) {
+        sendJson(401, { error: 'user_not_found' });
+        return;
+      }
+      if (u.is_blocked) {
+        sendJson(403, { error: 'blocked' });
+        return;
+      }
+      const basePlan = await effBasePlan(sql, u.id, u.plan, u.paid_until);
+      info = quotaInfo(basePlan, u.quota_override, u.used ?? 0, u.trial_ends_at, new Date(), u.paid_until);
+    } catch (err) {
+      console.error('[scan-receipt] quota db error:', errMsg(err));
+      unavailable();
+      return;
+    }
+    if (info.left <= 0) {
+      sendJson(429, { error: 'quota', ...info });
+      return;
+    }
+    try {
+      const products =
+        provider.kind === 'openai'
+          ? await scanWithOpenAICompat(provider, image, true)
+          : await scanWithGemini(image, true);
+      if (products.length === 0) {
+        sendJson(502, { error: 'no_ingredients' });
+        return;
+      }
+      let used = info.used + 1;
+      try {
+        const up = await sql`
+          INSERT INTO receipt_usage (user_id, week_start, count)
+          VALUES (${uid}, ${week}, 1)
+          ON CONFLICT (user_id, week_start)
+          DO UPDATE SET count = receipt_usage.count + 1, updated_at = now()
+          RETURNING count`;
+        used = Number((up[0] as { count: number }).count);
+      } catch (qerr) {
+        console.error('[scan-receipt] quota increment failed:', errMsg(qerr));
+      }
+      sendJson(200, {
+        mode: 'receipt',
+        ingredients: products.map((p) => p.name),
+        products,
+        receipt: { left: Math.max(0, info.limit - used), limit: info.limit, resetsAt: info.resetsAt },
+      });
+    } catch (err) {
+      sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
+    }
+  } finally {
+    sql.end().catch(() => {});
+  }
+}
+
 export default async function handler(req: Req, res: ServerResponse): Promise<void> {
   const sendJson = (status: number, data: unknown) => {
     res.statusCode = status;
@@ -1017,6 +1167,11 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       error: 'rate_limited',
       detail: 'слишком много сканов подряд — подождите несколько минут',
     });
+    return;
+  }
+
+  if (isReceiptRoute(req)) {
+    await handleReceipt(req, image, secret, sendJson);
     return;
   }
 

@@ -1,58 +1,48 @@
 /**
- * Скан чека для тарифа Лайт: 1 раз в неделю, окно как у скана продуктов
- * (понедельник 00:00 МСК). Раньше чек был только в PRO, без недельного
- * лимита Лайта. Живое распознавание чека ещё не включено, поэтому счётчик
- * держим на устройстве: демо-чек сервер не вызывает.
+ * Недельный лимит скана чека: Лайт 1, PRO 5, Семья 25 — отдельно от сканов продуктов.
+ * Счётчик ведёт сервер (api/scan.ts, таблица receipt_usage). Здесь только
+ * запоминаем его последний ответ, чтобы показать остаток после перезагрузки.
  */
 
 export const LITE_RECEIPT_SCANS_PER_WEEK = 1;
 
-const KEY_PREFIX = 'sr_receipt_week:';
+const KEY_PREFIX = 'sr_receipt_quota:';
 
-/** Метка начала текущей недели: понедельник 00:00 Europe/Moscow */
+/** Понедельник текущей недели по Москве (UTC+3, без DST) — YYYY-MM-DD. */
 export function mskWeekStart(now: Date = new Date()): string {
   const msk = new Date(now.getTime() + 3 * 3600_000);
-  const daysSinceMonday = (msk.getUTCDay() + 6) % 7;
-  const mondayWall = Date.UTC(
-    msk.getUTCFullYear(),
-    msk.getUTCMonth(),
-    msk.getUTCDate() - daysSinceMonday,
-  );
-  return new Date(mondayWall).toISOString().slice(0, 10);
+  const dow = (msk.getUTCDay() + 6) % 7;
+  const monday = new Date(msk.getTime() - dow * 86400_000);
+  return monday.toISOString().slice(0, 10);
 }
 
-function storageKey(userId: string): string {
-  return KEY_PREFIX + userId;
+interface ReceiptWeekState {
+  week: string;
+  used: number;
 }
 
-/** Сколько сканов чека Лайт уже использовал на этой неделе */
-export function receiptScansUsed(userId: string): number {
+function readState(userId: string): ReceiptWeekState {
+  const week = mskWeekStart();
   try {
-    const raw = localStorage.getItem(storageKey(userId));
-    if (!raw) return 0;
-    const parsed = JSON.parse(raw) as { week?: unknown; used?: unknown };
-    if (parsed.week !== mskWeekStart()) return 0;
-    return typeof parsed.used === 'number' && parsed.used > 0 ? Math.floor(parsed.used) : 0;
+    const raw = localStorage.getItem(KEY_PREFIX + userId);
+    if (!raw) return { week, used: 0 };
+    const parsed = JSON.parse(raw) as Partial<ReceiptWeekState>;
+    if (parsed.week !== week) return { week, used: 0 };
+    const used = typeof parsed.used === 'number' && parsed.used > 0 ? parsed.used : 0;
+    return { week, used };
   } catch {
-    return 0;
+    return { week, used: 0 };
   }
 }
 
-export function receiptScansLeft(userId: string): number {
-  return Math.max(0, LITE_RECEIPT_SCANS_PER_WEEK - receiptScansUsed(userId));
+export function receiptScansUsed(userId: string): number {
+  return readState(userId).used;
 }
 
-/** Списать один скан чека Лайта. false — лимит этой недели уже исчерпан. */
-export function consumeReceiptScan(userId: string): boolean {
-  const used = receiptScansUsed(userId);
-  if (used >= LITE_RECEIPT_SCANS_PER_WEEK) return false;
+export function rememberReceiptUsage(userId: string, used: number): void {
   try {
-    localStorage.setItem(
-      storageKey(userId),
-      JSON.stringify({ week: mskWeekStart(), used: used + 1 }),
-    );
-    return true;
+    localStorage.setItem(KEY_PREFIX + userId, JSON.stringify({ week: mskWeekStart(), used }));
   } catch {
-    return false;
+    /* приватный режим — лимит всё равно проверит сервер */
   }
 }

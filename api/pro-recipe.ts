@@ -255,7 +255,7 @@ export const PRO_RECIPES: Record<string, ProRecipe> = {
       { name: "Коричневый сахар", qty: 2, unit: "ст. л." },
       { name: "Соус барбекю", qty: 150, unit: "мл" },
       { name: "Яблочный уксус", qty: 2, unit: "ст. л." },
-      { name: "Булочки бриошь", qty: 4, unit: "шт" },
+      { name: "Булочки бриошь", qty: 8, unit: "шт" },
     ],
     steps: [
       "Натри лопатку смесью паприки, сахара, соли и перца, оставь на ночь.",
@@ -269,9 +269,11 @@ export const PRO_RECIPES: Record<string, ProRecipe> = {
     ingredients: [
       { name: "Булочка бриошь", qty: 1, unit: "шт" },
       { name: "Котлета из говядины", qty: 150, unit: "г" },
-      { name: "Чеддер", qty: 2, unit: "ломтика" },
-      { name: "Помидор, маринованный огурец" },
-      { name: "Бургерный соус, салат" },
+      { name: "Чеддер", qty: 40, unit: "г" },
+      { name: "Помидор", qty: 2, unit: "ломтика" },
+      { name: "Маринованный огурец", qty: 3, unit: "ломтика" },
+      { name: "Бургерный соус", qty: 1, unit: "ст. л." },
+      { name: "Листья салата", qty: 15, unit: "г" },
     ],
     steps: [
       "Сформируй котлету и посоли снаружи.",
@@ -1086,9 +1088,9 @@ export const PRO_RECIPES: Record<string, ProRecipe> = {
   'eggs-benedict': {
     ingredients: [
       { name: "Яйца", qty: 4, unit: "шт" },
-      { name: "Английские маффины", note: "или 2 булочки" },
+      { name: "Английские маффины", qty: 2, unit: "шт" },
       { name: "Ветчина", qty: 100, unit: "г" },
-      { name: "Сливочное масло", qty: 150, unit: "г" },
+      { name: "Сливочное масло", qty: 80, unit: "г" },
       { name: "Желтки", qty: 2, unit: "шт" },
       { name: "Лимон", qty: 0.5, unit: "шт" },
       { name: "Уксус", qty: 1, unit: "ст. л." },
@@ -2031,7 +2033,7 @@ export const PRO_RECIPES: Record<string, ProRecipe> = {
       { name: "Масло сливочное", qty: 10, unit: "г" },
       { name: "Пармезан", qty: 15, unit: "г" },
       { name: "Цедра лимона и петрушка (гремолата)" },
-      { name: "Рис для подачи", qty: 120, unit: "г" },
+      { name: "Рис для подачи", qty: 70, unit: "г" },
       { name: "Мука", qty: 10, unit: "г" },
     ],
     steps: [
@@ -2195,7 +2197,7 @@ export const PRO_RECIPES: Record<string, ProRecipe> = {
   },
   'philly-cheesesteak': {
     ingredients: [
-      { name: "Говядина", qty: 500, unit: "г" },
+      { name: "Говядина", qty: 300, unit: "г" },
       { name: "Булочки", qty: 2, unit: "шт" },
       { name: "Лук", qty: 1, unit: "шт" },
       { name: "Болгарский перец", qty: 1, unit: "шт" },

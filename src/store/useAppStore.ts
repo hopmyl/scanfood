@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_PANTRY, LEGACY_DEFAULT_PANTRY } from '../data/dishes';
+import { DEFAULT_PANTRY, DISHES, LEGACY_DEFAULT_PANTRY } from '../data/dishes';
 
 /** Сравнить два списка запасов без учёта порядка */
 function samePantry(a: string[] | undefined, b: string[]): boolean {
@@ -233,16 +233,27 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
 
       addDiaryEntry: (entry) =>
-        set((state) => ({
-          diary: [
-            ...state.diary,
-            {
-              ...entry,
-              id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              updatedAt: Date.now(),
-            },
-          ],
-        })),
+        set((state) => {
+          // PRO-блюда в план — только с подпиской
+          if (
+            entry.kind === 'planned' &&
+            entry.dishId &&
+            !state.userProfile.isPro &&
+            DISHES.find((d) => d.id === entry.dishId)?.tier === 'pro'
+          ) {
+            return state;
+          }
+          return {
+            diary: [
+              ...state.diary,
+              {
+                ...entry,
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                updatedAt: Date.now(),
+              },
+            ],
+          };
+        }),
 
       removeDiaryEntry: (id) =>
         set((state) => ({ diary: state.diary.filter((e) => e.id !== id) })),

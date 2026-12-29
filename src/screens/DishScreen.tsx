@@ -28,13 +28,13 @@ import {
   PRO_DISHES_COUNT,
   type Dish,
 } from '../data/dishes';
-import { coveredBy, pantryProductsUsed } from '../lib/match';
+import { coveredBy, pantryProductsUsed, useFreshPantry } from '../lib/match';
 import { DishImage } from '../components/DishCard';
 import CookMode from '../components/CookMode';
 import PlanPicker from '../components/PlanPicker';
 import { fetchProRecipe } from '../lib/pro-client';
 import { useAppStore } from '../store/useAppStore';
-import { cn, formatAmount, formatKcal, pluralRu } from '../lib/utils';
+import { cn, formatIngredientAmount, formatKcal, pluralRu } from '../lib/utils';
 import { ymGoal } from '../lib/analytics';
 import { setPageMeta } from '../lib/page-meta';
 import { prefetchShareCard, shareDishCard } from '../lib/share-card';
@@ -66,7 +66,7 @@ export default function DishScreen() {
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
   const markCooked = useAppStore((s) => s.markCooked);
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
   // ⚠️ селектор возвращает стабильную ссылку (массив из стора),
   // производную считаем через useMemo — иначе getSnapshot не кэшируется (Zustand 5)
   const shoppingList = useAppStore((s) => s.shoppingList);
@@ -163,8 +163,11 @@ export default function DishScreen() {
   }
 
   const meta = CATEGORY_META[dish.category];
-  const maxPortions = isPro ? MAX_PORTIONS_PRO : MAX_PORTIONS_LITE;
-  const atCap = !isPro && portions >= MAX_PORTIONS_LITE;
+  const basePortions = dish.servings ?? 1;
+  /** Рецепт на несколько порций в Лайте можно уменьшить и вернуть к базе */
+  const liteMax = Math.max(MAX_PORTIONS_LITE, basePortions);
+  const maxPortions = isPro ? MAX_PORTIONS_PRO : liteMax;
+  const atCap = !isPro && portions >= liteMax;
   /** Авторское блюдо без подписки: показываем витрину вместо рецепта */
   const locked = dish.tier === 'pro' && !isPro;
   /** Полный рецепт: у PRO-блюд тексты подгружаются с сервера по подписке */
@@ -235,7 +238,7 @@ export default function DishScreen() {
   const changePortions = (delta: number) => {
     const next = portions + delta;
     if (next < 1) return;
-    if (next > maxPortions) {
+    if (delta > 0 && next > maxPortions) {
       setPortionHint(true);
       window.setTimeout(() => setPortionHint(false), 2600);
       return;
@@ -247,12 +250,8 @@ export default function DishScreen() {
    *  У блюд с базой на несколько порций (Борщ: 6) множитель относительный —
    *  при базовых порциях показываем граммовку рецепта как есть (баг-репорт 2026-12-06). */
   const scale = portions / (dish.servings ?? 1);
-  const qtyLine = (ing: { qty?: number; unit?: string; note?: string }): string => {
-    if (ing.qty !== undefined) {
-      return [formatAmount(ing.qty * scale), ing.unit].filter(Boolean).join(' ');
-    }
-    return ing.note ?? '';
-  };
+  const qtyLine = (ing: { qty?: number; unit?: string; note?: string }): string =>
+    formatIngredientAmount(ing, scale);
 
   const addOne = (ing: { name: string; qty?: number; unit?: string; note?: string }) => {
     addToShoppingList([
@@ -269,12 +268,20 @@ export default function DishScreen() {
     window.setTimeout(() => setJustAdded(false), 2000);
   };
 
-  const bjuCells = [
-    { label: 'Ккал', value: dish.kcal },
-    { label: 'Белки', value: `${dish.bju.p} г` },
-    { label: 'Жиры', value: `${dish.bju.f} г` },
-    { label: 'Углев.', value: `${dish.bju.c} г` },
-  ];
+  /** Под размытием в Лайте — заглушки, а не настоящие значения блюда */
+  const bjuCells = isPro
+    ? [
+        { label: 'Ккал', value: dish.kcal },
+        { label: 'Белки', value: `${dish.bju.p} г` },
+        { label: 'Жиры', value: `${dish.bju.f} г` },
+        { label: 'Углеводы', value: `${dish.bju.c} г` },
+      ]
+    : [
+        { label: 'Ккал', value: 400 },
+        { label: 'Белки', value: '20 г' },
+        { label: 'Жиры', value: '15 г' },
+        { label: 'Углеводы', value: '40 г' },
+      ];
 
   return (
     <div>
@@ -289,6 +296,17 @@ export default function DishScreen() {
         </Link>
         <div className="flex items-center gap-2">
           {/* «В план» — рядом с «В избранное»; статус ✓ из стора живёт при возврате на рецепт */}
+          {locked ? (
+            <Link
+              to="/pro"
+              aria-label="Добавление PRO-блюда в план откроется с PRO"
+              title="Доступно с PRO"
+              className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-card px-4 text-xs font-semibold text-ink shadow-sm transition-colors hover:bg-soft md:text-sm"
+            >
+              <Crown size={16} className="fill-current text-pro" />
+              В план
+            </Link>
+          ) : (
           <button
             type="button"
             onClick={() => setPlanOpen(true)}
@@ -304,6 +322,7 @@ export default function DishScreen() {
             {plannedInfo ? <Check size={16} strokeWidth={3} /> : <CalendarPlus size={16} className="text-accent" />}
             {plannedInfo ? 'В плане' : 'В план'}
           </button>
+          )}
           <button
             type="button"
             onClick={() => toggleFavorite(dish.id)}
@@ -436,7 +455,7 @@ export default function DishScreen() {
               )}
             >
               <Check size={12} strokeWidth={3} className="shrink-0 min-[430px]:h-[13px] min-[430px]:w-[13px]" />
-              {eatenToday ? 'Отмечено · в дневнике' : 'Отметить, что приготовил'}
+              {eatenToday ? 'Отмечено · в дневнике' : 'Приготовлено'}
             </button>
           </>
         )}
@@ -550,7 +569,11 @@ export default function DishScreen() {
           <div>
             <p className="text-sm font-semibold text-ink">Порции</p>
             <p className="mt-0.5 text-[11px] text-ink-2">
-              {isPro ? 'Ингредиенты пересчитаются автоматически' : 'В Лайте — до 2 человек, в PRO — до 12 человек'}
+              {isPro
+                ? 'Ингредиенты пересчитаются автоматически'
+                : basePortions > MAX_PORTIONS_LITE
+                  ? `Рецепт на ${basePortions} ${pluralRu(basePortions, 'порцию', 'порции', 'порций')}. В Лайте можно уменьшить, в PRO — до 12`
+                  : 'В Лайте — до 2 человек, в PRO — до 12 человек'}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -579,7 +602,7 @@ export default function DishScreen() {
         {portionHint && (
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-accent-ink">
             <Crown size={12} className="fill-current" />
-            Больше 2 порций — в PRO: пересчёт ингредиентов и КБЖУ без размытия
+            Больше {liteMax} {pluralRu(liteMax, 'порции', 'порций', 'порций')} — в PRO: пересчёт ингредиентов и КБЖУ без размытия
           </p>
         )}
       </section>
@@ -727,7 +750,7 @@ export default function DishScreen() {
         <CookMode dish={full} onClose={() => setCookOpen(false)} onCooked={handleCookedFromKitchen} />
       )}
       {/* Пикер «В план»: день / приём пищи / недостающие продукты в Покупки */}
-      {planOpen && (
+      {planOpen && !locked && (
         <PlanPicker dish={dish} portions={portions} scale={portions / (dish.servings ?? 1)} onClose={() => setPlanOpen(false)} />
       )}
     </div>

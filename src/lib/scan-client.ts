@@ -26,7 +26,7 @@
  * как аноним (пользователь перелогинится в Профиле).
  */
 
-import { clearToken, getToken } from './auth-client';
+import { apiBase, clearToken, getToken } from './auth-client';
 
 /** Распознанный продукт с уверенностью модели */
 export interface DetectedProduct {
@@ -421,4 +421,71 @@ export async function scanProducts(dataUrl: string): Promise<ScanOutcome> {
 
   const failed = attempts.find((a) => !a.ok && a.reason === 'failed');
   return failed ?? { ok: false, reason: 'unavailable', detail: null };
+}
+
+export interface ReceiptQuota {
+  left: number;
+  limit: number;
+  resetsAt: string;
+}
+
+/**
+ * Распознавание кассового чека. Отдельный адрес /api/scan-receipt: старый сервер
+ * без режима чека ответит 404 и не спишет обычный скан продуктов.
+ */
+export async function scanReceipt(
+  dataUrl: string,
+): Promise<ScanOutcome & { receipt?: ReceiptQuota }> {
+  const token = getToken();
+  if (!token) return { ok: false, reason: 'failed', detail: 'войдите в аккаунт, чтобы сканировать чек' };
+  // Тот же сервер, что ведёт аккаунт и квоту
+  const url = `${apiBase()}/api/scan-receipt`;
+  let res: Response;
+  try {
+    res = await postJson(url, { image: dataUrl }, ENDPOINT_TIMEOUT, { Authorization: `Bearer ${token}` });
+  } catch (err) {
+    const timeout = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      reason: 'failed',
+      detail: timeout ? 'сервер не ответил за 45 с' : 'нет связи с сервером распознавания',
+    };
+  }
+  if (res.status === 404 || res.status === 405 || res.status === 501) {
+    return { ok: false, reason: 'unavailable', detail: null };
+  }
+  const data = (await res.json().catch(() => ({}))) as ScanErrBody & {
+    mode?: string;
+    receipt?: ReceiptQuota;
+  };
+  if (res.status === 429 && data.error === 'quota') {
+    return {
+      ok: false,
+      reason: 'quota',
+      planLabel: typeof data.planLabel === 'string' ? data.planLabel : 'Лайт',
+      limit: typeof data.limit === 'number' ? data.limit : 1,
+      resetsAt: typeof data.resetsAt === 'string' ? data.resetsAt : '',
+      trialActive: data.trial?.active === true,
+      anon: false,
+      detail: null,
+    };
+  }
+  if (res.status === 401) {
+    return { ok: false, reason: 'failed', detail: 'сессия истекла — войдите в аккаунт заново' };
+  }
+  if (!res.ok || data.mode !== 'receipt') {
+    let detail =
+      data.error === 'no_ingredients'
+        ? 'в чеке не нашлось продуктов'
+        : typeof data.detail === 'string'
+          ? data.detail.slice(0, 160)
+          : `скан чека ${res.status}`;
+    if (data.error !== 'rate_limited' && (res.status === 429 || /429|Too many requests|rate.?limit/i.test(detail))) {
+      detail = 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+    }
+    return { ok: false, reason: 'failed', detail };
+  }
+  const products = productsFromEndpoint(data);
+  if (products.length === 0) return { ok: false, reason: 'failed', detail: 'в чеке не нашлось продуктов' };
+  return { ok: true, products, via: url, anon: null, receipt: data.receipt };
 }

@@ -85,7 +85,7 @@ export function buildRecipeJsonLd(dish, steps, ingredientLines, categoryMeta = {
     };
   }
   const servings = dish.servings ?? 1;
-  data.recipeYield = servings === 1 ? '1 порция' : `${servings} порций`;
+  data.recipeYield = `${servings} ${servings === 1 ? 'порция' : servings < 5 ? 'порции' : 'порций'}`;
   if (ingredientLines.length) data.recipeIngredient = ingredientLines;
   if (steps.length) {
     data.recipeInstructions = steps.map((text) => ({

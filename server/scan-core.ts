@@ -30,6 +30,24 @@ export const SCAN_PROMPT =
   'Ответ — СТРОГО валидный JSON без markdown-обёрток: ' +
   '{"ingredients": [{"name": "сыр", "confidence": "high"}, {"name": "сметана", "confidence": "medium"}]}';
 
+/** Промпт распознавания кассового чека */
+const RECEIPT_PROMPT =
+  'Ты — модуль распознавания кассовых чеков в приложении для готовки. ' +
+  'Прочитай фото кассового чека из продуктового магазина и перечисли купленные продукты питания. ' +
+  'Расшифруй сокращения и убери бренды, вес, объём, жирность и цены ' +
+  '(например, «Мол. Простоквашино 2,5% 930мл» → «молоко», «Филе кур. грудки охл.» → «куриное филе»). ' +
+  'Правила: до 20 наименований; по-русски; именительный падеж; ' +
+  'множественное число, где уместно (помидоры, яйца, огурцы); ' +
+  'пропускай пакеты, бытовую химию, косметику, корм для животных и другие непродукты; ' +
+  'не придумывай товары, которых нет в чеке; без пояснений и комментариев. ' +
+  'Для каждого продукта оцени уверенность: "high" — строка чека прочитана уверенно; ' +
+  '"medium" — строка неразборчива или неоднозначна. ' +
+  'Если на фото нет чека или продуктов в нём нет, верни пустой список. ' +
+  'Ответ — СТРОГО валидный JSON без markdown-обёрток: ' +
+  '{"ingredients": [{"name": "молоко", "confidence": "high"}, {"name": "яйца", "confidence": "medium"}]}';
+
+const RECEIPT_MAX_ITEMS = 20;
+
 /** Распознанный продукт с уверенностью модели */
 export interface DetectedProduct {
   name: string;
@@ -40,7 +58,7 @@ export interface DetectedProduct {
  * Парсит ответ модели. Терпим к формату: принимает и новые объекты
  * {name, confidence}, и старые строки — так ответ старой модели не уронит API.
  */
-export function extractProducts(raw: string): DetectedProduct[] {
+export function extractProducts(raw: string, maxItems = 12): DetectedProduct[] {
   if (!raw) return [];
   // Убираем возможные markdown-обёртки ```json ... ```
   let text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
@@ -78,7 +96,7 @@ export function extractProducts(raw: string): DetectedProduct[] {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ name, confidence });
-    if (out.length >= 12) break;
+    if (out.length >= maxItems) break;
   }
   return out;
 }
@@ -122,7 +140,7 @@ async function with429Retry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
 }
 
 /** z-ai-web-dev-sdk — vision через createVision */
-async function scanWithZai(imageDataUrl: string): Promise<DetectedProduct[]> {
+async function scanWithZai(imageDataUrl: string, receipt = false): Promise<DetectedProduct[]> {
   const { default: ZAI } = await import('z-ai-web-dev-sdk');
   const zai = await ZAI.create();
 
@@ -134,7 +152,7 @@ async function scanWithZai(imageDataUrl: string): Promise<DetectedProduct[]> {
           {
             role: 'user',
             content: [
-              { type: 'text', text: SCAN_PROMPT },
+              { type: 'text', text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT },
               { type: 'image_url', image_url: { url: imageDataUrl } },
             ],
           },
@@ -148,11 +166,11 @@ async function scanWithZai(imageDataUrl: string): Promise<DetectedProduct[]> {
   ]);
 
   const content: string = completion?.choices?.[0]?.message?.content ?? '';
-  return extractProducts(content);
+  return extractProducts(content, receipt ? RECEIPT_MAX_ITEMS : 12);
 }
 
 /** Google AI Studio (Gemini Flash) — бесплатный тариф */
-async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> {
+async function scanWithGemini(imageDataUrl: string, receipt = false): Promise<DetectedProduct[]> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error('GEMINI_API_KEY is not set');
 
@@ -176,10 +194,10 @@ async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> 
         body: JSON.stringify({
           contents: [
             {
-              parts: [{ text: SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }],
+              parts: [{ text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }],
             },
           ],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 512 },
+          generationConfig: { temperature: 0.2, maxOutputTokens: receipt ? 2000 : 512 },
         }),
       },
     );
@@ -194,19 +212,19 @@ async function scanWithGemini(imageDataUrl: string): Promise<DetectedProduct[]> 
       }
     )?.candidates?.[0]?.content?.parts;
     const text = (parts ?? []).map((p) => p.text ?? '').join('');
-    return extractProducts(text);
+    return extractProducts(text, receipt ? RECEIPT_MAX_ITEMS : 12);
   } finally {
     clearTimeout(timer);
   }
 }
 
 /** Точка входа: распознать продукты на фото (data:image/...;base64,…) */
-export async function scanIngredients(imageDataUrl: string): Promise<DetectedProduct[]> {
+export async function scanIngredients(imageDataUrl: string, receipt = false): Promise<DetectedProduct[]> {
   const provider = resolveScanProvider();
   try {
     return provider === 'gemini'
-      ? await scanWithGemini(imageDataUrl)
-      : await scanWithZai(imageDataUrl);
+      ? await scanWithGemini(imageDataUrl, receipt)
+      : await scanWithZai(imageDataUrl, receipt);
   } catch (err) {
     console.error(`[scan-core] provider=${provider} error:`, errMsg(err));
     throw err;

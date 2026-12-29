@@ -43,7 +43,7 @@ function sendJson(res: ServerResponse, status: number, data: unknown): void {
   res.end(payload);
 }
 
-async function handleScan(req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handleScan(req: IncomingMessage, res: ServerResponse, receipt = false): Promise<void> {
   let body: { image?: unknown };
   try {
     body = JSON.parse(await readBody(req));
@@ -59,13 +59,14 @@ async function handleScan(req: IncomingMessage, res: ServerResponse): Promise<vo
   }
 
   try {
-    const products = await scanIngredients(image);
+    const products = await scanIngredients(image, receipt);
     if (products.length === 0) {
       sendJson(res, 502, { error: 'no_ingredients' });
       return;
     }
     // ingredients — плоские имена (обратная совместимость), products — с уверенностью
     sendJson(res, 200, {
+      ...(receipt ? { mode: 'receipt' } : {}),
       ingredients: products.map((p) => p.name),
       products,
     });
@@ -105,6 +106,17 @@ function attach(middlewares: {
       return;
     }
     handleScan(req, res).catch((e) => {
+      console.error('[scan-api] fatal:', e);
+      sendJson(res, 500, { error: 'internal' });
+    });
+  });
+
+  middlewares.use('/api/scan-receipt', (req, res) => {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'method_not_allowed' });
+      return;
+    }
+    handleScan(req, res, true).catch((e) => {
       console.error('[scan-api] fatal:', e);
       sendJson(res, 500, { error: 'internal' });
     });

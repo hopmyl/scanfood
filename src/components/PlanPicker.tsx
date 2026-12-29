@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { CalendarPlus, Check, ShoppingCart, X } from 'lucide-react';
 import type { Dish } from '../data/dishes';
 import type { MealSlot } from '../store/useAppStore';
-import { coveredBy } from '../lib/match';
+import { coveredBy, useFreshPantry } from '../lib/match';
 import { useAppStore } from '../store/useAppStore';
-import { cn, formatAmount, isoInDays } from '../lib/utils';
+import { cn, formatIngredientAmount, isoInDays } from '../lib/utils';
 
 const MEAL_LABELS: Record<MealSlot, string> = {
   breakfast: 'Завтрак',
@@ -68,7 +68,8 @@ export default function PlanPicker({
 }) {
   const addDiaryEntry = useAppStore((s) => s.addDiaryEntry);
   const addToShoppingList = useAppStore((s) => s.addToShoppingList);
-  const pantry = useAppStore((s) => s.pantry);
+  const pantry = useFreshPantry();
+  const shoppingList = useAppStore((s) => s.shoppingList);
 
   const days = useMemo(() => dayOptions(), []);
   const [dayOffset, setDayOffset] = useState(0);
@@ -78,15 +79,17 @@ export default function PlanPicker({
   const [toShopping, setToShopping] = useState(true);
   const [added, setAdded] = useState(false);
 
-  const missingCount = useMemo(
-    () =>
-      hasIngredients
-        ? dish.ingredients.filter((i) => !coveredBy(i.name, pantry)).length
-        : 0,
-    [dish, pantry, hasIngredients],
-  );
+  /** Считаем только то, что реально добавится: уже лежащее в Покупках не дублируется */
+  const { missingCount, listedCount } = useMemo(() => {
+    if (!hasIngredients) return { missingCount: 0, listedCount: 0 };
+    const listed = new Set(shoppingList.map((i) => i.name.toLowerCase()));
+    const missing = dish.ingredients.filter((i) => !coveredBy(i.name, pantry));
+    const fresh = missing.filter((i) => !listed.has(i.name.toLowerCase())).length;
+    return { missingCount: fresh, listedCount: missing.length - fresh };
+  }, [dish, pantry, shoppingList, hasIngredients]);
 
   const confirm = () => {
+    if (dish.tier === 'pro' && !useAppStore.getState().userProfile.isPro) return;
     const date = isoInDays(dayOffset);
     addDiaryEntry({
       date,
@@ -104,9 +107,7 @@ export default function PlanPicker({
         .filter((i) => !coveredBy(i.name, pantry))
         .map((i) => ({
           name: i.name,
-          qty: i.qty !== undefined
-            ? [formatAmount(i.qty * scale), i.unit].filter(Boolean).join(' ')
-            : i.note,
+          qty: formatIngredientAmount(i, scale) || undefined,
           dishId: dish.id,
         }));
       if (items.length > 0) addToShoppingList(items);
@@ -209,8 +210,10 @@ export default function PlanPicker({
               Добавить недостающие продукты в Покупки
               <span className="block text-[11px] text-ink-2 tabular-nums">
                 {missingCount > 0
-                  ? `не хватает ${missingCount} — добавятся с количеством на ${portions} порц.`
-                  : 'всё есть в запасах'}
+                  ? `не хватает ${missingCount} — добавятся с количеством на ${portions} порц.${listedCount > 0 ? ` · уже в списке: ${listedCount}` : ''}`
+                  : listedCount > 0
+                    ? 'всё недостающее уже в списке покупок'
+                    : 'всё есть в запасах'}
               </span>
             </span>
             <ShoppingCart size={15} className="ml-auto shrink-0 text-ink-3" />

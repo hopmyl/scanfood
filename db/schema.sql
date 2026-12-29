@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS scan_usage (
   PRIMARY KEY (user_id, week_start)
 );
 
+-- Отдельный недельный счётчик сканов чека (создаётся и в api/scan.ts)
+CREATE TABLE IF NOT EXISTS receipt_usage (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week_start date NOT NULL,
+  count      integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, week_start)
+);
+
 -- Журнал действий админки (аудит смен тарифов/блокировок)
 CREATE TABLE IF NOT EXISTS admin_log (
   id         bigserial PRIMARY KEY,

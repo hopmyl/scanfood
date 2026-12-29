@@ -57,7 +57,7 @@ export default function ProfileScreen() {
     {
       icon: InfinityIcon,
       title: 'ИИ-скан + чек одним фото',
-      text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} продуктов и ${FREE_RECEIPT_SCANS_LIMIT} скан чека в неделю. PRO: ${PRO_SCANS_LIMIT} сканов в неделю и чек одним фото — 15–20 продуктов сразу в Кладовую`,
+      text: `Лайт: ${FREE_SCANS_LIMIT} ${pluralRu(FREE_SCANS_LIMIT, 'скан', 'скана', 'сканов')} продуктов и ${FREE_RECEIPT_SCANS_LIMIT} скан чека в неделю. PRO: ${PRO_SCANS_LIMIT} сканов продуктов и ${PRO_SCANS_LIMIT} сканов чека в неделю — до 20 продуктов из чека в Кладовую`,
     },
     {
       icon: CookingPot,
@@ -182,13 +182,13 @@ export default function ProfileScreen() {
         {cookedFromPantry > 0 ? (
           <>
             <p className="mt-1 text-2xl font-bold text-good">
-              ~{(cookedFromPantry * 180).toLocaleString('ru-RU')} ₽
-              <span className="ml-1 text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
+              ~{(cookedFromPantry * 180).toLocaleString('ru-RU')} ₽{' '}
+              <span className="text-sm font-medium text-ink-3">продуктов спасено от порчи</span>
             </p>
             <p className="mt-1 text-xs text-ink-2">
               Приготовлено из запасов: {cookedFromPantry}{' '}
               {pluralRu(cookedFromPantry, 'блюдо', 'блюда', 'блюд')} — оценка ~180 ₽ продуктов на
-              порцию. После такой цифры подписку отменять жалко.
+              порцию.
             </p>
           </>
         ) : (
@@ -284,7 +284,10 @@ export default function ProfileScreen() {
             <span className="text-sm font-medium text-ink">
               Избранное
               {favoritesCount > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-ink-2">({favoritesCount})</span>
+                <>
+                  {' '}
+                  <span className="ml-0.5 text-xs font-normal text-ink-2">({favoritesCount})</span>
+                </>
               )}
             </span>
           </span>

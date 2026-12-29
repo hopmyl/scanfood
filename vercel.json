@@ -13,6 +13,7 @@
     { "source": "/api/auth-yandex-callback", "destination": "/api/auth-yandex?route=callback" },
     { "source": "/api/pay-robokassa", "destination": "/api/pay?route=robokassa" },
     { "source": "/api/pay-robokassa-result", "destination": "/api/pay-webhook?route=robokassa" },
+    { "source": "/api/scan-receipt", "destination": "/api/scan?route=receipt" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

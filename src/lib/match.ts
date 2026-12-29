@@ -11,6 +11,25 @@ import {
   isBaseIngredient,
   type Dish,
 } from '../data/dishes';
+import { useMemo } from 'react';
+import { useAppStore } from '../store/useAppStore';
+import { daysLeft } from './utils';
+
+/** Запасы без просроченных продуктов — только из них подбираем рецепты */
+export function freshPantry(pantry: string[], expiry: Record<string, string>): string[] {
+  return pantry.filter((name) => {
+    const iso = expiry[name];
+    if (!iso) return true;
+    const days = daysLeft(iso);
+    return days === null || days >= 0;
+  });
+}
+
+export function useFreshPantry(): string[] {
+  const pantry = useAppStore((s) => s.pantry);
+  const expiry = useAppStore((s) => s.pantryExpiry);
+  return useMemo(() => freshPantry(pantry, expiry), [pantry, expiry]);
+}
 
 /**
  * Пасты — «ложные друзья» макарон: арахисовая/томатная/кунжутная паста и
@@ -40,8 +59,46 @@ export function coveredBy(ingredientName: string, available: string[]): boolean 
       );
     }
     const an = a.toLowerCase();
-    return n.includes(an) || an.includes(n);
+    if (n.includes(an) || an.includes(n)) return true;
+    const alias = rawProductAlias(an);
+    return alias !== null && !isPaste && canonicalProduct(n) === alias;
   });
+}
+
+/** Продукты, которые можно узнать по свободному названию («куриное бедро без кости») */
+const RAW_ALIAS_PRODUCTS = new Set([
+  'Курица', 'Говядина', 'Свинина', 'Баранина', 'Яйца', 'Молоко', 'Сливки', 'Йогурт',
+  'Творог', 'Сметана', 'Кефир', 'Картофель', 'Морковь', 'Свёкла', 'Лук', 'Чеснок',
+  'Помидоры', 'Огурцы', 'Кабачки', 'Баклажаны', 'Болгарский перец', 'Лосось',
+  'Креветки', 'Тунец', 'Шампиньоны', 'Яблоко', 'Банан',
+]);
+/** Производные и субпродукты не заменяют основной продукт */
+const RAW_ALIAS_EXCLUDE_RE =
+  /масл|уксус|мук|сок|бульон|соус|фарш|печен|желудк|сердц|сгущ|кокос|паст|крахмал|пюре|чипс|суш[её]н|порош|индей|утк|утин|кролик|или|,/;
+
+const rawAliasCache = new Map<string, string | null>();
+
+function rawProductAlias(raw: string): string | null {
+  const cached = rawAliasCache.get(raw);
+  if (cached !== undefined) return cached;
+  let alias: string | null = null;
+  if (!RAW_ALIAS_EXCLUDE_RE.test(raw)) {
+    const name = canonicalProduct(raw);
+    const prod = name ? PRODUCT_BY_NAME.get(name.toLowerCase()) : undefined;
+    // Ключ должен начинать слово: «лук», но не случайное совпадение внутри слова
+    if (/говяж/.test(raw)) {
+      alias = 'Говядина';
+    } else if (
+      name &&
+      prod &&
+      RAW_ALIAS_PRODUCTS.has(name) &&
+      prod.keys.some((k) => new RegExp(`(^|[^а-яё])${k}`).test(raw))
+    ) {
+      alias = name;
+    }
+  }
+  rawAliasCache.set(raw, alias);
+  return alias;
 }
 
 /** Ингредиенты, участвующие в подборе (без соли/специй/масла) */
@@ -101,6 +158,14 @@ export function matchDishes(available: string[]): MatchResult {
     }
   }
 
+  // Не предлагаем добавить продукт, который уже лежит в запасах
+  const owned = new Set(
+    available.map((a) => {
+      const an = a.toLowerCase();
+      return PRODUCT_BY_NAME.has(an) ? an : (rawProductAlias(an) ?? an).toLowerCase();
+    }),
+  );
+
   const missingGroups: MissingGroup[] = [...missingMap.entries()]
     .map(([ingredient, dishes]) => ({
       ingredient,
@@ -110,6 +175,7 @@ export function matchDishes(available: string[]): MatchResult {
     // Не предлагаем «добавь отбивные → откроется отбивная» и прочий шум
     .filter((g) => !isTrivialHeroMissing(g.ingredient, g.dishes))
     .filter((g) => !UMBRELLA_PRODUCTS.has(g.ingredient))
+    .filter((g) => !owned.has(g.ingredient.toLowerCase()))
     // Сначала то, что открывает больше рецептов; одиночки — только полка/частые продукты
     .filter((g) => g.dishes.length >= 2 || SHELF_POOL.includes(g.ingredient))
     .sort((a, b) => b.dishes.length - a.dishes.length || a.ingredient.localeCompare(b.ingredient, 'ru'));
@@ -153,8 +219,18 @@ export function emojiFor(ingredientName: string): string {
  * Берём самое длинное совпадение ключа, чтобы «арахисовая паста» не
  * схлопывалась в макаронную «Паста».
  */
+const canonicalCache = new Map<string, string | null>();
+
 export function canonicalProduct(ingredientName: string): string | null {
   const n = ingredientName.toLowerCase();
+  const cached = canonicalCache.get(n);
+  if (cached !== undefined) return cached;
+  const result = findCanonicalProduct(n);
+  canonicalCache.set(n, result);
+  return result;
+}
+
+function findCanonicalProduct(n: string): string | null {
   const isPaste = PASTE_INGREDIENT_RE.test(n);
   let best: { name: string; score: number } | null = null;
   for (const p of FRIDGE_PRODUCTS) {
