@@ -674,11 +674,17 @@ function adminPasswordOk(given: string | undefined): boolean {
 /**
  * Тёплый инстанс держит одно соединение. Раньше каждый POST открывал Postgres
  * заново и сразу вызывал sql.end(), поэтому обновление списка снова платило
- * холодный connect (потолок connect_timeout 20 с).
+ * холодный connect. После паузы сокет на замороженном инстансе может быть уже
+ * мёртвым: без клиентского срока запрос ждёт до maxDuration 60 с, а браузер
+ * показывает Failed to fetch. Короткий ping, connect_timeout и max_lifetime
+ * обрывают такое ожидание и открывают соединение заново.
  */
 let adminSql: postgres.Sql | null = null;
 let adminSqlUrl = '';
 let adminSchemaReady = false;
+
+const ADMIN_PING_MS = 3000;
+const ADMIN_QUERY_MS = 8000;
 
 function db(): postgres.Sql | null {
   const url = process.env.DATABASE_URL?.trim();
@@ -691,7 +697,16 @@ function db(): postgres.Sql | null {
     stale.end({ timeout: 1 }).catch(() => {});
   }
   adminSqlUrl = url;
-  adminSql = postgres(url, { max: 1, idle_timeout: 20, connect_timeout: 20, prepare: false });
+  adminSql = postgres(url, {
+    max: 1,
+    idle_timeout: 10,
+    max_lifetime: 60,
+    connect_timeout: 8,
+    keep_alive: 10,
+    prepare: false,
+    fetch_types: false,
+    connection: { statement_timeout: ADMIN_QUERY_MS, lock_timeout: 3000 },
+  });
   return adminSql;
 }
 
@@ -701,7 +716,49 @@ function dropAdminSql(sql: postgres.Sql): void {
     adminSqlUrl = '';
     adminSchemaReady = false;
   }
-  sql.end({ timeout: 5 }).catch(() => {});
+  sql.end({ timeout: 2 }).catch(() => {});
+}
+
+/** Срок на стороне функции: statement_timeout через pooler может не доехать. */
+function queryTimeout<T>(promise: Promise<T>, ms: number, sql?: postgres.Sql): Promise<T> {
+  let settled = false;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (sql) dropAdminSql(sql);
+      reject(new Error('admin_timeout'));
+    }, ms);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+async function openAdminSql(): Promise<postgres.Sql | null> {
+  let sql = db();
+  if (!sql) return null;
+  try {
+    await queryTimeout(sql`select 1 as ok`, ADMIN_PING_MS, sql);
+    return sql;
+  } catch {
+    dropAdminSql(sql);
+    sql = db();
+    if (!sql) return null;
+    await queryTimeout(sql`select 1 as ok`, ADMIN_QUERY_MS, sql);
+    return sql;
+  }
 }
 
 /** Таблицы и колонки, без которых list, set_plan, set_trial и вход не работают. */
@@ -1075,15 +1132,34 @@ function adminHtml(): string {
 
   function api(action, extra) {
     var body = Object.assign({ action: action }, extra || {});
-    return fetch('/api/admin', {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timedOut = false;
+    var timer = setTimeout(function () {
+      timedOut = true;
+      if (ctrl) ctrl.abort();
+    }, 12000);
+    var opts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-password': pwEl.value },
       body: JSON.stringify(body)
-    }).then(function (r) {
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch('/api/admin', opts).then(function (r) {
+      clearTimeout(timer);
       return r.json().catch(function () { return { error: 'bad_response' }; }).then(function (j) {
         return { status: r.status, json: j };
       });
+    }).catch(function (e) {
+      clearTimeout(timer);
+      var err = new Error(timedOut ? 'timeout' : ((e && e.message) || 'network'));
+      err.code = timedOut ? 'timeout' : 'network';
+      throw err;
     });
+  }
+
+  function netMessage(e) {
+    if (e && e.code === 'timeout') return 'Сервер не ответил за 12 секунд. Нажмите «Войти» ещё раз.';
+    return 'Нет ответа от сервера. Нажмите «Войти» ещё раз.';
   }
 
   function kpiHtml(users) {
@@ -1263,18 +1339,18 @@ function adminHtml(): string {
           payload.months = Number(monthsEl.value) || 1;
         }
         el.disabled = true;
-        api('set_plan', payload).then(afterMutation).finally(function () { el.disabled = false; });
+        api('set_plan', payload).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); }).finally(function () { el.disabled = false; });
       });
     });
     tblEl.querySelectorAll('input[data-act=quota]').forEach(function (el) {
       el.addEventListener('change', function () {
         var v = el.value.trim();
-        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(afterMutation);
+        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
       });
     });
     tblEl.querySelectorAll('button[data-act=trial]').forEach(function (el) {
       el.addEventListener('click', function () {
-        api('set_trial', { user_id: el.getAttribute('data-id'), days: Number(el.getAttribute('data-val')) }).then(afterMutation);
+        api('set_trial', { user_id: el.getAttribute('data-id'), days: Number(el.getAttribute('data-val')) }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
       });
     });
     tblEl.querySelectorAll('button[data-act=blocked]').forEach(function (el) {
@@ -1285,7 +1361,7 @@ function adminHtml(): string {
           ? ('Заблокировать ' + email + '?')
           : ('Разблокировать ' + email + '?'));
         if (!ok) return;
-        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: willBlock }).then(afterMutation);
+        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: willBlock }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
       });
     });
   }
@@ -1306,7 +1382,11 @@ function adminHtml(): string {
   }
 
   function reloadList(quiet) {
-    return api('list').then(function (res) {
+    if (!quiet) say('Загрузка…');
+    return api('list').catch(function (e) {
+      if (e && e.code === 'timeout') throw e;
+      return api('list');
+    }).then(function (res) {
       if (res.status === 401 || res.status === 403) {
         setSession(false);
         tblEl.innerHTML = '';
@@ -1314,12 +1394,14 @@ function adminHtml(): string {
       }
       if (res.json.error === 'admin_not_configured') return say('ADMIN_PASSWORD не задан в env Vercel', 'bad');
       if (res.json.error === 'db_not_configured') return say('DATABASE_URL не задан в env Vercel', 'bad');
+      if (res.json.error === 'db_unavailable') return say('База сейчас недоступна. Нажмите «Войти» ещё раз.', 'bad');
+      if (res.json.error === 'admin_timeout') return say('Сервер не успел загрузить список. Нажмите «Войти» ещё раз.', 'bad');
       if (res.status !== 200 || res.json.error) {
         return say('Ошибка: ' + (res.json.error || res.status), 'bad');
       }
       applyUsers(res.json.users || []);
       if (!quiet) say('Загружено ' + allUsers.length + ' · ' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК', 'ok');
-    }).catch(function (e) { say('Сеть: ' + e.message, 'bad'); });
+    }).catch(function (e) { say(netMessage(e), 'bad'); });
   }
 
   function load() { reloadList(false); }
@@ -1382,7 +1464,12 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     return sendJson(res, 503, { error: 'admin_not_configured' });
   }
 
-  const sql = db();
+  let sql: postgres.Sql | null;
+  try {
+    sql = await openAdminSql();
+  } catch (e) {
+    return sendJson(res, 503, { error: 'db_unavailable', detail: errMsg(e).slice(0, 200) });
+  }
   if (!sql) return sendJson(res, 503, { error: 'db_not_configured' });
 
   if (!adminPasswordOk(pwGiven)) {
@@ -1394,15 +1481,15 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
     );
     try {
-      await ensureAdminSchema(sql);
+      await queryTimeout(ensureAdminSchema(sql), ADMIN_QUERY_MS, sql);
       const winIso = new Date(Date.now() - ADMIN_BURST.windowMs).toISOString();
-      const g = await sql`
+      const g = await queryTimeout(sql`
         INSERT INTO admin_guard (ip_hash, failed, last_at)
         VALUES (${ipHash}, 1, now())
         ON CONFLICT (ip_hash) DO UPDATE SET
           failed = CASE WHEN admin_guard.last_at < ${winIso} THEN 1 ELSE admin_guard.failed + 1 END,
           last_at = now()
-        RETURNING failed`;
+        RETURNING failed`, ADMIN_QUERY_MS, sql);
       const failed = Number((g[0] as { failed: number } | undefined)?.failed ?? 1);
       if (failed > ADMIN_BURST.max) {
         return sendJson(res, 429, {
@@ -1422,7 +1509,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       clientIp(req.headers),
       process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
     );
-    await sql`DELETE FROM admin_guard WHERE ip_hash = ${ipHashOk}`;
+    await queryTimeout(sql`DELETE FROM admin_guard WHERE ip_hash = ${ipHashOk}`, ADMIN_QUERY_MS, sql);
   } catch {
     /* не критично */
   }
@@ -1437,28 +1524,31 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   try {
-    await ensureAdminSchema(sql);
+    await queryTimeout(ensureAdminSchema(sql), ADMIN_QUERY_MS, sql);
     switch (body.action) {
       case 'list': {
         const week = mskWeekStart();
-        const rows = await sql`
+        // Один проход по paid-платежам вместо LATERAL на каждую строку users.
+        // Колонки last_paid_* те же, что после #48.
+        const rows = await queryTimeout(sql`
           SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.created_at, u.trial_ends_at, u.paid_until,
                  COALESCE(s.count, 0) AS used,
                  pay.amount AS last_paid_amount,
                  pay.paid_at AS last_paid_at
           FROM users u
           LEFT JOIN scan_usage s ON s.user_id = u.id AND s.week_start = ${week}
-          LEFT JOIN LATERAL (
-            SELECT p.amount,
+          LEFT JOIN (
+            SELECT DISTINCT ON (p.user_id)
+                   p.user_id,
+                   p.amount,
                    COALESCE(p.updated_at, p.created_at) AS paid_at
             FROM payments p
-            WHERE p.user_id = u.id
-              AND p.status = 'paid'
-            ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
-            LIMIT 1
-          ) pay ON true
+            WHERE p.status = 'paid'
+              AND p.user_id IS NOT NULL
+            ORDER BY p.user_id, COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+          ) pay ON pay.user_id = u.id
           ORDER BY u.created_at DESC
-          LIMIT 500`;
+          LIMIT 500`, ADMIN_QUERY_MS, sql);
         const users = (rows as unknown as Array<{
           id: string;
           email: string;
@@ -1529,13 +1619,13 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         if (typeof body.months === 'number' && Number.isFinite(body.months) && body.months >= 0 && body.months <= 36) {
           months = Math.floor(body.months);
         }
-        const upd = await sql`
+        const upd = await queryTimeout(sql`
           UPDATE users
           SET plan = ${plan},
               paid_until = CASE WHEN ${plan} = 'lite' THEN NULL ELSE now() + (${months} * interval '1 month') END,
               plan_updated_at = now()
           WHERE id = ${uid}
-          RETURNING id`;
+          RETURNING id`, ADMIN_QUERY_MS, sql);
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, plan, months });
       }
@@ -1551,8 +1641,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         } else if (body.quota !== null && body.quota !== undefined && body.quota !== '') {
           return sendJson(res, 400, { error: 'bad_quota' });
         }
-        const upd = await sql`
-          UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`;
+        const upd = await queryTimeout(sql`
+          UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`, ADMIN_QUERY_MS, sql);
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, quota_override: override });
       }
@@ -1563,8 +1653,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           return sendJson(res, 400, { error: 'bad_user_id' });
         }
         const blocked = body.blocked === true;
-        const upd = await sql`
-          UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`;
+        const upd = await queryTimeout(sql`
+          UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`, ADMIN_QUERY_MS, sql);
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, blocked });
       }
@@ -1583,14 +1673,14 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         }
         // days=0 → снять пробный (NULL); days>0 → считаем от более поздней из
         // (текущий конец, сейчас): активный продлевается, истекший назначается заново
-        const upd = await sql`
+        const upd = await queryTimeout(sql`
           UPDATE users SET trial_ends_at = CASE
             WHEN ${days}::int <= 0 THEN NULL
             ELSE GREATEST(COALESCE(trial_ends_at, 'epoch'::timestamptz), now())
                  + make_interval(days => ${days}::int)
           END
           WHERE id = ${uid}
-          RETURNING trial_ends_at`;
+          RETURNING trial_ends_at`, ADMIN_QUERY_MS, sql);
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         const newEnd = (upd[0] as { trial_ends_at: Date | string | null }).trial_ends_at;
         return sendJson(res, 200, {
@@ -1606,6 +1696,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     }
   } catch (err) {
     dropAdminSql(sql);
-    return sendJson(res, 500, { error: 'admin_failed', detail: errMsg(err).slice(0, 200) });
+    const msg = errMsg(err);
+    if (msg === 'admin_timeout') return sendJson(res, 504, { error: 'admin_timeout' });
+    return sendJson(res, 500, { error: 'admin_failed', detail: msg.slice(0, 200) });
   }
 }
