@@ -676,14 +676,16 @@ function adminPasswordOk(given: string | undefined): boolean {
  * заново и сразу вызывал sql.end(), поэтому обновление списка снова платило
  * холодный connect. После паузы сокет на замороженном инстансе может быть уже
  * мёртвым: без клиентского срока запрос ждёт до maxDuration 60 с, а браузер
- * показывает Failed to fetch. Короткий ping, connect_timeout и max_lifetime
- * обрывают такое ожидание и открывают соединение заново.
+ * показывает Failed to fetch. Ping отличает мёртвый сокет, соединение
+ * открывается заново, и список пользователей возвращается. Срок запроса —
+ * только запасной выход, если база так и не ответила.
  */
 let adminSql: postgres.Sql | null = null;
 let adminSqlUrl = '';
 let adminSchemaReady = false;
 
-const ADMIN_PING_MS = 3000;
+/** Ping ждёт столько же, сколько обычный запрос: холодный Neon раньше отвечал за ~4 с. */
+const ADMIN_PING_MS = 8000;
 const ADMIN_QUERY_MS = 8000;
 
 function db(): postgres.Sql | null {
@@ -1137,7 +1139,7 @@ function adminHtml(): string {
     var timer = setTimeout(function () {
       timedOut = true;
       if (ctrl) ctrl.abort();
-    }, 12000);
+    }, 25000);
     var opts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-password': pwEl.value },
@@ -1158,7 +1160,7 @@ function adminHtml(): string {
   }
 
   function netMessage(e) {
-    if (e && e.code === 'timeout') return 'Сервер не ответил за 12 секунд. Нажмите «Войти» ещё раз.';
+    if (e && e.code === 'timeout') return 'Сервер не ответил за 25 секунд. Нажмите «Войти» ещё раз.';
     return 'Нет ответа от сервера. Нажмите «Войти» ещё раз.';
   }
 
