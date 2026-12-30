@@ -671,141 +671,11 @@ function adminPasswordOk(given: string | undefined): boolean {
   return timingSafeEqual(a, b);
 }
 
-/**
- * Тёплый инстанс держит одно соединение. Раньше каждый POST открывал Postgres
- * заново и сразу вызывал sql.end(), поэтому обновление списка снова платило
- * холодный connect. После паузы сокет на замороженном инстансе может быть уже
- * мёртвым: без клиентского срока запрос ждёт до maxDuration 60 с, а браузер
- * показывает Failed to fetch. Ping отличает мёртвый сокет, соединение
- * открывается заново, и список пользователей возвращается. Срок запроса —
- * только запасной выход, если база так и не ответила.
- */
-let adminSql: postgres.Sql | null = null;
-let adminSqlUrl = '';
-let adminSchemaReady = false;
-
-/** Ping ждёт столько же, сколько обычный запрос: холодный Neon раньше отвечал за ~4 с. */
-const ADMIN_PING_MS = 8000;
-const ADMIN_QUERY_MS = 8000;
-
+/** Как у остальных API: одно соединение на запрос, без сохранённого клиента. */
 function db(): postgres.Sql | null {
   const url = process.env.DATABASE_URL?.trim();
   if (!url || !/^(postgres|postgresql):\/\//.test(url)) return null;
-  if (adminSql && adminSqlUrl === url) return adminSql;
-  if (adminSql) {
-    const stale = adminSql;
-    adminSql = null;
-    adminSqlUrl = '';
-    stale.end({ timeout: 1 }).catch(() => {});
-  }
-  adminSqlUrl = url;
-  adminSql = postgres(url, {
-    max: 1,
-    idle_timeout: 10,
-    max_lifetime: 60,
-    connect_timeout: 8,
-    keep_alive: 10,
-    prepare: false,
-    fetch_types: false,
-    connection: { statement_timeout: ADMIN_QUERY_MS, lock_timeout: 3000 },
-  });
-  return adminSql;
-}
-
-function dropAdminSql(sql: postgres.Sql): void {
-  if (adminSql === sql) {
-    adminSql = null;
-    adminSqlUrl = '';
-    adminSchemaReady = false;
-  }
-  sql.end({ timeout: 2 }).catch(() => {});
-}
-
-/** Срок на стороне функции: statement_timeout через pooler может не доехать. */
-function queryTimeout<T>(promise: Promise<T>, ms: number, sql?: postgres.Sql): Promise<T> {
-  let settled = false;
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      if (sql) dropAdminSql(sql);
-      reject(new Error('admin_timeout'));
-    }, ms);
-    promise.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err: unknown) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
-}
-
-async function openAdminSql(): Promise<postgres.Sql | null> {
-  let sql = db();
-  if (!sql) return null;
-  try {
-    await queryTimeout(sql`select 1 as ok`, ADMIN_PING_MS, sql);
-    return sql;
-  } catch {
-    dropAdminSql(sql);
-    sql = db();
-    if (!sql) return null;
-    await queryTimeout(sql`select 1 as ok`, ADMIN_QUERY_MS, sql);
-    return sql;
-  }
-}
-
-/** Таблицы и колонки, без которых list, set_plan, set_trial и вход не работают. */
-async function adminSchemaPresent(sql: postgres.Sql): Promise<boolean> {
-  try {
-    const rows = await sql`
-      SELECT (
-        to_regclass('users') IS NOT NULL
-        AND to_regclass('scan_usage') IS NOT NULL
-        AND to_regclass('admin_guard') IS NOT NULL
-        AND EXISTS (
-          SELECT 1
-          FROM information_schema.columns
-          WHERE table_schema = 'public'
-            AND table_name = 'users'
-            AND column_name = 'trial_ends_at'
-        )
-        AND EXISTS (
-          SELECT 1
-          FROM information_schema.columns
-          WHERE table_schema = 'public'
-            AND table_name = 'users'
-            AND column_name = 'paid_until'
-        )
-        AND to_regclass('payments') IS NOT NULL
-      ) AS ok`;
-    const ok = (rows[0] as { ok?: unknown } | undefined)?.ok;
-    return ok === true || ok === 't' || ok === 1;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Полный SCHEMA_SQL только если схемы ещё нет.
- * На живой базе достаточно одной проверки каталога, без 26 DDL на каждый list.
- */
-async function ensureAdminSchema(sql: postgres.Sql): Promise<void> {
-  if (adminSchemaReady) return;
-  if (await adminSchemaPresent(sql)) {
-    adminSchemaReady = true;
-    return;
-  }
-  await ensureSchema(sql);
-  adminSchemaReady = true;
+  return postgres(url, { max: 1, idle_timeout: 5, connect_timeout: 20, prepare: false });
 }
 
 function sendJson(res: ServerResponse, status: number, data: unknown): void {
@@ -815,629 +685,208 @@ function sendJson(res: ServerResponse, status: number, data: unknown): void {
   res.end(JSON.stringify(data));
 }
 
-/* ==================== HTML-панель ==================== */
+function readBody(req: Req): { action?: unknown; user_id?: unknown; plan?: unknown; quota?: unknown; blocked?: unknown; days?: unknown; months?: unknown } {
+  if (typeof req.body === 'string') return JSON.parse(req.body) as { action?: unknown };
+  return ((req.body ?? {}) as { action?: unknown });
+}
+
+async function noteFailedLogin(req: Req, sql: postgres.Sql): Promise<number | null> {
+  const ipHash = hashIp(
+    clientIp(req.headers),
+    process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
+  );
+  const winIso = new Date(Date.now() - ADMIN_BURST.windowMs).toISOString();
+  const g = await sql`
+    INSERT INTO admin_guard (ip_hash, failed, last_at)
+    VALUES (${ipHash}, 1, now())
+    ON CONFLICT (ip_hash) DO UPDATE SET
+      failed = CASE WHEN admin_guard.last_at < ${winIso} THEN 1 ELSE admin_guard.failed + 1 END,
+      last_at = now()
+    RETURNING failed`;
+  const failed = Number((g[0] as { failed: number } | undefined)?.failed ?? 1);
+  return failed;
+}
+
+async function clearFailedLogin(req: Req, sql: postgres.Sql): Promise<void> {
+  const ipHash = hashIp(
+    clientIp(req.headers),
+    process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
+  );
+  await sql`DELETE FROM admin_guard WHERE ip_hash = ${ipHash}`;
+}
 
 function adminHtml(): string {
-  // В клиентском JS внутри — только одинарные/двойные кавычки (без backticks),
-  // чтобы не конфликтовать с внешним шаблоном.
   return `<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>СканРецепт — админка</title>
+<title>Админка</title>
 <style>
-  /* IBM Plex Sans v23: те же variable woff2, что отдавал Google Fonts CSS. Файлы на этом хосте. */
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-cyrillic-ext.woff2") format("woff2");
-    unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
-  }
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-cyrillic.woff2") format("woff2");
-    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-  }
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-greek.woff2") format("woff2");
-    unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
-  }
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-vietnamese.woff2") format("woff2");
-    unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
-  }
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-latin-ext.woff2") format("woff2");
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-  }
-  @font-face {
-    font-family: "IBM Plex Sans";
-    font-style: normal;
-    font-weight: 400 700;
-    font-stretch: 100%;
-    font-display: swap;
-    src: url("/admin/fonts/ibm-plex-sans-latin.woff2") format("woff2");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-  }
-  :root {
-    --bg: #eef2ef;
-    --bg-soft: #f7f9f7;
-    --ink: #1a2420;
-    --muted: #5c6b63;
-    --line: #d5ddd7;
-    --card: #ffffff;
-    --accent: #1f6b4a;
-    --accent-soft: #e4f2ea;
-    --warn: #9a5b12;
-    --warn-soft: #f8edd9;
-    --danger: #a61f1f;
-    --danger-soft: #f8e4e4;
-    --ok: #1f6b4a;
-    --ok-soft: #e4f2ea;
-    --shadow: 0 1px 2px rgb(26 36 32 / .06), 0 8px 24px rgb(26 36 32 / .04);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    color: var(--ink);
-    font: 15px/1.45 "IBM Plex Sans", "Segoe UI", sans-serif;
-    background:
-      radial-gradient(1200px 420px at 8% -10%, #d9ebe0 0%, transparent 55%),
-      radial-gradient(900px 360px at 100% 0%, #e8eee9 0%, transparent 50%),
-      var(--bg);
-  }
-  main { max-width: 1280px; margin: 0 auto; padding: 28px 20px 48px; }
-  .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-  .brand-mark {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; border-radius: 8px;
-    background: var(--accent); color: #fff; font-size: 14px; font-weight: 700;
-  }
-  .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; max-width: 62ch; }
-  .auth {
-    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
-    padding: 14px; margin-bottom: 14px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-    box-shadow: var(--shadow);
-  }
-  .auth.collapsed { display: none; }
-  .session {
-    display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 10px 14px; margin-bottom: 14px;
-    background: var(--accent-soft); border: 1px solid #c7e0d1; border-radius: 12px;
-    font-size: 13px;
-  }
-  .session.on { display: flex; }
-  .session strong { font-weight: 600; }
-  .toolbar {
-    position: sticky; top: 0; z-index: 20;
-    display: grid; gap: 10px;
-    padding: 12px; margin-bottom: 12px;
-    background: color-mix(in srgb, var(--bg-soft) 88%, white);
-    border: 1px solid var(--line); border-radius: 12px;
-    backdrop-filter: blur(10px); box-shadow: var(--shadow);
-  }
-  .toolbar-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .kpi { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 10px; border-radius: 999px;
-    background: var(--card); border: 1px solid var(--line);
-    font-size: 12px; color: var(--muted); white-space: nowrap;
-  }
-  .chip b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .chip.pro { background: var(--accent-soft); border-color: #c7e0d1; color: var(--accent); }
-  .chip.trial { background: var(--warn-soft); border-color: #ecd9b4; color: var(--warn); }
-  .chip.block { background: var(--danger-soft); border-color: #ecc0c0; color: var(--danger); }
-  input, select, button {
-    font: inherit; padding: 8px 11px;
-    border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: inherit;
-  }
-  input:focus, select:focus, button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 35%, white); outline-offset: 1px;
-  }
-  input[type="search"] { min-width: min(280px, 100%); flex: 1; }
-  button {
-    cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent);
-    font-weight: 600;
-  }
-  button:hover { filter: brightness(1.03); }
-  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
-  button.ghost:hover { background: #f0f4f1; }
-  button.sm { padding: 5px 9px; font-size: 12px; }
-  button.apply { background: var(--ink); border-color: var(--ink); }
-  .msg { margin: 0 0 12px; font-size: 13px; min-height: 18px; color: var(--muted); }
-  .msg.bad { color: var(--danger); font-weight: 600; }
-  .msg.ok { color: var(--ok); }
-  .wrap {
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-    box-shadow: var(--shadow); overflow: auto; max-height: calc(100vh - 220px);
-  }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1280px; }
-  th, td {
-    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
-    font-size: 13px; vertical-align: middle;
-  }
-  th {
-    position: sticky; top: 0; z-index: 5;
-    background: #f3f6f4; font-weight: 600; white-space: nowrap;
-    box-shadow: inset 0 -1px 0 var(--line);
-  }
-  td.sticky, th.sticky {
-    position: sticky; left: 0; z-index: 4;
-    background: var(--card); box-shadow: 1px 0 0 var(--line);
-    min-width: 200px; max-width: 280px;
-  }
-  th.sticky { z-index: 6; background: #f3f6f4; }
-  tr:hover td { background: #f8fbf9; }
-  tr:hover td.sticky { background: #f8fbf9; }
-  td input[type=number] { width: 72px; padding: 5px 7px; }
-  .plan-cell { display: flex; flex-direction: column; gap: 6px; min-width: 168px; }
-  .plan-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .months { display: none; }
-  .months.on { display: inline-block; }
-  .mono { font-family: ui-monospace, "IBM Plex Mono", monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .email { font-weight: 600; overflow-wrap: anywhere; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
-    white-space: nowrap; border: 1px solid transparent;
-  }
-  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: #c7e0d1; }
-  .pill.limit { background: var(--warn-soft); color: var(--warn); border-color: #ecd9b4; }
-  .pill.block { background: var(--danger-soft); color: var(--danger); border-color: #ecc0c0; }
-  .pill.eff { background: var(--accent-soft); color: var(--accent); border-color: #c7e0d1; }
-  .pill.muted { background: #eef1ef; color: var(--muted); border-color: var(--line); }
-  .pill.paid { background: #e8f0ff; color: #2554a0; border-color: #c9d8f2; }
-  .pill.expired { background: #f3f1ee; color: #7a6f62; border-color: #ddd5cb; }
-  .empty { padding: 28px 18px; color: var(--muted); text-align: center; }
-  .hidden { display: none !important; }
-  @media (max-width: 720px) {
-    main { padding: 18px 12px 36px; }
-    input[type="search"] { min-width: 100%; }
-    .wrap { max-height: none; }
-  }
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1a1a1a; background: #fff; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input, select, button { font: inherit; padding: 6px 8px; }
+  button { cursor: pointer; }
+  #msg { min-height: 1.4em; margin: 0 0 12px; }
+  #msg.bad { color: #a40000; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-bottom: 1px solid #ddd; text-align: left; padding: 8px 6px; vertical-align: top; }
+  th { font-weight: 600; white-space: nowrap; }
+  .muted { color: #666; }
+  td .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 </style>
 </head>
 <body>
 <main>
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">С</span>
-    <h1>СканРецепт — админка</h1>
-  </div>
-  <p class="sub">Пользователи, тарифы, оплата, недельные квоты и пробный PRO. Окно сканов — с понедельника 00:00 МСК. Даты в таблице — МСК.</p>
-
-  <div id="auth" class="auth">
-    <input id="pw" type="password" placeholder="Пароль админа" autocomplete="current-password" style="min-width: min(240px, 100%)">
-    <button id="load" type="button">Войти</button>
-    <button id="savepw" class="ghost" type="button">Запомнить</button>
-    <button id="forget" class="ghost" type="button">Забыть</button>
-  </div>
-
-  <div id="session" class="session">
-    <span>Сессия активна · пароль <strong id="pw-state">в памяти браузера</strong></span>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button id="show-auth" class="ghost sm" type="button">Сменить пароль</button>
-      <button id="logout" class="ghost sm" type="button">Выйти</button>
-    </div>
-  </div>
-
-  <div id="tools" class="toolbar hidden">
-    <div class="toolbar-row">
-      <input id="q" type="search" placeholder="Поиск по email…" autocomplete="off">
-      <select id="f-plan" title="Фильтр тарифа">
-        <option value="">Все тарифы</option>
-        <option value="lite">Лайт</option>
-        <option value="pro">PRO</option>
-        <option value="family">Семья</option>
-      </select>
-      <select id="f-trial" title="Фильтр trial">
-        <option value="">Trial: все</option>
-        <option value="active">Trial активен</option>
-        <option value="none">Без trial</option>
-      </select>
-      <select id="f-block" title="Фильтр блока">
-        <option value="">Блок: все</option>
-        <option value="yes">Заблокированы</option>
-        <option value="no">Не блок</option>
-      </select>
-      <select id="f-paid" title="Фильтр оплаты">
-        <option value="">Оплата: все</option>
-        <option value="active">Оплата активна</option>
-        <option value="expired">Оплата истекла</option>
-        <option value="none">Без срока</option>
-      </select>
-      <button id="refresh" class="ghost" type="button">Обновить</button>
-    </div>
-    <div id="kpi" class="kpi"></div>
-  </div>
-
-  <div id="msg" class="msg"></div>
-  <div id="tbl"></div>
+  <h1>Пользователи</h1>
+  <form id="login">
+    <input id="pw" type="password" placeholder="Пароль" autocomplete="current-password">
+    <button type="submit">Войти</button>
+  </form>
+  <p id="msg"></p>
+  <div id="list"></div>
 </main>
 <script>
 (function () {
-  var PW_KEY = 'sr_admin_pw';
-  var PLAN_LABEL = { lite: 'Лайт', pro: 'PRO', family: 'Семья' };
   var pwEl = document.getElementById('pw');
   var msgEl = document.getElementById('msg');
-  var tblEl = document.getElementById('tbl');
-  var authEl = document.getElementById('auth');
-  var sessionEl = document.getElementById('session');
-  var toolsEl = document.getElementById('tools');
-  var kpiEl = document.getElementById('kpi');
-  var qEl = document.getElementById('q');
-  var fPlan = document.getElementById('f-plan');
-  var fTrial = document.getElementById('f-trial');
-  var fBlock = document.getElementById('f-block');
-  var fPaid = document.getElementById('f-paid');
-  var allUsers = [];
-  var loggedIn = false;
+  var listEl = document.getElementById('list');
+  var planName = { lite: 'Лайт', pro: 'PRO', family: 'Семья' };
+  pwEl.value = localStorage.getItem('sr_admin_pw') || '';
 
-  pwEl.value = localStorage.getItem(PW_KEY) || '';
-
-  function say(text, kind) {
+  function say(text, bad) {
     msgEl.textContent = text || '';
-    msgEl.className = 'msg' + (kind === 'bad' ? ' bad' : kind === 'ok' ? ' ok' : '');
+    msgEl.className = bad ? 'bad' : '';
   }
-
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-
-  function fmtMsk(iso, withTime) {
+  function msk(iso) {
     if (!iso) return '—';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '—';
-    // Компактный МСК для таблицы: 01.11.2026 или 01.11.2026 13:00
-    var opts = withTime
-      ? { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
-      : { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric' };
-    return d.toLocaleString('ru-RU', opts).replace(',', '') + ' МСК';
+    return d.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') + ' МСК';
   }
-
-  function setSession(on) {
-    loggedIn = !!on;
-    authEl.classList.toggle('collapsed', loggedIn);
-    sessionEl.classList.toggle('on', loggedIn);
-    toolsEl.classList.toggle('hidden', !loggedIn);
-    document.getElementById('pw-state').textContent = localStorage.getItem(PW_KEY)
-      ? 'сохранён в браузере'
-      : 'только в этой сессии';
+  function rub(kop) {
+    if (kop === null || kop === undefined || kop === '') return '—';
+    var n = Number(kop);
+    if (!isFinite(n)) return '—';
+    return (n / 100).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ₽';
   }
-
-  function api(action, extra) {
-    var body = Object.assign({ action: action }, extra || {});
-    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var timedOut = false;
-    var timer = setTimeout(function () {
-      timedOut = true;
-      if (ctrl) ctrl.abort();
-    }, 25000);
-    var opts = {
+  function request(action, extra) {
+    var body = { action: action };
+    if (extra) {
+      for (var k in extra) body[k] = extra[k];
+    }
+    return fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-password': pwEl.value },
       body: JSON.stringify(body)
-    };
-    if (ctrl) opts.signal = ctrl.signal;
-    return fetch('/api/admin', opts).then(function (r) {
-      clearTimeout(timer);
+    }).then(function (r) {
       return r.json().catch(function () { return { error: 'bad_response' }; }).then(function (j) {
         return { status: r.status, json: j };
       });
-    }).catch(function (e) {
-      clearTimeout(timer);
-      var err = new Error(timedOut ? 'timeout' : ((e && e.message) || 'network'));
-      err.code = timedOut ? 'timeout' : 'network';
-      throw err;
     });
   }
-
-  function netMessage(e) {
-    if (e && e.code === 'timeout') return 'Сервер не ответил за 25 секунд. Нажмите «Войти» ещё раз.';
-    return 'Нет ответа от сервера. Нажмите «Войти» ещё раз.';
+  function failText(res) {
+    if (res.status === 401 || res.status === 403) return 'Неверный пароль';
+    if (res.status === 429) return 'Слишком много неверных попыток. Подождите 15 минут.';
+    if (res.json && res.json.error === 'admin_not_configured') return 'Пароль админки не задан';
+    if (res.json && res.json.error === 'db_not_configured') return 'База не настроена';
+    return 'Список не открылся';
   }
-
-  function kpiHtml(users) {
-    var total = users.length;
-    var pro = 0, trial = 0, blocked = 0;
-    for (var i = 0; i < users.length; i++) {
-      var u = users[i];
-      if (u.eff_plan === 'pro' || u.eff_plan === 'family') pro++;
-      if (u.trial_active) trial++;
-      if (u.blocked) blocked++;
-    }
-    return '<span class="chip">Всего <b>' + total + '</b></span>' +
-      '<span class="chip pro">PRO/Семья <b>' + pro + '</b></span>' +
-      '<span class="chip trial">Trial <b>' + trial + '</b></span>' +
-      '<span class="chip block">Блок <b>' + blocked + '</b></span>';
-  }
-
-  function matches(u) {
-    var q = (qEl.value || '').trim().toLowerCase();
-    if (q && String(u.email || '').toLowerCase().indexOf(q) === -1) return false;
-    if (fPlan.value && u.plan !== fPlan.value) return false;
-    if (fTrial.value === 'active' && !u.trial_active) return false;
-    if (fTrial.value === 'none' && u.trial) return false;
-    if (fBlock.value === 'yes' && !u.blocked) return false;
-    if (fBlock.value === 'no' && u.blocked) return false;
-    if (fPaid.value === 'active' && !u.paid_active) return false;
-    if (fPaid.value === 'expired') {
-      if (!u.paid_until || u.paid_active) return false;
-    }
-    if (fPaid.value === 'none' && u.paid_until) return false;
-    return true;
-  }
-
-  function statusPill(u) {
-    if (u.blocked) return '<span class="pill block">блок</span>';
-    if (u.left <= 0) return '<span class="pill limit">лимит</span>';
-    return '<span class="pill ok">ок</span>';
-  }
-
-  function paidCell(u) {
-    if (!u.paid_until) return '<span class="pill muted">нет срока</span>';
-    var label = fmtMsk(u.paid_until, false);
-    if (u.paid_active) return '<span class="pill paid" title="' + escapeHtml(fmtMsk(u.paid_until, true)) + '">' + escapeHtml(label) + '</span>';
-    return '<span class="pill expired" title="Истекла">истекла · ' + escapeHtml(label) + '</span>';
-  }
-
-  function fmtRubFromKop(kop) {
-    var n = Number(kop);
-    if (!isFinite(n)) return '—';
-    var rub = n / 100;
-    var digits = Math.abs(rub % 1) < 0.001 ? 0 : 2;
-    return rub.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: 2 }) + ' ₽';
-  }
-
-  function payAmountCell(u) {
-    if (u.last_paid_amount_kop === null || u.last_paid_amount_kop === undefined) {
-      return '<span class="pill muted">нет платежа</span>';
-    }
-    return '<span class="pill paid">' + escapeHtml(fmtRubFromKop(u.last_paid_amount_kop)) + '</span>';
-  }
-
-  function payDateCell(u) {
-    if (!u.last_paid_at) return '<span class="pill muted">нет платежа</span>';
-    return '<span class="mono">' + escapeHtml(fmtMsk(u.last_paid_at, true)) + '</span>';
-  }
-
-  function planCell(u) {
-    var sel = '<select data-act="plan-sel" data-id="' + u.id + '">' +
-      ['lite', 'pro', 'family'].map(function (p) {
-        return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
-      }).join('') + '</select>';
-    var showMonths = u.plan === 'pro' || u.plan === 'family';
-    var months = '<select class="months' + (showMonths ? ' on' : '') + '" data-act="months" data-id="' + u.id + '" title="Срок подписки">' +
-      '<option value="1">1 мес</option><option value="12">12 мес</option></select>';
-    var apply = '<button class="apply sm" data-act="plan-apply" data-id="' + u.id + '" type="button">Применить</button>';
-    var eff = '';
-    if (u.eff_plan && u.eff_plan !== u.plan) {
-      eff = '<span class="pill eff">факт: ' + PLAN_LABEL[u.eff_plan] + '</span>';
-    } else if (u.eff_plan) {
-      eff = '<span class="pill muted">факт: ' + PLAN_LABEL[u.eff_plan] + '</span>';
-    }
-    return '<div class="plan-cell"><div class="plan-row">' + sel + months + apply + '</div>' + eff + '</div>';
-  }
-
-  function trialCell(u) {
-    var html = '';
-    if (u.trial) {
-      var txt = 'до ' + fmtMsk(u.trial, false);
-      if (u.trial_active) {
-        txt += ' · ' + (u.trial_days_left <= 0 ? 'посл. день' : u.trial_days_left + ' дн');
-        html += '<span class="pill ok">' + escapeHtml(txt) + '</span>';
-      } else {
-        html += '<span class="pill muted">' + escapeHtml(txt) + ' (истёк)</span>';
-      }
-      html += ' <button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="7" type="button" title="Добавить 7 дней">+7д</button>' +
-        ' <button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="0" type="button" title="Снять пробный">снять</button>';
-    } else {
-      html = '<button class="ghost sm" data-act="trial" data-id="' + u.id + '" data-val="7" type="button" title="Пробный PRO на 7 дней">+7д</button>';
-    }
-    return html;
-  }
-
-  function render() {
-    kpiEl.innerHTML = kpiHtml(allUsers);
-    var users = allUsers.filter(matches);
-    if (!allUsers.length) {
-      tblEl.innerHTML = '<div class="wrap"><div class="empty">Пока нет зарегистрированных пользователей.</div></div>';
-      return;
-    }
+  function render(users) {
     if (!users.length) {
-      tblEl.innerHTML = '<div class="wrap"><div class="empty">Ничего не найдено по текущему фильтру.</div></div>';
+      listEl.innerHTML = '<p>Пользователей нет.</p>';
       return;
     }
     var rows = users.map(function (u) {
-      var email = '<div class="email">' + escapeHtml(u.email) + '</div>';
-      var id = '<span class="mono">' + escapeHtml(u.id.slice(0, 8)) + '</span>';
-      var quota = escapeHtml(String(u.used)) + ' / ' + escapeHtml(String(u.limit));
-      if (u.override !== null && u.override !== undefined) quota += ' <span class="mono">(оверрайд)</span>';
-      var overrideInput = '<input type="number" min="0" data-act="quota" data-id="' + u.id + '" value="' +
-        (u.override === null || u.override === undefined ? '' : u.override) + '" placeholder="тариф">';
-      var blocked = '<button class="ghost sm" data-act="blocked" data-id="' + u.id + '" data-val="' + (!u.blocked) + '" data-email="' +
-        escapeHtml(u.email) + '" type="button">' + (u.blocked ? 'Разблок.' : 'Блок') + '</button>';
-      // created с API — UTC-срез без Z («YYYY-MM-DD HH:MM»); парсим как UTC → показ МСК
-      var created;
-      if (u.created) {
-        var cRaw = String(u.created);
-        var cIso = /Z$|[+-]\\d\\d:?\\d\\d$/.test(cRaw) ? cRaw : cRaw.replace(' ', 'T') + 'Z';
-        created = '<span class="mono">' + escapeHtml(fmtMsk(cIso, true)) + '</span>';
-      } else {
-        created = '<span class="mono">—</span>';
-      }
+      var plan = '<div class="row"><select data-plan="' + esc(u.id) + '">' +
+        ['lite', 'pro', 'family'].map(function (p) {
+          return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' + planName[p] + '</option>';
+        }).join('') +
+        '</select><select data-months="' + esc(u.id) + '"><option value="1">1 мес</option><option value="12">12 мес</option></select>' +
+        '<button type="button" data-save-plan="' + esc(u.id) + '">Сменить</button></div>' +
+        '<div class="muted">сейчас ' + esc(planName[u.eff_plan] || u.eff_plan || '') + '</div>';
+      var trial = u.trial ? esc(msk(u.trial)) + (u.trial_active ? '' : ' истёк') : '—';
+      trial += ' <div class="row"><button type="button" data-trial="' + esc(u.id) + '" data-days="7">+7 дней</button>' +
+        '<button type="button" data-trial="' + esc(u.id) + '" data-days="0">Снять</button></div>';
+      var quota = esc(String(u.used)) + ' / ' + esc(String(u.limit));
+      quota += ' <div class="row"><input type="number" min="0" data-quota="' + esc(u.id) + '" value="' +
+        (u.override === null || u.override === undefined ? '' : esc(String(u.override))) + '" placeholder="лимит">' +
+        '<button type="button" data-save-quota="' + esc(u.id) + '">Задать</button></div>';
+      var block = (u.blocked ? 'да' : 'нет') +
+        ' <button type="button" data-block="' + esc(u.id) + '" data-on="' + (u.blocked ? '0' : '1') + '">' +
+        (u.blocked ? 'Разблок.' : 'Блок') + '</button>';
       return '<tr>' +
-        '<td class="sticky">' + email + '</td>' +
-        '<td>' + id + '</td>' +
-        '<td>' + planCell(u) + '</td>' +
-        '<td>' + paidCell(u) + '</td>' +
-        '<td>' + payAmountCell(u) + '</td>' +
-        '<td>' + payDateCell(u) + '</td>' +
-        '<td>' + trialCell(u) + '</td>' +
+        '<td>' + esc(u.email) + '</td>' +
+        '<td>' + plan + '</td>' +
+        '<td>' + esc(u.paid_until ? msk(u.paid_until) : '—') + '</td>' +
+        '<td>' + esc(rub(u.last_paid_amount_kop)) + '</td>' +
+        '<td>' + esc(u.last_paid_at ? msk(u.last_paid_at) : '—') + '</td>' +
+        '<td>' + trial + '</td>' +
         '<td>' + quota + '</td>' +
-        '<td>' + overrideInput + '</td>' +
-        '<td>' + statusPill(u) + '</td>' +
-        '<td>' + created + '</td>' +
-        '<td>' + blocked + '</td>' +
+        '<td>' + block + '</td>' +
         '</tr>';
     }).join('');
-    tblEl.innerHTML = '<div class="wrap"><table><thead><tr>' +
-      '<th class="sticky">Email</th><th>ID</th><th>Тариф</th><th>Оплачен до</th>' +
-      '<th>Сумма оплаты</th><th>Дата оплаты</th><th>Пробный PRO</th>' +
-      '<th>Неделя</th><th>Оверрайд</th><th>Статус</th><th>Создан</th><th></th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-    bindRows();
+    listEl.innerHTML = '<table><thead><tr>' +
+      '<th>Email</th><th>Тариф</th><th>Оплачен до</th><th>Сумма оплаты</th><th>Дата оплаты</th>' +
+      '<th>Пробный</th><th>Квота</th><th>Блок</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
   }
-
-  function syncMonthsVisibility(sel) {
-    var row = sel.closest('.plan-row');
-    if (!row) return;
-    var months = row.querySelector('select[data-act=months]');
-    if (!months) return;
-    var paid = sel.value === 'pro' || sel.value === 'family';
-    months.classList.toggle('on', paid);
-  }
-
-  function bindRows() {
-    tblEl.querySelectorAll('select[data-act=plan-sel]').forEach(function (el) {
-      el.addEventListener('change', function () { syncMonthsVisibility(el); });
-    });
-    tblEl.querySelectorAll('button[data-act=plan-apply]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        var id = el.getAttribute('data-id');
-        var cell = el.closest('.plan-cell');
-        var sel = cell.querySelector('select[data-act=plan-sel]');
-        var monthsEl = cell.querySelector('select[data-act=months]');
-        var plan = sel.value;
-        var payload = { user_id: id, plan: plan };
-        if (plan === 'pro' || plan === 'family') {
-          payload.months = Number(monthsEl.value) || 1;
-        }
-        el.disabled = true;
-        api('set_plan', payload).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); }).finally(function () { el.disabled = false; });
-      });
-    });
-    tblEl.querySelectorAll('input[data-act=quota]').forEach(function (el) {
-      el.addEventListener('change', function () {
-        var v = el.value.trim();
-        api('set_quota', { user_id: el.getAttribute('data-id'), quota: v === '' ? null : Number(v) }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
-      });
-    });
-    tblEl.querySelectorAll('button[data-act=trial]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        api('set_trial', { user_id: el.getAttribute('data-id'), days: Number(el.getAttribute('data-val')) }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
-      });
-    });
-    tblEl.querySelectorAll('button[data-act=blocked]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        var willBlock = el.getAttribute('data-val') === 'true';
-        var email = el.getAttribute('data-email') || 'пользователя';
-        var ok = window.confirm(willBlock
-          ? ('Заблокировать ' + email + '?')
-          : ('Разблокировать ' + email + '?'));
-        if (!ok) return;
-        api('set_blocked', { user_id: el.getAttribute('data-id'), blocked: willBlock }).then(afterMutation).catch(function (e) { say(netMessage(e), 'bad'); });
-      });
+  function loadList() {
+    say('Загрузка…');
+    return request('list').then(function (res) {
+      if (res.status !== 200 || !res.json || !res.json.users) {
+        listEl.innerHTML = '';
+        say(failText(res), true);
+        return;
+      }
+      localStorage.setItem('sr_admin_pw', pwEl.value);
+      render(res.json.users);
+      say(res.json.users.length + ' пользователей');
+    }).catch(function () {
+      listEl.innerHTML = '';
+      say('Список не открылся', true);
     });
   }
-
-  function applyUsers(users) {
-    allUsers = users || [];
-    setSession(true);
-    render();
+  function mutate(action, extra) {
+    say('Сохранение…');
+    return request(action, extra).then(function (res) {
+      if (res.status !== 200) {
+        say('Не сохранилось', true);
+        return;
+      }
+      return loadList();
+    }).catch(function () { say('Не сохранилось', true); });
   }
-
-  function afterMutation(res) {
-    if (res.status !== 200 || res.json.error) {
-      say('Ошибка: ' + (res.json.error || res.status), 'bad');
-      return;
+  document.getElementById('login').addEventListener('submit', function (e) {
+    e.preventDefault();
+    loadList();
+  });
+  listEl.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute('data-save-plan')) {
+      var id = t.getAttribute('data-save-plan');
+      var sel = listEl.querySelector('select[data-plan="' + id + '"]');
+      var monthsEl = listEl.querySelector('select[data-months="' + id + '"]');
+      mutate('set_plan', { user_id: id, plan: sel ? sel.value : 'lite', months: monthsEl ? Number(monthsEl.value) : 1 });
+    } else if (t.getAttribute('data-save-quota')) {
+      var qid = t.getAttribute('data-save-quota');
+      var inp = listEl.querySelector('input[data-quota="' + qid + '"]');
+      var raw = inp ? String(inp.value).trim() : '';
+      mutate('set_quota', { user_id: qid, quota: raw === '' ? null : Number(raw) });
+    } else if (t.getAttribute('data-trial')) {
+      mutate('set_trial', { user_id: t.getAttribute('data-trial'), days: Number(t.getAttribute('data-days')) });
+    } else if (t.getAttribute('data-block')) {
+      mutate('set_blocked', { user_id: t.getAttribute('data-block'), blocked: t.getAttribute('data-on') === '1' });
     }
-    say('Готово, ' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК', 'ok');
-    return reloadList(true);
-  }
-
-  function reloadList(quiet) {
-    if (!quiet) say('Загрузка…');
-    return api('list').catch(function (e) {
-      if (e && e.code === 'timeout') throw e;
-      return api('list');
-    }).then(function (res) {
-      if (res.status === 401 || res.status === 403) {
-        setSession(false);
-        tblEl.innerHTML = '';
-        return say('Неверный пароль админа', 'bad');
-      }
-      if (res.json.error === 'admin_not_configured') return say('ADMIN_PASSWORD не задан в env Vercel', 'bad');
-      if (res.json.error === 'db_not_configured') return say('DATABASE_URL не задан в env Vercel', 'bad');
-      if (res.json.error === 'db_unavailable') return say('База сейчас недоступна. Нажмите «Войти» ещё раз.', 'bad');
-      if (res.json.error === 'admin_timeout') return say('Сервер не успел загрузить список. Нажмите «Войти» ещё раз.', 'bad');
-      if (res.status !== 200 || res.json.error) {
-        return say('Ошибка: ' + (res.json.error || res.status), 'bad');
-      }
-      applyUsers(res.json.users || []);
-      if (!quiet) say('Загружено ' + allUsers.length + ' · ' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК', 'ok');
-    }).catch(function (e) { say(netMessage(e), 'bad'); });
-  }
-
-  function load() { reloadList(false); }
-
-  document.getElementById('load').addEventListener('click', load);
-  document.getElementById('refresh').addEventListener('click', load);
-  document.getElementById('savepw').addEventListener('click', function () {
-    localStorage.setItem(PW_KEY, pwEl.value);
-    document.getElementById('pw-state').textContent = 'сохранён в браузере';
-    say('Пароль сохранён в этом браузере', 'ok');
   });
-  document.getElementById('forget').addEventListener('click', function () {
-    localStorage.removeItem(PW_KEY);
-    pwEl.value = '';
-    document.getElementById('pw-state').textContent = 'только в этой сессии';
-    say('Пароль забыт', 'ok');
-  });
-  document.getElementById('show-auth').addEventListener('click', function () {
-    authEl.classList.remove('collapsed');
-    pwEl.focus();
-  });
-  document.getElementById('logout').addEventListener('click', function () {
-    setSession(false);
-    allUsers = [];
-    tblEl.innerHTML = '';
-    say('Сессия свёрнута. Пароль в браузере не тронут.', 'ok');
-  });
-  pwEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
-  [qEl, fPlan, fTrial, fBlock, fPaid].forEach(function (el) {
-    el.addEventListener('input', render);
-    el.addEventListener('change', render);
-  });
-
-  if (pwEl.value) load();
+  if (pwEl.value) loadList();
 })();
 </script>
 </body>
@@ -1466,73 +915,47 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
     return sendJson(res, 503, { error: 'admin_not_configured' });
   }
 
-  let sql: postgres.Sql | null;
-  try {
-    sql = await openAdminSql();
-  } catch (e) {
-    return sendJson(res, 503, { error: 'db_unavailable', detail: errMsg(e).slice(0, 200) });
-  }
+  const passwordOk = adminPasswordOk(pwGiven);
+  const sql = db();
   if (!sql) return sendJson(res, 503, { error: 'db_not_configured' });
 
-  if (!adminPasswordOk(pwGiven)) {
-    // Этап 1.2: перебор пароля админки — счётчик в БД (надёжен на serverless,
-    // где in-memory лимитеры не накапливаются между инстансами): не больше
-    // ADMIN_BURST.max неверных попыток за окно с одного IP.
-    const ipHash = hashIp(
-      clientIp(req.headers),
-      process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
-    );
-    try {
-      await queryTimeout(ensureAdminSchema(sql), ADMIN_QUERY_MS, sql);
-      const winIso = new Date(Date.now() - ADMIN_BURST.windowMs).toISOString();
-      const g = await queryTimeout(sql`
-        INSERT INTO admin_guard (ip_hash, failed, last_at)
-        VALUES (${ipHash}, 1, now())
-        ON CONFLICT (ip_hash) DO UPDATE SET
-          failed = CASE WHEN admin_guard.last_at < ${winIso} THEN 1 ELSE admin_guard.failed + 1 END,
-          last_at = now()
-        RETURNING failed`, ADMIN_QUERY_MS, sql);
-      const failed = Number((g[0] as { failed: number } | undefined)?.failed ?? 1);
-      if (failed > ADMIN_BURST.max) {
-        return sendJson(res, 429, {
-          error: 'rate_limited',
-          detail: 'слишком много неверных попыток — подождите 15 минут',
-        });
+  try {
+    await ensureSchema(sql);
+
+    if (!passwordOk) {
+      try {
+        const failed = await noteFailedLogin(req, sql);
+        if (failed !== null && failed > ADMIN_BURST.max) {
+          return sendJson(res, 429, {
+            error: 'rate_limited',
+            detail: 'слишком много неверных попыток — подождите 15 минут',
+          });
+        }
+      } catch (e) {
+        console.error('[admin] guard error:', errMsg(e));
       }
-    } catch (e) {
-      // сбой счётчика не должен блокировать вход владельцу — fail-open
-      console.error('[admin] guard error:', errMsg(e));
+      return sendJson(res, 401, { error: 'bad_admin_password' });
     }
-    return sendJson(res, 401, { error: 'bad_admin_password' });
-  }
-  // Верный пароль — сбрасываем счётчик неудач этого IP
-  try {
-    const ipHashOk = hashIp(
-      clientIp(req.headers),
-      process.env.SESSION_SECRET?.trim() || 'scanrecipe-admin',
-    );
-    await queryTimeout(sql`DELETE FROM admin_guard WHERE ip_hash = ${ipHashOk}`, ADMIN_QUERY_MS, sql);
-  } catch {
-    /* не критично */
-  }
 
-  let body: { action?: unknown; user_id?: unknown; plan?: unknown; quota?: unknown; blocked?: unknown; days?: unknown; months?: unknown };
-  try {
-    body = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as typeof body);
-  } catch {
-    return sendJson(res, 400, { error: 'bad_json' });
-  }
+    try {
+      await clearFailedLogin(req, sql);
+    } catch {
+      /* счётчик не мешает верному входу */
+    }
 
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let body: { action?: unknown; user_id?: unknown; plan?: unknown; quota?: unknown; blocked?: unknown; days?: unknown; months?: unknown };
+    try {
+      body = readBody(req);
+    } catch {
+      return sendJson(res, 400, { error: 'bad_json' });
+    }
 
-  try {
-    await queryTimeout(ensureAdminSchema(sql), ADMIN_QUERY_MS, sql);
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
     switch (body.action) {
       case 'list': {
         const week = mskWeekStart();
-        // Один проход по paid-платежам вместо LATERAL на каждую строку users.
-        // Колонки last_paid_* те же, что после #48.
-        const rows = await queryTimeout(sql`
+        const rows = await sql`
           SELECT u.id, u.email, u.plan, u.quota_override, u.is_blocked, u.created_at, u.trial_ends_at, u.paid_until,
                  COALESCE(s.count, 0) AS used,
                  pay.amount AS last_paid_amount,
@@ -1550,7 +973,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
             ORDER BY p.user_id, COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
           ) pay ON pay.user_id = u.id
           ORDER BY u.created_at DESC
-          LIMIT 500`, ADMIN_QUERY_MS, sql);
+          LIMIT 500`;
         const users = (rows as unknown as Array<{
           id: string;
           email: string;
@@ -1565,7 +988,6 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
           last_paid_at: Date | string | null;
         }>).map((u) => {
           const basePlan = normalizePlan(u.plan);
-          // Этап 2: платный тариф учитывает срок (paid_until), затем пробный
           const paidPlan = !paidPlanActive(basePlan, u.paid_until) ? 'lite' : basePlan;
           const effPlan = effectivePlan(paidPlan, u.trial_ends_at);
           const limit = effectiveQuota(effPlan, u.quota_override);
@@ -1593,17 +1015,12 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
             left: Math.max(0, limit - u.used),
             override: u.quota_override,
             blocked: u.is_blocked,
-            /** ISO конца пробного или null; после окончания active=false */
             trial: trial === null ? null : trial.toISOString(),
             trial_active: trial !== null && trial.getTime() > nowMs,
             trial_days_left:
               trial === null
                 ? null
                 : Math.max(0, Math.ceil((trial.getTime() - nowMs) / 86400_000)),
-            created:
-              u.created_at instanceof Date
-                ? u.created_at.toISOString().slice(0, 16).replace('T', ' ')
-                : String(u.created_at).slice(0, 16).replace('T', ' '),
           };
         });
         return sendJson(res, 200, { users, weekStart: week });
@@ -1612,60 +1029,48 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       case 'set_plan': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
         const plan = normalizePlan(body.plan);
-        if (!uid) {
-          return sendJson(res, 400, { error: 'bad_user_id' });
-        }
-        // Этап 2: у платного тарифа есть срок — ручной оверрайд админа ставит
-        // paid_until на `months` месяцев (по умолчанию 1); Лайт гасит срок.
+        if (!uid) return sendJson(res, 400, { error: 'bad_user_id' });
         let months = 1;
         if (typeof body.months === 'number' && Number.isFinite(body.months) && body.months >= 0 && body.months <= 36) {
           months = Math.floor(body.months);
         }
-        const upd = await queryTimeout(sql`
+        const upd = await sql`
           UPDATE users
           SET plan = ${plan},
               paid_until = CASE WHEN ${plan} = 'lite' THEN NULL ELSE now() + (${months} * interval '1 month') END,
               plan_updated_at = now()
           WHERE id = ${uid}
-          RETURNING id`, ADMIN_QUERY_MS, sql);
+          RETURNING id`;
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, plan, months });
       }
 
       case 'set_quota': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
-        if (!uid) {
-          return sendJson(res, 400, { error: 'bad_user_id' });
-        }
+        if (!uid) return sendJson(res, 400, { error: 'bad_user_id' });
         let override: number | null = null;
         if (typeof body.quota === 'number' && Number.isFinite(body.quota) && body.quota >= 0) {
           override = Math.floor(body.quota);
         } else if (body.quota !== null && body.quota !== undefined && body.quota !== '') {
           return sendJson(res, 400, { error: 'bad_quota' });
         }
-        const upd = await queryTimeout(sql`
-          UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`, ADMIN_QUERY_MS, sql);
+        const upd = await sql`UPDATE users SET quota_override = ${override} WHERE id = ${uid} RETURNING id`;
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, quota_override: override });
       }
 
       case 'set_blocked': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
-        if (!uid) {
-          return sendJson(res, 400, { error: 'bad_user_id' });
-        }
+        if (!uid) return sendJson(res, 400, { error: 'bad_user_id' });
         const blocked = body.blocked === true;
-        const upd = await queryTimeout(sql`
-          UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`, ADMIN_QUERY_MS, sql);
+        const upd = await sql`UPDATE users SET is_blocked = ${blocked} WHERE id = ${uid} RETURNING id`;
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         return sendJson(res, 200, { ok: true, user_id: uid, blocked });
       }
 
       case 'set_trial': {
         const uid = typeof body.user_id === 'string' && UUID_RE.test(body.user_id) ? body.user_id : null;
-        if (!uid) {
-          return sendJson(res, 400, { error: 'bad_user_id' });
-        }
+        if (!uid) return sendJson(res, 400, { error: 'bad_user_id' });
         let days: number | null = null;
         if (typeof body.days === 'number' && Number.isFinite(body.days) && body.days >= 0) {
           days = Math.floor(body.days);
@@ -1673,16 +1078,14 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         if (days === null) {
           return sendJson(res, 400, { error: 'bad_days', detail: 'days — число: 0 снять, >0 продлить/назначить' });
         }
-        // days=0 → снять пробный (NULL); days>0 → считаем от более поздней из
-        // (текущий конец, сейчас): активный продлевается, истекший назначается заново
-        const upd = await queryTimeout(sql`
+        const upd = await sql`
           UPDATE users SET trial_ends_at = CASE
             WHEN ${days}::int <= 0 THEN NULL
             ELSE GREATEST(COALESCE(trial_ends_at, 'epoch'::timestamptz), now())
                  + make_interval(days => ${days}::int)
           END
           WHERE id = ${uid}
-          RETURNING trial_ends_at`, ADMIN_QUERY_MS, sql);
+          RETURNING trial_ends_at`;
         if (upd.length === 0) return sendJson(res, 404, { error: 'user_not_found' });
         const newEnd = (upd[0] as { trial_ends_at: Date | string | null }).trial_ends_at;
         return sendJson(res, 200, {
@@ -1697,9 +1100,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         return sendJson(res, 400, { error: 'bad_action' });
     }
   } catch (err) {
-    dropAdminSql(sql);
-    const msg = errMsg(err);
-    if (msg === 'admin_timeout') return sendJson(res, 504, { error: 'admin_timeout' });
-    return sendJson(res, 500, { error: 'admin_failed', detail: msg.slice(0, 200) });
+    return sendJson(res, 500, { error: 'admin_failed', detail: errMsg(err).slice(0, 200) });
+  } finally {
+    await sql.end({ timeout: 5 });
   }
 }
