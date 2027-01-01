@@ -2,7 +2,8 @@
  * Vercel serverless function: /api/admin (+ alias /admin через vercel.json
  * rewrite) — панель администратора СканРецепт, этап 1.
  *
- * GET  /admin          → HTML-панель (ввести пароль админа, хранится в localStorage)
+ * GET  /admin          → статическая HTML-панель (не ждёт serverless-функцию)
+ * GET  /api/admin      → та же HTML-панель из этой функции
  * POST /api/admin      → { action, … } + заголовок x-admin-password
  *   action: 'list'            → { users: [{id, email, plan, used, limit, trial,
  *                                last_paid_amount_kop, last_paid_at, …}] }
@@ -800,7 +801,7 @@ async function readOpenRouterLimits(): Promise<Record<string, unknown>> {
   };
 }
 
-function adminHtml(): string {
+export function adminHtml(): string {
   const liteScans = PLAN_SCANS_PER_WEEK.lite;
   const proScans = PLAN_SCANS_PER_WEEK.pro;
   const familyScans = PLAN_SCANS_PER_WEEK.family;
@@ -939,7 +940,7 @@ function adminHtml(): string {
     </div>
     <label for="pw">Пароль</label>
     <input id="pw" type="password" autocomplete="current-password">
-    <button class="btn btn-block" type="submit">Войти</button>
+    <button class="btn btn-block" type="submit" id="login-btn">Войти</button>
     <p id="login-msg"></p>
   </form>
 </div>
@@ -1042,10 +1043,21 @@ function adminHtml(): string {
 </div>
 <script>
 (function () {
+  var pagesHost =
+    location.hostname === 'scanrecipe.ru' ||
+    location.hostname === 'www.scanrecipe.ru' ||
+    location.hostname === 'scanrecipe.online' ||
+    location.hostname === 'www.scanrecipe.online' ||
+    location.hostname.slice(-10) === '.github.io';
+  if (pagesHost) {
+    location.replace('https://api.scanrecipe.ru/admin');
+    return;
+  }
   var pwEl = document.getElementById('pw');
   var loginScreen = document.getElementById('login-screen');
   var appEl = document.getElementById('app');
   var loginMsg = document.getElementById('login-msg');
+  var loginBtn = document.getElementById('login-btn');
   var msgEl = document.getElementById('msg');
   var tableEl = document.getElementById('table');
   var pickedEl = document.getElementById('picked');
@@ -1055,6 +1067,9 @@ function adminHtml(): string {
   var selectedId = null;
   var filter = 'all';
   var query = '';
+  var listBusy = false;
+  var listSeq = 0;
+  var LIST_TIMEOUT_MS = 30000;
   pwEl.value = localStorage.getItem('sr_admin_pw') || '';
 
   function sayLogin(text, bad) {
@@ -1101,19 +1116,33 @@ function adminHtml(): string {
   function showNum(n) {
     return n === null || n === undefined || n === '' || !isFinite(Number(n)) ? 'не прочитан' : String(n);
   }
+  function setLoginBusy(busy) {
+    if (loginBtn) loginBtn.disabled = !!busy;
+  }
   function request(action, extra) {
     var body = { action: action };
     if (extra) {
       for (var k in extra) body[k] = extra[k];
     }
-    return fetch('/api/admin', {
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = null;
+    var opts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-password': pwEl.value },
       body: JSON.stringify(body)
-    }).then(function (r) {
+    };
+    if (controller) {
+      opts.signal = controller.signal;
+      timer = setTimeout(function () { controller.abort(); }, LIST_TIMEOUT_MS);
+    }
+    return fetch('/api/admin', opts).then(function (r) {
       return r.json().catch(function () { return { error: 'bad_response' }; }).then(function (j) {
+        if (timer) clearTimeout(timer);
         return { status: r.status, json: j };
       });
+    }, function (err) {
+      if (timer) clearTimeout(timer);
+      throw err;
     });
   }
   function failText(res) {
@@ -1122,6 +1151,16 @@ function adminHtml(): string {
     if (res.json && res.json.error === 'admin_not_configured') return 'Пароль админки не задан';
     if (res.json && res.json.error === 'db_not_configured') return 'База не настроена';
     return 'Список не открылся';
+  }
+  function catchText(err) {
+    if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
+      return 'Сервер не ответил за 30 секунд. Нажмите «Войти» ещё раз.';
+    }
+    return 'Список не открылся';
+  }
+  function showListLoading() {
+    tableEl.innerHTML = '<p class="note" style="padding:16px">Загрузка списка…</p>';
+    say('Загрузка списка…');
   }
   function showLogin() {
     appEl.className = '';
@@ -1273,10 +1312,20 @@ function adminHtml(): string {
       orBody.innerHTML = '<p class="note">Лимит не прочитан.</p>';
     });
   }
-  function loadList() {
-    sayLogin('Входим…');
-    say('Загрузка…');
+  function loadList(refresh) {
+    if (listBusy) return Promise.resolve(false);
+    listBusy = true;
+    var seq = ++listSeq;
+    if (!refresh) {
+      sayLogin('Входим…');
+      setLoginBusy(true);
+    }
+    showApp();
+    showListLoading();
     return request('list').then(function (res) {
+      if (seq !== listSeq) return false;
+      listBusy = false;
+      setLoginBusy(false);
       if (res.status !== 200 || !res.json || !res.json.users) {
         users = [];
         selectedId = null;
@@ -1293,9 +1342,12 @@ function adminHtml(): string {
       renderUsers();
       say(users.length + ' пользователей');
       return true;
-    }).catch(function () {
+    }).catch(function (err) {
+      if (seq !== listSeq) return false;
+      listBusy = false;
+      setLoginBusy(false);
       showLogin();
-      sayLogin('Список не открылся', true);
+      sayLogin(catchText(err), true);
       return false;
     });
   }
@@ -1306,8 +1358,10 @@ function adminHtml(): string {
         say('Не сохранилось', true);
         return;
       }
-      return loadList();
-    }).catch(function () { say('Не сохранилось', true); });
+      return loadList(true);
+    }).catch(function (err) {
+      say(catchText(err) === 'Список не открылся' ? 'Не сохранилось' : catchText(err), true);
+    });
   }
   function openSection(name) {
     ['users', 'limits', 'prices', 'settings'].forEach(function (id) {
@@ -1320,6 +1374,9 @@ function adminHtml(): string {
     if (name === 'limits') loadOpenRouter();
   }
   function logout() {
+    listSeq += 1;
+    listBusy = false;
+    setLoginBusy(false);
     localStorage.removeItem('sr_admin_pw');
     pwEl.value = '';
     users = [];
@@ -1329,6 +1386,9 @@ function adminHtml(): string {
   }
   document.getElementById('login').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (listBusy) return;
+    sayLogin('Входим…');
+    setLoginBusy(true);
     loadList();
   });
   document.getElementById('logout').addEventListener('click', logout);
@@ -1381,7 +1441,12 @@ function adminHtml(): string {
       mutate('set_blocked', { user_id: u.id, blocked: t.getAttribute('data-block') === '1' });
     }
   });
-  if (pwEl.value) loadList();
+  if (pwEl.value) {
+    sayLogin('Входим…');
+    showApp();
+    showListLoading();
+    loadList();
+  }
 })();
 </script>
 </body>
