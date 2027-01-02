@@ -80,6 +80,7 @@ function extractProducts(raw: string): DetectedProduct[] {
  * достаточно. dataURL передаётся в image_url как есть.
  */
 const OPENROUTER_GEMMA_FALLBACK = 'google/gemma-4-26b-a4b-it:free';
+const OPENROUTER_PARTICLE_FALLBACK = 'particle-ai/particle-1:free';
 const SCAN_OUTAGE_DETAIL =
   'Распознавание временно недоступно. Можно попробовать это фото ещё раз.';
 
@@ -100,7 +101,7 @@ async function scanWithOpenRouter(imageDataUrl: string): Promise<DetectedProduct
   // Дефолт — nemotron: единственная быстрая бесплатная vision-модель без
   // гео-блока Google AI Studio (gemma-*:free из РФ режутся, 2026-11-05)
   const model = process.env.OPENROUTER_MODEL?.trim() || 'nvidia/nemotron-3.5-super-vl:free';
-  const models = uniqueModels([model, OPENROUTER_GEMMA_FALLBACK]);
+  const models = uniqueModels([model, OPENROUTER_GEMMA_FALLBACK, OPENROUTER_PARTICLE_FALLBACK]);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 50_000);
@@ -108,7 +109,7 @@ async function scanWithOpenRouter(imageDataUrl: string): Promise<DetectedProduct
     let httpFailed: Error | null = null;
     let sawEmptyOk = false;
     // Каждый запрос называет свою модель. Поле models не шлём: OpenRouter
-    // иногда останавливается на первой, и второй шаг снова начинался бы с NVIDIA.
+    // иногда останавливается на первой, и следующий шаг снова начинался бы с NVIDIA.
     for (const m of models) {
       let res: Response;
       try {
