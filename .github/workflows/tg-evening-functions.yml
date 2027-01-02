@@ -1,0 +1,47 @@
+# One-off evening functions post for @scanrecipe.
+# Does not change the daily 2-post schedule, channel name, avatar, or description.
+# Secrets: TG_BOT_TOKEN, TG_CHANNEL.
+name: Telegram evening functions post
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = rights only, publish = photo post and pin'
+        required: true
+        default: 'check'
+        type: choice
+        options:
+          - check
+          - publish
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check bot token
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+        run: |
+          if [ -z "$TG_BOT_TOKEN" ]; then
+            echo "BLOCKED: TG_BOT_TOKEN is missing"
+            exit 1
+          fi
+          echo "TG_CHANNEL=${TG_CHANNEL:-@scanrecipe}"
+
+      - name: Run
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+        run: node scripts/evening-functions/publish.mjs "${{ inputs.mode }}"
