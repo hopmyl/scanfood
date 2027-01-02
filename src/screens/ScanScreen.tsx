@@ -26,7 +26,7 @@ import SiteHeader from '../components/SiteHeader';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, pluralRu } from '../lib/utils';
-import { scanProducts, scanReceipt } from '../lib/scan-client';
+import { looksLikeProviderDump, SCAN_OUTAGE_DETAIL, scanProducts, scanReceipt } from '../lib/scan-client';
 import { LITE_RECEIPT_SCANS_PER_WEEK, receiptScansUsed, rememberReceiptUsage } from '../lib/receipt-quota';
 import { ymGoal } from '../lib/analytics';
 
@@ -62,7 +62,19 @@ function failHeadline(fail: ScanFail, detail: string | null): string {
   if (detail && detail.includes('перегружен')) {
     return 'Сервис распознавания сейчас занят — попробуйте ещё раз через минуту.';
   }
+  if (detail === SCAN_OUTAGE_DETAIL || looksLikeProviderDump(detail) || (detail && /временно недоступн/i.test(detail))) {
+    return SCAN_OUTAGE_DETAIL;
+  }
   return 'Не получилось распознать фото. Попробуйте ещё раз при другом освещении.';
+}
+
+/** На экране не показываем сырой JSON провайдера и не дублируем уже сказанную фразу. */
+function failReasonLine(detail: string | null): string | null {
+  if (!detail || detail.includes('перегружен')) return null;
+  if (detail === SCAN_OUTAGE_DETAIL || looksLikeProviderDump(detail) || /временно недоступн/i.test(detail)) {
+    return null;
+  }
+  return detail;
 }
 type ProductState =
   | { kind: 'idle' }
@@ -720,7 +732,7 @@ export default function ScanScreen() {
           return;
         } else {
           setScanFailed('generic');
-          setScanDetail(outcome.detail ? outcome.detail.slice(0, 160) : null);
+          setScanDetail(outcome.detail ? outcome.detail.slice(0, 160) : SCAN_OUTAGE_DETAIL);
         }
         return;
       }
@@ -760,7 +772,11 @@ export default function ScanScreen() {
     } catch (err) {
       setPhase('idle');
       setScanFailed('generic');
-      setScanDetail(err instanceof Error ? err.message.slice(0, 160) : null);
+      setScanDetail(
+        err instanceof Error && !looksLikeProviderDump(err.message)
+          ? err.message.slice(0, 160)
+          : SCAN_OUTAGE_DETAIL,
+      );
     }
   };
 
@@ -1388,8 +1404,8 @@ export default function ScanScreen() {
                   <p className="text-xs font-medium text-accent-ink">
                     {failHeadline(scanFailed, scanDetail)}
                   </p>
-                  {scanFailed === 'generic' && scanDetail && !scanDetail.includes('перегружен') && (
-                    <p className="mt-1 text-[11px] text-accent-ink/80">Причина: {scanDetail}</p>
+                  {scanFailed === 'generic' && failReasonLine(scanDetail) && (
+                    <p className="mt-1 text-[11px] text-accent-ink/80">Причина: {failReasonLine(scanDetail)}</p>
                   )}
                   {scanFailed === 'generic' && lastShotRef.current && (
                     <button
@@ -1759,8 +1775,8 @@ export default function ScanScreen() {
                           ? 'Распознавание чека сейчас недоступно. Попробуйте позже.'
                           : failHeadline(scanFailed, scanDetail)}
                       </p>
-                      {scanFailed === 'generic' && scanDetail && !scanDetail.includes('перегружен') && (
-                        <p className="mt-1 text-[11px] text-accent-ink/80">Причина: {scanDetail}</p>
+                      {scanFailed === 'generic' && failReasonLine(scanDetail) && (
+                        <p className="mt-1 text-[11px] text-accent-ink/80">Причина: {failReasonLine(scanDetail)}</p>
                       )}
                       {scanFailed === 'generic' && lastShotRef.current && (
                         <button
