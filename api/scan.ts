@@ -751,7 +751,10 @@ export function extractProducts(raw: string, maxItems = 12): DetectedProduct[] {
 
 /** Уже настроенный бесплатный запасной vision-модель OpenRouter. */
 const OPENROUTER_GEMMA_FALLBACK = 'google/gemma-4-26b-a4b-it:free';
+/** Последний бесплатный запас: Particle, после NVIDIA и Gemma. */
+const OPENROUTER_PARTICLE_FALLBACK = 'particle-ai/particle-1:free';
 const OPENROUTER_NVIDIA_DEFAULT = 'nvidia/nemotron-3.5-super-vl:free';
+const OPENROUTER_VISION_FALLBACKS = [OPENROUTER_GEMMA_FALLBACK, OPENROUTER_PARTICLE_FALLBACK];
 /** Текст для экрана скана: без сырого JSON провайдера. */
 const SCAN_OUTAGE_DETAIL =
   'Распознавание временно недоступно. Можно попробовать это фото ещё раз.';
@@ -806,22 +809,22 @@ function visionProvider(): VisionProvider | null {
       key: aiKey,
       model,
       customSlot: true,
-      // Если слот смотрит в OpenRouter, NVIDIA 503 должен уйти на Gemma тем же ключом.
-      fallbackModels: isOpenRouterBase(base) ? [OPENROUTER_GEMMA_FALLBACK] : undefined,
+      // Если слот смотрит в OpenRouter, NVIDIA 503 должен уйти на Gemma, затем Particle.
+      fallbackModels: isOpenRouterBase(base) ? OPENROUTER_VISION_FALLBACKS : undefined,
     };
   }
   const orKey = process.env.OPENROUTER_API_KEY?.trim();
   if (orKey) {
     // Дефолт — nvidia/nemotron-3.5-super-vl:free: единственная быстрая
     // не-reasoning бесплатная vision-модель без гео-блока Google AI Studio
-    // («User location is not supported» — 2026-11-05). gemma-*:free оставлены
-    // только фолбэками: из РФ Google их режет.
+    // («User location is not supported» — 2026-11-05). gemma-*:free и Particle
+    // оставлены фолбэками: из РФ Google Gemma режет, Particle — последний запас.
     return {
       kind: 'openai',
       base: 'https://openrouter.ai/api/v1',
       key: orKey,
       model: process.env.OPENROUTER_MODEL?.trim() || OPENROUTER_NVIDIA_DEFAULT,
-      fallbackModels: [OPENROUTER_GEMMA_FALLBACK],
+      fallbackModels: OPENROUTER_VISION_FALLBACKS,
     };
   }
   if (process.env.GEMINI_API_KEY?.trim()) return { kind: 'gemini' };
@@ -868,8 +871,8 @@ async function scanWithOpenAICompat(
           signal: controller.signal,
           body: JSON.stringify({
             // Каждый шаг называет свою модель. Поле models не шлём: OpenRouter
-            // иногда остаётся на первой модели, и второй запрос снова начинался
-            // бы с NVIDIA вместо Gemma.
+            // иногда остаётся на первой модели, и следующий запрос снова
+            // начинался бы с NVIDIA вместо Gemma или Particle.
             model,
             messages: [
               {
@@ -917,7 +920,7 @@ async function scanWithOpenAICompat(
 
 /**
  * Скан выбранным провайдером. Если живой путь — слот VISION_* / AI_* без
- * запасной модели, после его сбоя пробуем уже настроенную Gemma на ключе
+ * запасной модели, после его сбоя пробуем Gemma, затем Particle на ключе
  * OpenRouter. Новых платных моделей нет, Yandex Vision не подключается.
  */
 async function scanWithConfiguredProvider(
@@ -935,13 +938,14 @@ async function scanWithConfiguredProvider(
     if (provider.customSlot && orKey && !alreadyOpenRouter) {
       const left = 50_000 - (Date.now() - started);
       if (left < 2_000) throw err;
-      console.error('[scan] custom vision slot failed, trying OpenRouter Gemma');
+      console.error('[scan] custom vision slot failed, trying OpenRouter Gemma then Particle');
       return await scanWithOpenAICompat(
         {
           kind: 'openai',
           base: 'https://openrouter.ai/api/v1',
           key: orKey,
           model: OPENROUTER_GEMMA_FALLBACK,
+          fallbackModels: [OPENROUTER_PARTICLE_FALLBACK],
         },
         imageDataUrl,
         receipt,
