@@ -749,15 +749,39 @@ export function extractProducts(raw: string, maxItems = 12): DetectedProduct[] {
   return out;
 }
 
+/** Уже настроенный бесплатный запасной vision-модель OpenRouter. */
+const OPENROUTER_GEMMA_FALLBACK = 'google/gemma-4-26b-a4b-it:free';
+const OPENROUTER_NVIDIA_DEFAULT = 'nvidia/nemotron-3.5-super-vl:free';
+/** Текст для экрана скана: без сырого JSON провайдера. */
+const SCAN_OUTAGE_DETAIL =
+  'Распознавание временно недоступно. Можно попробовать это фото ещё раз.';
+
 /** Дескриптор выбранного vision-провайдера */
 interface VisionProvider {
   kind: 'openai' | 'gemini';
   base?: string;
   key?: string;
   model?: string;
-  /** Дополнительные модели для фейловера OpenRouter (поле body.models) —
-   *  если основная перегружена (429), роутер сам попробует следующую. */
+  /** Следующие модели: каждый запрос называет свою модель в поле model. */
   fallbackModels?: string[];
+  /** Слот VISION_* / AI_*: при сбое можно уйти на OpenRouter Gemma. */
+  customSlot?: boolean;
+}
+
+function uniqueModels(models: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of models) {
+    const model = raw.trim();
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    out.push(model);
+  }
+  return out;
+}
+
+function isOpenRouterBase(base: string | undefined): boolean {
+  return (base ?? '').includes('openrouter.ai');
 }
 
 /**
@@ -774,12 +798,16 @@ function visionProvider(): VisionProvider | null {
   const aiBase = process.env.VISION_BASE_URL?.trim() || process.env.AI_BASE_URL?.trim();
   const aiKey = process.env.VISION_API_KEY?.trim() || process.env.AI_API_KEY?.trim();
   if (aiBase && aiKey) {
+    const base = aiBase.replace(/\/+$/, '');
+    const model = process.env.VISION_MODEL?.trim() || process.env.AI_MODEL?.trim() || '';
     return {
       kind: 'openai',
-      base: aiBase.replace(/\/+$/, ''),
+      base,
       key: aiKey,
-      model:
-        process.env.VISION_MODEL?.trim() || process.env.AI_MODEL?.trim() || '',
+      model,
+      customSlot: true,
+      // Если слот смотрит в OpenRouter, NVIDIA 503 должен уйти на Gemma тем же ключом.
+      fallbackModels: isOpenRouterBase(base) ? [OPENROUTER_GEMMA_FALLBACK] : undefined,
     };
   }
   const orKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -792,8 +820,8 @@ function visionProvider(): VisionProvider | null {
       kind: 'openai',
       base: 'https://openrouter.ai/api/v1',
       key: orKey,
-      model: process.env.OPENROUTER_MODEL?.trim() || 'nvidia/nemotron-3.5-super-vl:free',
-      fallbackModels: ['google/gemma-4-26b-a4b-it:free'],
+      model: process.env.OPENROUTER_MODEL?.trim() || OPENROUTER_NVIDIA_DEFAULT,
+      fallbackModels: [OPENROUTER_GEMMA_FALLBACK],
     };
   }
   if (process.env.GEMINI_API_KEY?.trim()) return { kind: 'gemini' };
@@ -808,6 +836,7 @@ async function scanWithOpenAICompat(
   provider: VisionProvider,
   imageDataUrl: string,
   receipt = false,
+  timeoutMs = 50_000,
 ): Promise<DetectedProduct[]> {
   const maxItems = receipt ? RECEIPT_MAX_ITEMS : 12;
   if (!provider.model) {
@@ -815,50 +844,57 @@ async function scanWithOpenAICompat(
       'VISION_MODEL (или AI_MODEL) не задан — укажи модель провайдера (например, glm-4.5v для z.ai, llama-3.2-11b-vision-instruct для Groq, Qwen/Qwen2.5-VL-7B-Instruct для HuggingFace)',
     );
   }
-  const models = [provider.model, ...(provider.fallbackModels ?? [])];
+  const models = uniqueModels([provider.model, ...(provider.fallbackModels ?? [])]);
   // Капа на рассуждение — только OpenRouter (унифицированный параметр;
   // прочие OpenAI-совместимые серверы могут споткнуться о незнакомое поле).
   // Урок 2026-11-05: nemotron пишет рассуждение в те же max_tokens, на сложном
   // фото (полный холодильник) переполняла даже 2000 — контент обрезался в
   // пустоту, API отвечал «продукты не найдены». Капа гарантирует место контенту.
-  const isOpenRouter = (provider.base ?? '').includes('openrouter.ai');
+  const isOpenRouter = isOpenRouterBase(provider.base);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 50_000);
+  const timer = setTimeout(() => controller.abort(), Math.max(1_000, timeoutMs));
   try {
     let httpFailed: Error | null = null;
     let sawEmptyOk = false; // модель ответила 200, но продуктов не вернула
     for (const model of models) {
-      const res = await fetch(`${provider.base}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${provider.key ?? ''}`,
-          'Content-Type': 'application/json',
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          // Фейловер OpenRouter: при 429/недоступности основной модели роутер
-          // сам повторит запрос со следующей из списка
-          ...(provider.fallbackModels?.length ? { models } : {}),
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT },
-                { type: 'image_url', image_url: { url: imageDataUrl } },
-              ],
-            },
-          ],
-          ...(isOpenRouter ? { reasoning: { max_tokens: 1000 } } : {}),
-          // 3000: запас под рассуждение (капнутое) + JSON до 12 продуктов
-          max_tokens: 3000,
-          temperature: 0.2,
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${provider.base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${provider.key ?? ''}`,
+            'Content-Type': 'application/json',
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            // Каждый шаг называет свою модель. Поле models не шлём: OpenRouter
+            // иногда остаётся на первой модели, и второй запрос снова начинался
+            // бы с NVIDIA вместо Gemma.
+            model,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: receipt ? RECEIPT_PROMPT : SCAN_PROMPT },
+                  { type: 'image_url', image_url: { url: imageDataUrl } },
+                ],
+              },
+            ],
+            ...(isOpenRouter ? { reasoning: { max_tokens: 1000 } } : {}),
+            // 3000: запас под рассуждение (капнутое) + JSON до 12 продуктов
+            max_tokens: 3000,
+            temperature: 0.2,
+          }),
+        });
+      } catch (err) {
+        if (controller.signal.aborted) throw err;
+        httpFailed = err instanceof Error ? err : new Error(String(err));
+        continue;
+      }
       if (!res.ok) {
         const detail = (await res.text()).slice(0, 200);
         httpFailed = new Error(`openai-compat ${res.status}: ${detail}`);
-        continue; // 429/перегрузка — пробуем следующую модель сами
+        continue; // 429/503/перегрузка — следующий запрос идёт уже со следующей моделью
       }
       const data: unknown = await res.json();
       const msg =
@@ -877,6 +913,52 @@ async function scanWithOpenAICompat(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Скан выбранным провайдером. Если живой путь — слот VISION_* / AI_* без
+ * запасной модели, после его сбоя пробуем уже настроенную Gemma на ключе
+ * OpenRouter. Новых платных моделей нет, Yandex Vision не подключается.
+ */
+async function scanWithConfiguredProvider(
+  provider: VisionProvider,
+  imageDataUrl: string,
+  receipt = false,
+): Promise<DetectedProduct[]> {
+  const started = Date.now();
+  try {
+    if (provider.kind === 'gemini') return await scanWithGemini(imageDataUrl, receipt);
+    return await scanWithOpenAICompat(provider, imageDataUrl, receipt);
+  } catch (err) {
+    const orKey = process.env.OPENROUTER_API_KEY?.trim();
+    const alreadyOpenRouter = isOpenRouterBase(provider.base);
+    if (provider.customSlot && orKey && !alreadyOpenRouter) {
+      const left = 50_000 - (Date.now() - started);
+      if (left < 2_000) throw err;
+      console.error('[scan] custom vision slot failed, trying OpenRouter Gemma');
+      return await scanWithOpenAICompat(
+        {
+          kind: 'openai',
+          base: 'https://openrouter.ai/api/v1',
+          key: orKey,
+          model: OPENROUTER_GEMMA_FALLBACK,
+        },
+        imageDataUrl,
+        receipt,
+        left,
+      );
+    }
+    throw err;
+  }
+}
+
+/** Для ответа клиенту: не отдаём сырой JSON провайдера. */
+function publicScanFailureDetail(err: unknown): string {
+  const msg = errMsg(err);
+  if (/перегружен|rate.?limit|\b429\b/i.test(msg)) {
+    return 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+  }
+  return SCAN_OUTAGE_DETAIL;
 }
 
 /** Google AI Studio (Gemini Flash) — бесплатный тариф, резервный путь */
@@ -1082,10 +1164,7 @@ async function handleReceipt(
       return;
     }
     try {
-      const products =
-        provider.kind === 'openai'
-          ? await scanWithOpenAICompat(provider, image, true)
-          : await scanWithGemini(image, true);
+      const products = await scanWithConfiguredProvider(provider, image, true);
       if (products.length === 0) {
         sendJson(502, { error: 'no_ingredients' });
         return;
@@ -1109,7 +1188,8 @@ async function handleReceipt(
         receipt: { left: Math.max(0, info.limit - used), limit: info.limit, resetsAt: info.resetsAt },
       });
     } catch (err) {
-      sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
+      console.error('[scan-receipt] scan_failed:', errMsg(err));
+      sendJson(502, { error: 'scan_failed', detail: publicScanFailureDetail(err) });
     }
   } finally {
     sql.end().catch(() => {});
@@ -1283,10 +1363,7 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
       return;
     }
 
-    const products =
-      provider.kind === 'openai'
-        ? await scanWithOpenAICompat(provider, image)
-        : await scanWithGemini(image);
+    const products = await scanWithConfiguredProvider(provider, image);
     if (products.length === 0) {
       sendJson(502, { error: 'no_ingredients' });
       return;
@@ -1339,7 +1416,8 @@ export default async function handler(req: Req, res: ServerResponse): Promise<vo
         : {}),
     });
   } catch (err) {
-    sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
+    console.error('[scan] scan_failed:', errMsg(err));
+    sendJson(502, { error: 'scan_failed', detail: publicScanFailureDetail(err) });
   } finally {
     quotaCtx?.sql.end().catch(() => {});
     anonCtx?.sql.end().catch(() => {});

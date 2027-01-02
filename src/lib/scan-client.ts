@@ -70,6 +70,25 @@ export type ScanOutcome =
       detail: string | null;
     };
 
+/** Короткий текст для экрана: без сырого JSON провайдера. */
+export const SCAN_OUTAGE_DETAIL =
+  'Распознавание временно недоступно. Можно попробовать это фото ещё раз.';
+
+/** Сырой ответ провайдера или обёртка openai-compat/openrouter — не для экрана. */
+export function looksLikeProviderDump(detail: string | null | undefined): boolean {
+  if (!detail) return false;
+  return /openai-compat|openrouter\s+\d|Provider returned|content safety|provider_name|is_byok|\{[\s\S]*"error"/i.test(
+    detail,
+  );
+}
+
+/** Пользовательский текст ошибки скана: JSON провайдера заменяем короткой фразой. */
+export function publicScanDetail(detail: string | null | undefined): string | null {
+  if (!detail) return null;
+  if (looksLikeProviderDump(detail)) return SCAN_OUTAGE_DETAIL;
+  return detail;
+}
+
 const SCAN_PROMPT =
   'Ты — модуль распознавания продуктов в приложении для готовки. ' +
   'Посмотри на фото и перечисли ВСЕ съедобные продукты, которые видишь ' +
@@ -82,10 +101,9 @@ const SCAN_PROMPT =
   'Ответ — СТРОГО валидный JSON без markdown-обёрток: ' +
   '{"ingredients": [{"name": "сыр", "confidence": "high"}, {"name": "сметана", "confidence": "medium"}]}';
 
-/** Таймауты: серверные функции отвечают до ~45 с, браузер-провайдер — до 60 с.
- *  Суммарное ожидание цепочки не растёт бесконечно: на статическом хостинге
- *  /api/scan отвечает 405 мгновенно, дальше максимум 45 + 60 с. */
-const ENDPOINT_TIMEOUT = 45_000;
+/** Таймауты: сервер может сделать два шага (NVIDIA, затем Gemma) в пределах 50 с,
+ *  браузер-провайдер — до 60 с. На статическом хостинге /api/scan отвечает 405 сразу. */
+const ENDPOINT_TIMEOUT = 55_000;
 const DIRECT_TIMEOUT = 60_000;
 
 /** Бесплатные vision-модели OpenRouter — цепочка фолбэков для тестового периода:
@@ -212,6 +230,7 @@ async function tryScanEndpoint(
         if (typeof parsed?.error === 'string') code = parsed.error;
         if (parsed?.error === 'no_ingredients') detail = 'на фото не удалось найти продукты';
         else if (typeof parsed?.detail === 'string') detail = parsed.detail.slice(0, 160);
+        if (parsed?.error === 'scan_failed') detail = publicScanDetail(detail) ?? SCAN_OUTAGE_DETAIL;
       } catch {
         /* тело не JSON (например, html-заглушка хостинга) — остаётся статус */
       }
@@ -272,6 +291,8 @@ async function tryScanEndpoint(
       // 429 — лимит запросов ИИ: понятный текст вместо сырого ответа провайдера
       if (r.status === 429 || /429|Too many requests|rate.?limit/i.test(detail)) {
         detail = 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+      } else {
+        detail = publicScanDetail(detail) ?? detail;
       }
       return { ok: false, reason: 'failed', detail };
     }
@@ -298,10 +319,12 @@ async function tryScanEndpoint(
     }
     return { ok: true, products, via: label, anon };
   } catch (e) {
+    const raw =
+      e instanceof Error ? (e.name === 'AbortError' ? 'сервер не ответил за 55 с' : e.message) : String(e);
     return {
       ok: false,
       reason: 'failed',
-      detail: e instanceof Error ? (e.name === 'AbortError' ? 'сервер не ответил за 45 с' : e.message) : String(e),
+      detail: publicScanDetail(raw) ?? raw,
     };
   }
 }
@@ -314,69 +337,79 @@ async function tryDirectOpenRouter(
   dataUrl: string,
   fallbacks?: readonly string[],
 ): Promise<ScanOutcome> {
-  try {
-    const r = await postJson(
-      'https://openrouter.ai/api/v1/chat/completions',
-      {
-        model,
-        ...(fallbacks && fallbacks.length > 0 ? { models: [model, ...fallbacks] } : {}),
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: SCAN_PROMPT },
-              { type: 'image_url', image_url: { url: dataUrl } },
-            ],
-          },
-        ],
-        // Капа на рассуждение: nemotron пишет reasoning в те же max_tokens —
-        // без капы контент обрезается в пустоту (2026-11-05)
-        reasoning: { max_tokens: 1000 },
-        max_tokens: 3000,
-        temperature: 0.2,
-      },
-      DIRECT_TIMEOUT,
-      { Authorization: `Bearer ${key}`, 'X-Title': 'ScanRecipe' },
-    );
-    if (!r.ok) {
-      let detail = `openrouter ${r.status}`;
-      try {
-        detail = `openrouter ${r.status}: ${(await r.text()).slice(0, 140)}`;
-      } catch {
-        /* без тела */
+  const models = [model, ...(fallbacks ?? [])].filter((m, i, all) => m && all.indexOf(m) === i);
+  let lastFail: ScanOutcome | null = null;
+  for (const current of models) {
+    try {
+      const r = await postJson(
+        'https://openrouter.ai/api/v1/chat/completions',
+        {
+          // Каждый шаг просит свою модель. Второй запрос не должен снова
+          // начинаться с NVIDIA в поле model или models.
+          model: current,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: SCAN_PROMPT },
+                { type: 'image_url', image_url: { url: dataUrl } },
+              ],
+            },
+          ],
+          // Капа на рассуждение: nemotron пишет reasoning в те же max_tokens —
+          // без капы контент обрезается в пустоту (2026-11-05)
+          reasoning: { max_tokens: 1000 },
+          max_tokens: 3000,
+          temperature: 0.2,
+        },
+        DIRECT_TIMEOUT,
+        { Authorization: `Bearer ${key}`, 'X-Title': 'ScanRecipe' },
+      );
+      if (!r.ok) {
+        let detail = `openrouter ${r.status}`;
+        try {
+          detail = `openrouter ${r.status}: ${(await r.text()).slice(0, 140)}`;
+        } catch {
+          /* без тела */
+        }
+        // 429 — лимит запросов: понятный текст вместо сырого ответа провайдера
+        if (r.status === 429 || /429|Too many requests|rate.?limit/i.test(detail)) {
+          detail = 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+        } else {
+          detail = publicScanDetail(detail) ?? SCAN_OUTAGE_DETAIL;
+        }
+        lastFail = {
+          ok: false,
+          reason: r.status === 401 || r.status === 402 || r.status === 403 ? 'unavailable' : 'failed',
+          detail,
+        };
+        if (lastFail.reason === 'unavailable') return lastFail;
+        continue;
       }
-      // 429 — лимит запросов: понятный текст вместо сырого ответа провайдера
-      if (r.status === 429 || /429|Too many requests|rate.?limit/i.test(detail)) {
-        detail = 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+      const data = (await r.json()) as {
+        choices?: Array<{ message?: { content?: string; reasoning?: unknown } }>;
+      };
+      const msg = data?.choices?.[0]?.message ?? {};
+      let products = extractProducts(msg.content ?? '');
+      if (products.length === 0 && typeof msg.reasoning === 'string' && msg.reasoning) {
+        // Страховка: JSON мог остаться в блоке рассуждения
+        products = extractProducts(msg.reasoning);
       }
-      // неверный/исчерпанный ключ — это «недоступно» (демо), а не «ошибка»
-      return { ok: false, reason: r.status === 401 || r.status === 402 || r.status === 403 ? 'unavailable' : 'failed', detail };
-    }
-    const data = (await r.json()) as {
-      choices?: Array<{ message?: { content?: string; reasoning?: unknown } }>;
-    };
-    const msg = data?.choices?.[0]?.message ?? {};
-    let products = extractProducts(msg.content ?? '');
-    if (products.length === 0 && typeof msg.reasoning === 'string' && msg.reasoning) {
-      // Страховка: JSON мог остаться в блоке рассуждения
-      products = extractProducts(msg.reasoning);
-    }
-    if (products.length === 0) {
-      return { ok: false, reason: 'failed', detail: 'модель не вернула список продуктов' };
-    }
-    return { ok: true, products, via: 'openrouter (браузер)', anon: null };
-  } catch (e) {
-    return {
-      ok: false,
-      reason: 'failed',
-      detail:
+      if (products.length > 0) {
+        return { ok: true, products, via: 'openrouter (браузер)', anon: null };
+      }
+      lastFail = { ok: false, reason: 'failed', detail: 'модель не вернула список продуктов' };
+    } catch (e) {
+      const raw =
         e instanceof Error
           ? e.name === 'AbortError'
             ? 'openrouter не ответил за 60 с'
             : e.message
-          : String(e),
-    };
+          : String(e);
+      lastFail = { ok: false, reason: 'failed', detail: publicScanDetail(raw) ?? raw };
+    }
   }
+  return lastFail ?? { ok: false, reason: 'failed', detail: SCAN_OUTAGE_DETAIL };
 }
 
 /**
@@ -448,7 +481,7 @@ export async function scanReceipt(
     return {
       ok: false,
       reason: 'failed',
-      detail: timeout ? 'сервер не ответил за 45 с' : 'нет связи с сервером распознавания',
+      detail: timeout ? 'сервер не ответил за 55 с' : 'нет связи с сервером распознавания',
     };
   }
   if (res.status === 404 || res.status === 405 || res.status === 501) {
@@ -482,6 +515,8 @@ export async function scanReceipt(
           : `скан чека ${res.status}`;
     if (data.error !== 'rate_limited' && (res.status === 429 || /429|Too many requests|rate.?limit/i.test(detail))) {
       detail = 'сервис распознавания перегружен — попробуйте ещё раз через минуту';
+    } else if (data.error === 'scan_failed' || looksLikeProviderDump(detail)) {
+      detail = publicScanDetail(detail) ?? SCAN_OUTAGE_DETAIL;
     }
     return { ok: false, reason: 'failed', detail };
   }

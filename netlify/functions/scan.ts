@@ -79,48 +79,70 @@ function extractProducts(raw: string): DetectedProduct[] {
  * и 50/день (после разового пополнения $10 — 1000/день), для теста друзьями
  * достаточно. dataURL передаётся в image_url как есть.
  */
+const OPENROUTER_GEMMA_FALLBACK = 'google/gemma-4-26b-a4b-it:free';
+const SCAN_OUTAGE_DETAIL =
+  'Распознавание временно недоступно. Можно попробовать это фото ещё раз.';
+
+function uniqueModels(models: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of models) {
+    const model = raw.trim();
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    out.push(model);
+  }
+  return out;
+}
+
 async function scanWithOpenRouter(imageDataUrl: string): Promise<DetectedProduct[]> {
   const key = process.env.OPENROUTER_API_KEY!.trim();
   // Дефолт — nemotron: единственная быстрая бесплатная vision-модель без
   // гео-блока Google AI Studio (gemma-*:free из РФ режутся, 2026-11-05)
   const model = process.env.OPENROUTER_MODEL?.trim() || 'nvidia/nemotron-3.5-super-vl:free';
-  const models = [model, 'google/gemma-4-26b-a4b-it:free'];
+  const models = uniqueModels([model, OPENROUTER_GEMMA_FALLBACK]);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 50_000);
   try {
     let httpFailed: Error | null = null;
     let sawEmptyOk = false;
-    // Перебор моделей сами (OpenRouter с полем models иногда всё равно
-    // останавливается на первой): 429/перегрузка → следующая
+    // Каждый запрос называет свою модель. Поле models не шлём: OpenRouter
+    // иногда останавливается на первой, и второй шаг снова начинался бы с NVIDIA.
     for (const m of models) {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-          'X-Title': 'ScanRecipe',
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: m,
-          models,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: SCAN_PROMPT },
-                { type: 'image_url', image_url: { url: imageDataUrl } },
-              ],
-            },
-          ],
-          // Капа на рассуждение: nemotron пишет reasoning в те же max_tokens —
-          // без капы на сложном фото контент обрезался в пустоту (2026-11-05)
-          reasoning: { max_tokens: 1000 },
-          max_tokens: 3000,
-          temperature: 0.2,
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+            'X-Title': 'ScanRecipe',
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: m,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: SCAN_PROMPT },
+                  { type: 'image_url', image_url: { url: imageDataUrl } },
+                ],
+              },
+            ],
+            // Капа на рассуждение: nemotron пишет reasoning в те же max_tokens —
+            // без капы на сложном фото контент обрезался в пустоту (2026-11-05)
+            reasoning: { max_tokens: 1000 },
+            max_tokens: 3000,
+            temperature: 0.2,
+          }),
+        });
+      } catch (err) {
+        if (controller.signal.aborted) throw err;
+        httpFailed = err instanceof Error ? err : new Error(String(err));
+        continue;
+      }
       if (!res.ok) {
         const detail = (await res.text()).slice(0, 200);
         httpFailed = new Error(`openrouter ${res.status}: ${detail}`);
@@ -247,6 +269,11 @@ export default async function handler(req: Request): Promise<Response> {
       products,
     });
   } catch (err) {
-    return sendJson(502, { error: 'scan_failed', detail: errMsg(err) });
+    const msg = errMsg(err);
+    console.error('[scan] scan_failed:', msg);
+    const detail = /перегружен|rate.?limit|\b429\b/i.test(msg)
+      ? 'сервис распознавания перегружен — попробуйте ещё раз через минуту'
+      : SCAN_OUTAGE_DETAIL;
+    return sendJson(502, { error: 'scan_failed', detail });
   }
 }
